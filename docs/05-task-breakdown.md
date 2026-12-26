@@ -1,92 +1,125 @@
 # 05 - Task Breakdown
 
-Tick items off as they are done. Sizes: S (under a day), M (1-3 days), L (3-7 days).
+Tick items off as done. Sizes: S (under a day), M (1-3 days), L (3-7 days), XL (more than a week, split before starting).
+Items marked **[Editor]** need the Unreal editor on Marc's PC.
 
-## M0 Foundation
-- [ ] S Create Godot 4 project, folder layout (`game/`, `server/`, `data/`, `assets/`, `tests/`)
-- [ ] S Add `.gitignore`, `.gitattributes` (Git LFS for large assets), LICENSE
-- [ ] S Coding conventions and `CLAUDE.md` for AI-assisted work
-- [ ] M GitHub Actions: lint, GUT tests, export client + headless server
+## M0 Foundation setup
+- [ ] S Install UE5 (latest stable), create C++ project, set up folder layout and modules
+- [ ] S Unreal `.gitignore`, Git LFS rules, `.gitattributes`
+- [ ] M Module/plugin skeleton: Core, ItemSystem, CraftingSystem, BuildingSystem, CharacterSystem, CreatureSystem, WorldSystem, VehicleSystem, SurvivalMode
+- [ ] M Gameplay Tags setup and naming conventions
+- [ ] M Data asset pipeline: definitions, registry, validation tool
+- [ ] S `CLAUDE.md` with coding and naming conventions
+- [ ] M CI: static checks and data validation; plan for build runner
 - [ ] S Issue and PR templates
 
-## M1 Vertical slice (solo)
-- [ ] M First-person controller: walk, sprint, crouch, jump, stamina
-- [ ] M Test map: terrain, a small town of 6-10 buildings, forest, road
-- [ ] M Day/night cycle with lighting
-- [ ] L Zombie AI: state machine, navmesh, sight and hearing, attack
-- [ ] M Melee combat (bat/axe) with hit detection and damage
-- [ ] M Ranged weapon: pistol, ammo, noise that attracts zombies
-- [ ] M Health, hunger, thirst, bleeding and bandages
-- [ ] M Basic inventory (slots + hotbar) and item data format
-- [ ] M Loot spawning in buildings by table
-- [ ] S Death and respawn flow
-- [ ] M Minimal HUD and sound pass (footsteps, zombie groans, ambience)
-- [ ] S Playtest write-up and engine go/no-go decision
+## M1 Item foundation
+- [ ] M ItemDefinition / ItemInstance types and registry
+- [ ] M Fragments: Edible, Equippable, Weapon, Fuel, Placeable
+- [ ] L Inventory component: slots/grid, weight, stack split/merge
+- [ ] M ContainerComponent shared by chests, backpacks, corpses, vehicles
+- [ ] M World pickups, drop, interact trace and prompt
+- [ ] M Equipment slots and hotbar
+- [ ] M Inventory UI (Common UI) and container UI
+- [ ] M Loot tables and spawn manager
+- [ ] M Save/load of items and containers
+- [ ] M Automation tests for inventory and containers
+- [ ] S Debug console: give item, clear inventory
 
-## M2 Survival depth
-- [ ] M Full item system: weight, condition, stacking, containers
-- [ ] M Clothing slots and temperature
-- [ ] M Gathering: trees, rocks, scrap; tool tiers
-- [ ] M Crafting system and 20-30 recipes (data-driven)
-- [ ] M Cooking, campfire, water purification
-- [ ] M Animals to hunt
-- [ ] M Skills that level by use
-- [ ] M Status effects: infection, broken bones, painkillers, splints
-- [ ] M Map UI with compass and fog of war
+## M2 Crafting foundation
+- [ ] M RecipeDefinition and recipe registry
+- [ ] M Crafting component with queue, timers, cancel/refund
+- [ ] M Crafting stations (hand, workbench, forge, campfire) as interactable containers
+- [ ] M Gatherable resource nodes (trees, rocks, scrap) and tools
+- [ ] M Skill system: XP by use, unlocks
+- [ ] M Blueprint/book discovery
+- [ ] M Recipe book UI
+- [ ] M Tests for recipe resolution
 
-## M3 Multiplayer core
-- [ ] L Dedicated server build (headless) and client join flow
-- [ ] L Server-authoritative movement with prediction and reconciliation
-- [ ] M Replicate players, zombies, items, containers; interest management
-- [ ] M Server-side combat validation and basic lag compensation
-- [ ] M Inventory and crafting RPCs with validation
-- [ ] M Lobby/server browser or direct connect by IP
-- [ ] M Text chat and proximity voice (stretch)
-- [ ] M Soak test with 8 bots for 30 min
+## M3 Building foundation
+- [ ] L BuildPieceDefinition and snapping socket system
+- [ ] L Placement ghost, validity checks, build mode UI (building wheel)
+- [ ] M Tier definitions: wood, stone, concrete, reinforced concrete, titanium
+- [ ] M Upgrade in place, repair, demolish with refund
+- [ ] L Stability / structural integrity
+- [ ] M Doors, windows, gates, locks and codes
+- [ ] M Ownership and team permissions
+- [ ] M Structure damage and destruction
+- [ ] M Save/load of structures
 
-## M4 Building and horde nights
-- [ ] L Building piece system with snapping grid
-- [ ] M Stability/structural integrity rules
-- [ ] M Doors, locks, codes, storage chests, workbenches
-- [ ] M Structure damage from zombies and players
-- [ ] L Horde event director: schedule, scaling, targeting
-- [ ] M Sleeping bag and bed respawn
-- [ ] M Traps (spikes, barbed wire) as first defences
+## M4 Survival vertical slice
+- [ ] M First-person character, movement, stamina; third-person toggle
+- [ ] M Stats: health, hunger, thirst, temperature, bleeding
+- [ ] M Status effects (GAS or custom): infection, broken leg, painkillers
+- [ ] M Day/night cycle, outback lighting, basic weather
+- [ ] L Zombie AI (walker, runner, crawler) with sight and hearing
+- [ ] M Melee and one ranged weapon
+- [ ] M Small test town (hand-built, Australian style) with loot
+- [ ] M HUD, death, respawn, sleeping bag
+- [ ] S Playtest write-up
 
-## M5 Persistence and admin
-- [ ] L World save/load (structures, containers, dropped items, time)
+## M5 Multiplayer co-op
+- [ ] L Dedicated server build and join flow
+- [ ] L Replication for inventory, containers, building, creatures
+- [ ] M Server validation of all actions
+- [ ] M Relevancy, dormancy and bandwidth budget
+- [ ] M Lobby / direct connect, EOS or Steam sessions
+- [ ] M Text chat and proximity voice
+- [ ] M 8-bot soak test
+
+## M6 Defence and hordes
+- [ ] M Traps: barbed wire, spikes, landmines, pit traps
+- [ ] L Manual turrets
+- [ ] L Automated turrets with power, ammo, targeting rules
+- [ ] M Power system: generators, solar, wiring
+- [ ] M Exploder, brute and spitter zombie types
+- [ ] L Horde director: schedule, scaling, targeting
+- [ ] M Structure damage from explosions
+
+## M7 Persistence and admin
+- [ ] L Full world save/load with versioned format and migration
 - [ ] M Player profile persistence
-- [ ] M Server config file and rule presets
-- [ ] M Admin commands: kick, ban, teleport, give, time, wipe
-- [ ] S Autosave and crash recovery tests
-- [ ] S Docker image for the server
+- [ ] M Server config and rule presets (PvE default, PvP toggle)
+- [ ] M Admin commands and logging
+- [ ] S Backups and crash recovery tests
+- [ ] S Docker image for Linux server
 
-## M6 Modes and progression
-- [ ] M PvE preset (no player damage) and PvP preset (full loot)
-- [ ] M Corpse bag and loot-on-death rules
-- [ ] M Team/clan system with shared building access
-- [ ] M Blueprint/tech tier unlocks
-- [ ] M Offline raid protection option
-- [ ] M Wipe cycle tooling
+## M8 World generator and map
+- [ ] XL World generator tool: regions, towns, roads, POIs, loot density
+- [ ] L Landscape and World Partition setup for the large map
+- [ ] L PCG vegetation and rural prop scattering
+- [ ] L Hero towns: mining town, farm town, coastal town, bush town
+- [ ] M Roads, fuel stops, signs, left-hand road layout
+- [ ] M Map UI with compass and fog of war
+- [ ] M Wildlife spawn system
 
-## M7 World and content
-- [ ] L Full 4 km map with towns, military base, power plant, roads
-- [ ] M Loot tables per region with rarity tiers
-- [ ] L Additional zombie types (brute, spitter, night variant)
-- [ ] M More weapons, attachments, ammo types
-- [ ] M Weather system
-- [ ] L Vehicles (stretch: bike/car)
+## M9 Vehicles and creatures
+- [ ] L Chaos vehicle base, right-hand-drive layout
+- [ ] M Ute, 4WD, motorbike, quad
+- [ ] M Fuel, repair, vehicle storage, damage
+- [ ] M Wildlife roster: kangaroo, emu, camel, dingo, pig, snake
+- [ ] L Mutated animals and boss creature
+- [ ] M Hunting, butchering and animal loot
 
-## M8 Polish and closed alpha
-- [ ] L Audio mix and music
-- [ ] M UI/UX pass, settings menu, key rebinding
-- [ ] M Tutorial and first-run experience
-- [ ] M Performance profiling and optimisation (zombies, rendering, netcode)
-- [ ] M Telemetry and crash reporting (opt-in)
-- [ ] M Closed alpha with 20 testers, feedback triage
+## M10 Character generator and progression
+- [ ] L Character creator: body, face, skin, hair, voice
+- [ ] M Clothing layers on character
+- [ ] M Skill trees and tech unlocks
+- [ ] M Optional PvP mode and raiding rules
+- [ ] M Wipe tools
 
-## M9 Launch prep
-- [ ] M Store page / itch.io page, trailer, screenshots
-- [ ] M Server hosting guide and community docs
-- [ ] M Anti-cheat basics (server validation, rate limits, logging)
-- [ ] S Release checklist and versioning scheme
+## M11 Content and polish
+- [ ] L Weapon roster and Australian gear
+- [ ] L Audio design and music
+- [ ] L Art pass and hero assets
+- [ ] M UI/UX pass and settings
+- [ ] M Tutorial and onboarding
+- [ ] L Performance optimisation
+- [ ] M Balance pass (loot, hordes, costs)
+
+## M12 Closed alpha and launch prep
+- [ ] M Closed alpha with testers, feedback triage
+- [ ] M Crash and telemetry reporting
+- [ ] M Store page, trailer, screenshots
+- [ ] M Server hosting docs
+- [ ] S Release checklist

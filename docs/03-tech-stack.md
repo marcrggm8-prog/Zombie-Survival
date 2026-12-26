@@ -1,57 +1,63 @@
 # 03 - Tech Stack Recommendation
 
-## Guiding constraints
-- Built mostly via AI-assisted coding in text files, so the engine should have **text-based, diff-friendly project files** and a scripting language that is easy to generate and review.
-- Needs a **dedicated headless server** for persistent worlds.
-- Solo or tiny team, limited budget, so **free to use, no royalties** is a strong advantage.
+## Decision
+**Unreal Engine 5.x** is the final engine (Marc's choice). Godot is only for optional quick throwaway prototypes to test ideas; nothing from them carries over.
 
-## Engine options
+## Why Unreal fits this game
+- Top-end graphics out of the box: **Nanite**, **Lumen**, virtual shadow maps, volumetric clouds, good for dramatic outback lighting.
+- **World Partition** and **Landscape** for a large streamed map; **PCG framework** for scattering trees, rocks, fences and props.
+- Mature **dedicated-server** and replication framework (Iris), well suited to co-op.
+- **Mass Entity** for large zombie crowds.
+- **Chaos Vehicles** for driving; **Chaos Destruction** for breakable structures.
+- Character tooling: **MetaHuman** for high-quality bodies, plus modular clothing and a custom character creator.
+- Licence: free to use, with a royalty above a revenue threshold. Check current Epic terms before launch.
 
-| Engine | Pros | Cons |
-|---|---|---|
-| **Godot 4.x** (recommended) | Free, MIT licence, text scenes (`.tscn`) and scripts, lightweight, built-in high-level multiplayer (ENet/WebSocket, RPCs, spawner/synchroniser), headless server export, fast iteration | Smaller 3D toolset than Unity/Unreal, weaker out-of-box terrain and large-world streaming, fewer ready-made survival assets |
-| Unity | Huge asset store, mature terrain, many netcode packages | Licence and pricing risk, binary-heavy scenes, more setup friction for AI-driven workflow |
-| Unreal Engine 5 | Best visuals, strong multiplayer framework, world partition | Heavy, C++/Blueprint workflow is harder to build via text, large team assumption |
+## Honest trade-offs
+- Heavier project, long compile and shader times, and large repo (use Git LFS or Perforce).
+- Much of the work is C++ and Blueprints plus binary assets (`.uasset`), which are not diff-friendly. Mitigation: keep **logic in C++**, use **data assets and DataTables** for content, and keep Blueprint use to thin content layers.
+- Needs a capable PC to develop and test.
+- A cloud container like this one can't run the Unreal editor. Code gets written and reviewed here, but **editor work and playtests must happen on Marc's machine**.
 
-**Recommendation: Godot 4.x** with **GDScript** for gameplay and **C#/GDExtension only if profiling demands it**. Re-evaluate at the end of Milestone 1 if 3D world streaming proves too limiting. The vertical slice is the decision gate.
-
-## Architecture
-- **Server-authoritative simulation.** Clients send inputs; the server validates movement, combat, crafting and building and replicates state.
-- Same codebase, two export targets: `client` and `dedicated-server` (headless).
-- **Data-driven content**: items, recipes, loot tables, zombie types and building pieces live in JSON/`.tres` resources under `data/`.
-- Entity layers: Player, Zombie, Item, Structure, WorldObject, each with a replication policy.
-- Interest management: only replicate entities within ~150 m of each player.
+## Languages and tools
+- **C++** for core systems (inventory, crafting, building, replication, AI), **Blueprints** for content and quick tuning.
+- **Enhanced Input**, **Gameplay Tags**, **Gameplay Ability System** (optional, for combat/status effects), **StateTree** or Behavior Trees for AI, **Common UI** for menus.
+- **Game Feature Plugins** and modules to keep systems separate.
+- Version control: Git with Git LFS, or Perforce if the team grows. `.gitignore` for Unreal (Binaries, Intermediate, Saved, DerivedDataCache).
 
 ## Networking
-- Godot High-Level Multiplayer API over ENet (UDP), 20-30 Hz server tick, client-side prediction for the local player, interpolation for remote entities.
-- Lag-compensated hit detection for ranged weapons (basic rewind in M3).
-- Target: 8 players, 50-100 active zombies at launch. Scale later.
+- Dedicated server, server-authoritative gameplay, client prediction for movement (Character Movement Component) and vehicles.
+- Relevancy and replication graph/Iris to limit traffic. Dormancy for static structures.
+- Target at launch: 8 players, a large map, hundreds of zombies via LOD'd AI.
+- Online services: Steam via Online Subsystem, or **Epic Online Services** (free) for lobbies and voice.
 
 ## Persistence and backend
-- **MVP**: SQLite file on the server (via a Godot SQLite plugin) or JSON snapshots. Simple and zero-ops.
-- **Later**: Postgres for multi-server shared accounts, with a small REST service for auth/profile (Supabase is a fine option).
-- Accounts: Steam ID or platform-neutral token. Decision in open questions.
+- Start with **SaveGame/serialized files** and a database such as SQLite on the server.
+- Later: Postgres and a small backend for accounts and shared services if we want persistent cross-server profiles.
 
-## World and art
-- Terrain: Godot `Terrain3D` addon or heightmap meshes with chunk streaming. Map authored in Blender/heightmap tools.
-- Art style: stylised low-poly using free/CC0 packs (Kenney, Quaternius) to start, custom later.
-- Audio: freesound/CC0 to start, with a proper pass later.
-- Navigation: Godot NavigationServer with baked regions per chunk.
+## World generation
+- Hand-authored hero towns and POIs, plus a **procedural/semi-procedural pipeline** using Landscape heightmaps (World Machine or Gaea or Houdini), PCG for vegetation and rural props, and a road/spline tool.
+- A "world generator" tool that places towns, roads and loot spawns from a config, so future maps are quicker to make.
 
-## Tooling
-- Git + GitHub, GitHub Actions for lint (`gdlint`/`gdformat`), unit tests ([GUT](https://github.com/bitwes/Gut)), and exporting server/client builds.
-- Issue tracking: GitHub Issues generated from `docs/05-task-breakdown.md`.
-- Branching: trunk-based with short-lived branches and PRs.
+## Art and audio
+- Quixel/Fab assets and marketplace packs for early content; custom hero assets over time.
+- Outback environment kit: red dirt, spinifex, gum trees, corrugated iron, fibro houses, windmills, road trains.
+- Audio: Unreal MetaSounds, ambient bush audio, proper weapon sound design.
+
+## Build and CI
+- GitHub Actions for lint and static checks on C++ and data (JSON/CSV validation).
+- Full Unreal builds need a self-hosted Windows runner or a build machine; plan for it at M0.
+- Dedicated-server builds for Linux, packaged in Docker.
 
 ## Distribution
-- Itch.io or direct download for early alpha, Steam later (needs Steamworks SDK, GodotSteam).
-- Dedicated server as downloadable Linux binary plus Docker image.
+- Steam (primary target), itch.io for early tests. Dedicated server binary and Docker image for community hosting.
 
 ## Risks
 | Risk | Mitigation |
 |---|---|
-| Large-world performance in Godot | Small map first, chunking, profile early at M1 |
-| Netcode complexity | Server-authoritative from day one, keep sync data small |
-| Zombie count and AI cost | Cheap LOD AI, only simulate near players, flow-field for hordes |
-| Scope creep | Hard milestone exit criteria, non-goals list |
-| Art cost | Stylised low-poly, asset packs |
+| Scope is huge | Foundation first, strict milestone exit criteria, vertical slice gate |
+| Large-world performance | World Partition, HLOD, Nanite, streaming budgets, early perf testing |
+| Zombie crowd cost | Mass Entity, AI LOD, only fully simulate near players |
+| Replication complexity | Server-authoritative from day one, data-driven items, dormancy |
+| Binary assets and merges | Git LFS, file locking, small focused commits, data in text where possible |
+| Cannot run editor in this cloud session | Marc runs and tests on his PC, Claude writes C++, data and docs |
+| Art cost and quality bar | Marketplace assets first, hero assets later |

@@ -1,18 +1,34 @@
-# 06 - Open Questions for Marc
+# 06 - Decisions and Open Questions
 
-Each has a default so work can start without waiting. Change any of these and the plan adapts.
+## Decided (Marc, 26 Dec 2026)
+| Topic | Decision |
+|---|---|
+| Final engine | Unreal Engine 5 (Godot only for throwaway prototypes) |
+| Core mode | Co-op PvE. PvP is an optional mode, not the focus |
+| Setting | Outback and regional Australia, fictitious towns, left-hand driving |
+| Map | Large, several regions and towns, travel between them (Rust-style areas) |
+| Creatures | Australian wildlife plus mutated animals |
+| Zombies | Slow, fast, crawling and exploding types, and more |
+| Building | Wood, stone, concrete, reinforced concrete, titanium |
+| Defences | Barbed wire, traps, manual and automated turrets, reinforced gates |
+| Structure | Modular: items, crafting and building as separate systems; world and character generators |
+| Graphics | High quality |
 
+## Still open (defaults let work continue)
 | # | Question | Default |
 |---|---|---|
-| 1 | Engine: happy with Godot 4 (free, text-friendly), or do you prefer Unity/Unreal? | Godot 4 |
-| 2 | Perspective: first-person only, or also third-person? | First-person, third-person toggle later |
-| 3 | Platform: PC only (Windows/Linux)? | PC only |
-| 4 | Primary mode: co-op PvE first, or PvP like DayZ/Rust first? | Co-op PvE first, PvP in M6 |
-| 5 | Players per server at launch? | 8 |
-| 6 | Art style: realistic or stylised low-poly? | Stylised low-poly |
-| 7 | Setting and tone: real-world-like (DayZ), post-apocalyptic America (7DTD), or something original, e.g. Australian outback? | Original rural setting, name TBD |
-| 8 | Name: keep "Zombie-Survival" or pick a title? | Placeholder |
-| 9 | Free or paid release, and Steam or itch.io? | Decide after M6 |
-| 10 | Team: just you and Claude, or will other people contribute art/code? | You and Claude |
-| 11 | Budget for assets, hosting and tools? | Free assets only |
-| 12 | Comfortable with an open-source repo? The repo is currently public. | Keep public for the plan, switch to private when code starts if you prefer |
+| 1 | Which Unreal version, and are you on Windows? What PC specs (GPU, RAM)? | Latest stable UE5, Windows |
+| 2 | Players per server at launch | 8 |
+| 3 | Realism of graphics: photoreal or slightly stylised? | Realistic-leaning |
+| 4 | Name of the game | Placeholder "Zombie-Survival" |
+| 5 | Free or paid, Steam or other? | Steam, decide later |
+| 6 | Team: just you and Claude, or others for art, audio, code? | You and Claude |
+| 7 | Budget for marketplace assets, hosting, tools? | Free and low-cost assets first |
+| 8 | Respawn/death penalty for co-op: drop all, drop some, keep gear? | Drop backpack contents, keep equipped basics |
+| 9 | Do zombies damage structures on all servers, or can that be toggled? | On, toggle in config |
+| 10 | Keep the repo public or switch to private when code starts? | Public for the plan, private later |
+| 11 | Do you want me to prototype in Godot first for feel, or go straight to Unreal? | Straight to Unreal for foundation |
+| 12 | Which build is the first playable target (M4 vertical slice)? | One test town, solo |
+
+## Practical note
+The Unreal editor can't run in this cloud session. I can write C++ modules, data definitions and docs here, but compiling and playtesting happens on Marc's PC.
