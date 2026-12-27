@@ -1,0 +1,41 @@
+{
+  "_doc": "Units: metres, seconds (real time), HP. Rates are per real second unless noted. Game time: 1 real second = 30 game seconds (one day = 48 real minutes).",
+  "time": {"day_length_real_min":48,"sunrise_h":6.0,"sunset_h":19.5,"night_start_h":20.0,"night_end_h":5.5,"start_hour":8.0},
+  "movement": {"walk":2.0,"jog":4.0,"sprint":6.0,"crouch":1.2,"swim":1.5,"jump_height":0.9,"fall_safe_m":3.0,"fall_dmg_per_m":12,"fall_fracture_m":6.0,"prone":0.6},
+  "stats": {
+    "health": {"max":100,"regen_per_s":0.2,"regen_requires":{"hunger_min":50,"thirst_min":50,"not_bleeding":true,"not_infected_stage":2}},
+    "stamina": {"max":100,"regen_per_s":15,"regen_delay_s":1.0,"sprint_per_s":10,"jump":8,"low_threshold":20,"exhausted_speed_mult":0.7},
+    "hunger": {"max":100,"drain_per_s":0.0174,"sprint_mult":1.5,"cold_mult":1.2,"starving_dmg_per_s":0.25,"weak_threshold":20,"note":"full to empty in 2 game days (96 real min)"},
+    "thirst": {"max":100,"drain_per_s":0.029,"sprint_mult":1.8,"heat_mult":1.5,"dehydrated_dmg_per_s":0.5,"weak_threshold":20,"note":"full to empty in 1.2 game days (58 real min)"},
+    "body_temp": {"normal_c":37.0,"hypothermia_c":35.0,"severe_hypothermia_c":33.0,"hyperthermia_c":38.5,"heatstroke_c":40.0,"comfort_ambient_c":[16,26]},
+    "carry": {"base_kg":30,"slow_over_pct":1.0,"slow_mult":0.7,"immobile_over_pct":1.25,"base_slots":12,"hotbar_slots":6}
+  },
+  "temperature_model": {
+    "effective_temp": "ambient_c + sum(clothing.warmth_c if ambient<comfort_low) - sum(clothing.cooling_c if ambient>comfort_high) + (3 if sprinting) + (6 if within 6 m of campfire) - (4 if in shade/indoors) - (5 if wet)",
+    "body_temp_rate_c_per_s": 0.004,
+    "rule": "body_temp moves toward 37 + clamp((effective_temp - comfort_mid)*0.12, -6, +6) at body_temp_rate per second; comfort_mid = 21"
+  },
+  "status_effects": [
+    {"id":"bleeding_light","dps":0.5,"cure":"bandage","stops_regen":true,"note":"from zombie hits; 25% chance per hit"},
+    {"id":"bleeding_heavy","dps":2.0,"cure":"bandage:2","stops_regen":true,"smell_radius_mult":2.0,"note":"from brute, croc, mutants; zombies smell at 2x range"},
+    {"id":"infection","stages":[{"t_game_h":0,"effect":"none"},{"t_game_h":6,"effect":"max_health_-20,regen_x0.5"},{"t_game_h":14,"effect":"max_health_-40,no_regen,dmg_0.1_per_s"},{"t_game_h":24,"effect":"death"}],"cure":"antibiotics","slow_cure":"antiseptic","note":"bite infection chance from zombie.infect_chance; antiseptic within 2 game hours of the wound halves the chance; antibiotics clear at any stage <3"},
+    {"id":"fracture","effect":"speed_x0.5,no_sprint,no_jump","cure":"splint","heal_game_h":12,"cause":"fall > 6 m or brute hit 20%"},
+    {"id":"venom","dps":1.0,"duration_s":20,"cure":"antivenom","note":"also blurs vision"},
+    {"id":"pain","effect":"aim_sway_x1.5","cure":"painkillers","duration_s":120,"cause":"damage > 25 in one hit"},
+    {"id":"corroded_armour","effect":"protection_-50pct_on_hit_slot","duration_s":60,"cause":"spitter"},
+    {"id":"hypothermia","trigger":"body_temp<35","effect":"stamina_regen_x0.5,shiver_aim","severe_trigger":"body_temp<33","severe_effect":"dmg_0.5_per_s"},
+    {"id":"heatstroke","trigger":"body_temp>38.5","effect":"thirst_x1.5,vision_blur","severe_trigger":"body_temp>40","severe_effect":"dmg_0.5_per_s"},
+    {"id":"well_fed","trigger":"hunger>80 and thirst>80","effect":"health_regen_x1.5"},
+    {"id":"weak","trigger":"hunger<20 or thirst<20","effect":"stamina_regen_x0.5,melee_dmg_x0.8"}
+  ],
+  "consumables": {
+    "canned_beans":{"hunger":35,"thirst":0},"canned_tuna":{"hunger":30,"thirst":0},"canned_peaches":{"hunger":20,"thirst":10},
+    "energy_bar":{"hunger":15,"thirst":0},"vegemite_jar":{"hunger":10,"thirst":-5},"wild_berries":{"hunger":5,"thirst":3},
+    "roo_meat_raw":{"hunger":15,"thirst":0,"infection_risk":0.3},"roo_meat_cooked":{"hunger":40,"thirst":0},"damper_bread":{"hunger":45,"thirst":-5},
+    "bottle_water_dirty":{"thirst":30,"infection_risk":0.35},"bottle_water_clean":{"thirst":40},
+    "bandage":{"cures":"bleeding_light","use_s":2.0},"antiseptic":{"use_s":2.5},"antibiotics":{"cures":"infection","use_s":2.0},
+    "painkillers":{"cures":"pain","use_s":1.5},"splint":{"cures":"fracture","use_s":5.0},"antivenom":{"cures":"venom","use_s":2.0},
+    "first_aid_kit":{"heal":40,"cures":"bleeding_light;bleeding_heavy","use_s":6.0}
+  },
+  "xp": {"formula":"xp_to_next(level) = round(120 * level^1.5)","max_level":20}
+}

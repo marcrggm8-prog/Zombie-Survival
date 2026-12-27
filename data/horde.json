@@ -1,0 +1,20 @@
+{
+ "_doc": "Horde director config. A horde night occurs when day_number % interval_days == 0. horde_number = day_number / interval_days.",
+ "interval_days": 7, "first_horde_day": 7, "start_hour": 21.0, "end_hour": 5.0,
+ "waves": [{"hour":21.0,"share":0.30},{"hour":23.5,"share":0.40},{"hour":2.0,"share":0.30}],
+ "size": {"formula":"round(base * players^0.75 * (1 + 0.12*(horde_number-1)) * difficulty * region_mult)","base":10,"cap_default":150,"cap_server_max":300,
+   "region_mult":{"wheatbelt":1.0,"bushland":1.0,"coastal":1.1,"red_centre":1.15,"desert":1.25},
+   "difficulty":{"relaxed":0.6,"normal":1.0,"hardcore":1.5}},
+ "composition_by_horde_number": [
+  {"from":1,"weights":{"walker":70,"crawler":30}},
+  {"from":2,"weights":{"walker":55,"runner":30,"crawler":15}},
+  {"from":3,"weights":{"walker":45,"runner":25,"crawler":10,"exploder":10}},
+  {"from":4,"weights":{"walker":40,"runner":25,"crawler":8,"exploder":10,"brute":5}},
+  {"from":5,"weights":{"walker":35,"runner":25,"crawler":7,"exploder":10,"brute":6,"spitter":5}},
+  {"from":6,"weights":{"walker":30,"runner":25,"crawler":6,"exploder":10,"brute":7,"spitter":6,"night_feral":8}}],
+ "targeting": {"score":"heat = 3*players_in_base + 2*generator_running + 1*lights_on + 0.5*noise_events_last_game_day/10 + base_value/5000","search_radius_m":1500,"tie_break":"nearest","fallback":"nearest_player","retarget_interval_s":30,"also_attracted_by":["gunfire","vehicle_horn","flares"]},
+ "spawn": {"min_distance_from_players_m":80,"max_distance_m":200,"ring_spawn_arcs":3,"max_alive_per_player":40,"stream_in_batch":10,"stream_interval_s":2},
+ "dawn": {"unengaged_despawn_after_h":5.5,"night_feral_flee_at_sunrise":true,"engaged_zombies_persist_game_min":30},
+ "breach_rules": {"zombies_attack_structures":true,"prefer_doors_over_walls":true,"exploder_target":"weakest_wall","brute_target":"gate_or_door"},
+ "warning": {"announce_hours_before":6,"siren_hours_before":1,"ui_text":"Horde night tonight"}
+}

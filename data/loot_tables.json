@@ -1,0 +1,1820 @@
+{
+ "_doc": "Weighted loot. Roll `rolls` times; each roll picks one entry by weight and a count in [min,max]. condition = durability fraction range for found gear. Container tables respawn per respawn rules in loot_rules. Gather nodes use hits/tool/respawn.",
+ "loot_rules": {
+  "container_respawn_game_days": 3,
+  "respawn_requires_no_player_within_m": 100,
+  "max_ground_items_per_cell_100m": 150,
+  "dropped_item_despawn_min": 15,
+  "corpse_bag_despawn_real_min": 30,
+  "world_loot_density_mult": 1.0,
+  "empty_container_chance": 0.25,
+  "spider_bite_chance_shed": 0.04,
+  "regional_loot_multiplier_applies_to": "rolls"
+ },
+ "tables": {
+  "house_residential": {
+   "rolls": [
+    2,
+    4
+   ],
+   "entries": [
+    {
+     "item": "canned_beans",
+     "weight": 10,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "canned_tuna",
+     "weight": 8,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "canned_peaches",
+     "weight": 6,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "bottle_water_clean",
+     "weight": 10,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "bandage",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "cloth",
+     "weight": 12,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "work_shirt",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "jeans",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "work_boots",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "energy_bar",
+     "weight": 6,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "vegemite_jar",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "lighter",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "cricket_bat",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "scrap_metal",
+     "weight": 8,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "painkillers",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "flour",
+     "weight": 5,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "electronics_scrap",
+     "weight": 5,
+     "min": 1,
+     "max": 3
+    }
+   ],
+   "condition": [
+    0.2,
+    0.8
+   ]
+  },
+  "shed_farm": {
+   "rolls": [
+    2,
+    4
+   ],
+   "entries": [
+    {
+     "item": "scrap_metal",
+     "weight": 15,
+     "min": 3,
+     "max": 10
+    },
+    {
+     "item": "nails",
+     "weight": 12,
+     "min": 10,
+     "max": 40
+    },
+    {
+     "item": "wood_plank",
+     "weight": 10,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "rope",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "jerry_can_empty",
+     "weight": 6,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "jerry_can_petrol",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "hatchet",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "hammer",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "barbed_wire_coil",
+     "weight": 6,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "star_picket",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "lever_rifle_3030",
+     "weight": 2,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "ammo_3030",
+     "weight": 4,
+     "min": 4,
+     "max": 12
+    },
+    {
+     "item": "pump_shotgun",
+     "weight": 1.5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "ammo_12g",
+     "weight": 4,
+     "min": 3,
+     "max": 10
+    },
+    {
+     "item": "tyre",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "fibre",
+     "weight": 6,
+     "min": 3,
+     "max": 8
+    },
+    {
+     "item": "saltpetre",
+     "weight": 4,
+     "min": 1,
+     "max": 3
+    }
+   ],
+   "condition": [
+    0.2,
+    0.7
+   ]
+  },
+  "servo": {
+   "rolls": [
+    3,
+    5
+   ],
+   "entries": [
+    {
+     "item": "jerry_can_petrol",
+     "weight": 10,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "jerry_can_empty",
+     "weight": 6,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "canned_beans",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "energy_bar",
+     "weight": 10,
+     "min": 2,
+     "max": 5
+    },
+    {
+     "item": "bottle_water_clean",
+     "weight": 12,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "repair_kit",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "tyre",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "car_battery",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "spanner_set",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "flare",
+     "weight": 3,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "torch_flashlight",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "rubber",
+     "weight": 6,
+     "min": 2,
+     "max": 5
+    },
+    {
+     "item": "bandage",
+     "weight": 5,
+     "min": 1,
+     "max": 2
+    }
+   ],
+   "condition": [
+    0.3,
+    0.9
+   ]
+  },
+  "pub": {
+   "rolls": [
+    3,
+    5
+   ],
+   "entries": [
+    {
+     "item": "canned_peaches",
+     "weight": 6,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "energy_bar",
+     "weight": 8,
+     "min": 1,
+     "max": 4
+    },
+    {
+     "item": "bottle_water_clean",
+     "weight": 10,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "cricket_bat",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "pistol_9mm",
+     "weight": 2,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "ammo_9mm",
+     "weight": 4,
+     "min": 5,
+     "max": 15
+    },
+    {
+     "item": "bandage",
+     "weight": 6,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "cloth",
+     "weight": 8,
+     "min": 2,
+     "max": 5
+    },
+    {
+     "item": "vegemite_jar",
+     "weight": 4,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "lighter",
+     "weight": 6,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "bottle_empty",
+     "weight": 10,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "crowbar",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "painkillers",
+     "weight": 4,
+     "min": 1,
+     "max": 2
+    }
+   ],
+   "condition": [
+    0.3,
+    0.9
+   ]
+  },
+  "general_store": {
+   "rolls": [
+    4,
+    6
+   ],
+   "entries": [
+    {
+     "item": "canned_beans",
+     "weight": 12,
+     "min": 2,
+     "max": 5
+    },
+    {
+     "item": "canned_tuna",
+     "weight": 10,
+     "min": 2,
+     "max": 4
+    },
+    {
+     "item": "canned_peaches",
+     "weight": 8,
+     "min": 2,
+     "max": 4
+    },
+    {
+     "item": "flour",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "bottle_water_clean",
+     "weight": 12,
+     "min": 2,
+     "max": 4
+    },
+    {
+     "item": "bandage",
+     "weight": 8,
+     "min": 2,
+     "max": 5
+    },
+    {
+     "item": "backpack_small",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "akubra_hat",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "work_boots",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "jeans",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "work_shirt",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "hatchet",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "hammer",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "rope",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "torch_flashlight",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "lighter",
+     "weight": 8,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "ammo_22",
+     "weight": 6,
+     "min": 10,
+     "max": 30
+    },
+    {
+     "item": "rifle_22",
+     "weight": 2,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "swag_bedroll",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "oilskin_coat",
+     "weight": 2,
+     "min": 1,
+     "max": 1
+    }
+   ],
+   "condition": [
+    0.4,
+    1.0
+   ]
+  },
+  "hospital": {
+   "rolls": [
+    4,
+    6
+   ],
+   "entries": [
+    {
+     "item": "bandage",
+     "weight": 14,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "antiseptic",
+     "weight": 10,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "antibiotics",
+     "weight": 5,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "painkillers",
+     "weight": 10,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "splint",
+     "weight": 6,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "first_aid_kit",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "antivenom",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "bottle_water_clean",
+     "weight": 6,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "cloth",
+     "weight": 8,
+     "min": 3,
+     "max": 8
+    },
+    {
+     "item": "electronics_scrap",
+     "weight": 5,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "book_electrics",
+     "weight": 0.8,
+     "min": 1,
+     "max": 1
+    }
+   ],
+   "condition": [
+    0.5,
+    1.0
+   ]
+  },
+  "workshop": {
+   "rolls": [
+    3,
+    5
+   ],
+   "entries": [
+    {
+     "item": "scrap_metal",
+     "weight": 15,
+     "min": 4,
+     "max": 12
+    },
+    {
+     "item": "steel_ingot",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "nails",
+     "weight": 10,
+     "min": 10,
+     "max": 50
+    },
+    {
+     "item": "repair_kit",
+     "weight": 6,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "spanner_set",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "hammer",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "crowbar",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "engine_part",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "radiator",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "tyre",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "copper_wire",
+     "weight": 8,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "electronics_scrap",
+     "weight": 8,
+     "min": 2,
+     "max": 5
+    },
+    {
+     "item": "cement_bag",
+     "weight": 5,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "rebar",
+     "weight": 6,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "book_engineering",
+     "weight": 1.2,
+     "min": 1,
+     "max": 1
+    }
+   ],
+   "condition": [
+    0.3,
+    0.8
+   ]
+  },
+  "mine_site": {
+   "rolls": [
+    3,
+    5
+   ],
+   "entries": [
+    {
+     "item": "stone",
+     "weight": 12,
+     "min": 5,
+     "max": 15
+    },
+    {
+     "item": "titanium_ore",
+     "weight": 6,
+     "min": 1,
+     "max": 4
+    },
+    {
+     "item": "scrap_metal",
+     "weight": 10,
+     "min": 4,
+     "max": 10
+    },
+    {
+     "item": "rebar",
+     "weight": 8,
+     "min": 2,
+     "max": 8
+    },
+    {
+     "item": "cement_bag",
+     "weight": 8,
+     "min": 1,
+     "max": 4
+    },
+    {
+     "item": "sand",
+     "weight": 8,
+     "min": 3,
+     "max": 10
+    },
+    {
+     "item": "pickaxe",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "gunpowder",
+     "weight": 4,
+     "min": 2,
+     "max": 8
+    },
+    {
+     "item": "saltpetre",
+     "weight": 5,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "crowbar",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "steel_ingot",
+     "weight": 5,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "torch_flashlight",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "mutant_gland",
+     "weight": 1,
+     "min": 1,
+     "max": 1
+    }
+   ],
+   "condition": [
+    0.2,
+    0.7
+   ]
+  },
+  "school_hall": {
+   "rolls": [
+    2,
+    4
+   ],
+   "entries": [
+    {
+     "item": "canned_peaches",
+     "weight": 6,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "bandage",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "first_aid_kit",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "cloth",
+     "weight": 10,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "cricket_bat",
+     "weight": 6,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "energy_bar",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "bottle_water_clean",
+     "weight": 8,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "book_gunsmithing",
+     "weight": 0.8,
+     "min": 1,
+     "max": 1
+    }
+   ],
+   "condition": [
+    0.4,
+    0.9
+   ]
+  },
+  "caravan_park": {
+   "rolls": [
+    2,
+    4
+   ],
+   "entries": [
+    {
+     "item": "canned_tuna",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "canned_beans",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "swag_bedroll",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "bottle_water_clean",
+     "weight": 10,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "jerry_can_petrol",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "rope",
+     "weight": 6,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "cloth",
+     "weight": 10,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "lighter",
+     "weight": 6,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "fibre",
+     "weight": 6,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "flare_gun",
+     "weight": 1.5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "flare",
+     "weight": 4,
+     "min": 1,
+     "max": 3
+    }
+   ],
+   "condition": [
+    0.3,
+    0.8
+   ]
+  },
+  "army_depot": {
+   "rolls": [
+    5,
+    8
+   ],
+   "entries": [
+    {
+     "item": "ammo_308",
+     "weight": 12,
+     "min": 5,
+     "max": 20
+    },
+    {
+     "item": "ammo_9mm",
+     "weight": 10,
+     "min": 10,
+     "max": 30
+    },
+    {
+     "item": "ammo_3030",
+     "weight": 6,
+     "min": 5,
+     "max": 15
+    },
+    {
+     "item": "bolt_rifle_308",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "pistol_9mm",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "ballistic_vest",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "first_aid_kit",
+     "weight": 8,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "antibiotics",
+     "weight": 6,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "steel_ingot",
+     "weight": 8,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "gunpowder",
+     "weight": 8,
+     "min": 3,
+     "max": 10
+    },
+    {
+     "item": "circuit_board",
+     "weight": 4,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "titanium_ingot",
+     "weight": 3,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "car_battery",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "canned_beans",
+     "weight": 8,
+     "min": 2,
+     "max": 5
+    },
+    {
+     "item": "book_gunsmithing",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "book_engineering",
+     "weight": 2,
+     "min": 1,
+     "max": 1
+    }
+   ],
+   "condition": [
+    0.7,
+    1.0
+   ]
+  },
+  "research_outpost": {
+   "rolls": [
+    4,
+    6
+   ],
+   "entries": [
+    {
+     "item": "antibiotics",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "mutant_gland",
+     "weight": 10,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "circuit_board",
+     "weight": 8,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "electronics_scrap",
+     "weight": 10,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "solar_cell",
+     "weight": 5,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "first_aid_kit",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "copper_wire",
+     "weight": 8,
+     "min": 3,
+     "max": 8
+    },
+    {
+     "item": "book_electrics",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "depot_keycard",
+     "weight": 1.5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "titanium_ingot",
+     "weight": 4,
+     "min": 1,
+     "max": 2
+    }
+   ],
+   "condition": [
+    0.6,
+    1.0
+   ]
+  },
+  "vehicle_wreck": {
+   "rolls": [
+    2,
+    3
+   ],
+   "entries": [
+    {
+     "item": "scrap_metal",
+     "weight": 15,
+     "min": 3,
+     "max": 10
+    },
+    {
+     "item": "rubber",
+     "weight": 10,
+     "min": 1,
+     "max": 4
+    },
+    {
+     "item": "tyre",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "car_battery",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "radiator",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "engine_part",
+     "weight": 2,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "jerry_can_petrol",
+     "weight": 4,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "repair_kit",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "canned_beans",
+     "weight": 5,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "bandage",
+     "weight": 5,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "copper_wire",
+     "weight": 6,
+     "min": 1,
+     "max": 4
+    },
+    {
+     "item": "electronics_scrap",
+     "weight": 6,
+     "min": 1,
+     "max": 3
+    }
+   ],
+   "condition": [
+    0.1,
+    0.6
+   ]
+  },
+  "fisher_shack": {
+   "rolls": [
+    2,
+    3
+   ],
+   "entries": [
+    {
+     "item": "rope",
+     "weight": 10,
+     "min": 2,
+     "max": 5
+    },
+    {
+     "item": "canned_tuna",
+     "weight": 10,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "jerry_can_petrol",
+     "weight": 5,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "hatchet",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "fibre",
+     "weight": 6,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "bottle_water_clean",
+     "weight": 8,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "flare",
+     "weight": 4,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "scrap_metal",
+     "weight": 8,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "cloth",
+     "weight": 6,
+     "min": 2,
+     "max": 5
+    }
+   ],
+   "condition": [
+    0.2,
+    0.8
+   ]
+  },
+  "zombie_common": {
+   "rolls": [
+    0,
+    2
+   ],
+   "entries": [
+    {
+     "item": "cloth",
+     "weight": 12,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "scrap_metal",
+     "weight": 6,
+     "min": 1,
+     "max": 3
+    },
+    {
+     "item": "bandage",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "canned_beans",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "lighter",
+     "weight": 2,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "energy_bar",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "ammo_22",
+     "weight": 2,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "ammo_9mm",
+     "weight": 1,
+     "min": 2,
+     "max": 5
+    }
+   ],
+   "condition": [
+    0.1,
+    0.5
+   ],
+   "drop_chance": 0.6
+  },
+  "zombie_acid": {
+   "rolls": [
+    1,
+    2
+   ],
+   "entries": [
+    {
+     "item": "acid_sac",
+     "weight": 10,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "cloth",
+     "weight": 5,
+     "min": 1,
+     "max": 2
+    }
+   ],
+   "condition": [
+    0.1,
+    0.5
+   ],
+   "drop_chance": 1.0
+  },
+  "zombie_boss": {
+   "rolls": [
+    6,
+    9
+   ],
+   "entries": [
+    {
+     "item": "ammo_308",
+     "weight": 8,
+     "min": 10,
+     "max": 20
+    },
+    {
+     "item": "steel_ingot",
+     "weight": 6,
+     "min": 4,
+     "max": 10
+    },
+    {
+     "item": "titanium_ingot",
+     "weight": 5,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "first_aid_kit",
+     "weight": 6,
+     "min": 2,
+     "max": 3
+    },
+    {
+     "item": "book_engineering",
+     "weight": 3,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "antibiotics",
+     "weight": 5,
+     "min": 2,
+     "max": 4
+    }
+   ],
+   "condition": [
+    0.8,
+    1.0
+   ],
+   "drop_chance": 1.0
+  },
+  "animal_roo": {
+   "rolls": [
+    2,
+    3
+   ],
+   "entries": [
+    {
+     "item": "roo_meat_raw",
+     "weight": 20,
+     "min": 2,
+     "max": 4
+    },
+    {
+     "item": "roo_hide",
+     "weight": 12,
+     "min": 1,
+     "max": 2
+    }
+   ],
+   "drop_chance": 1.0
+  },
+  "animal_emu": {
+   "rolls": [
+    1,
+    2
+   ],
+   "entries": [
+    {
+     "item": "roo_meat_raw",
+     "weight": 20,
+     "min": 2,
+     "max": 3
+    },
+    {
+     "item": "fibre",
+     "weight": 5,
+     "min": 2,
+     "max": 5
+    }
+   ],
+   "drop_chance": 1.0
+  },
+  "animal_camel": {
+   "rolls": [
+    2,
+    3
+   ],
+   "entries": [
+    {
+     "item": "roo_meat_raw",
+     "weight": 20,
+     "min": 5,
+     "max": 8
+    },
+    {
+     "item": "roo_hide",
+     "weight": 14,
+     "min": 2,
+     "max": 4
+    }
+   ],
+   "drop_chance": 1.0
+  },
+  "animal_dingo": {
+   "rolls": [
+    1,
+    2
+   ],
+   "entries": [
+    {
+     "item": "roo_meat_raw",
+     "weight": 15,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "roo_hide",
+     "weight": 8,
+     "min": 1,
+     "max": 1
+    }
+   ],
+   "drop_chance": 1.0
+  },
+  "animal_pig": {
+   "rolls": [
+    2,
+    3
+   ],
+   "entries": [
+    {
+     "item": "roo_meat_raw",
+     "weight": 20,
+     "min": 3,
+     "max": 5
+    },
+    {
+     "item": "roo_hide",
+     "weight": 6,
+     "min": 1,
+     "max": 2
+    }
+   ],
+   "drop_chance": 1.0
+  },
+  "animal_snake": {
+   "rolls": [
+    1,
+    1
+   ],
+   "entries": [
+    {
+     "item": "snake_venom",
+     "weight": 20,
+     "min": 1,
+     "max": 1
+    }
+   ],
+   "drop_chance": 0.5
+  },
+  "animal_croc": {
+   "rolls": [
+    2,
+    3
+   ],
+   "entries": [
+    {
+     "item": "roo_meat_raw",
+     "weight": 20,
+     "min": 6,
+     "max": 10
+    },
+    {
+     "item": "roo_hide",
+     "weight": 20,
+     "min": 3,
+     "max": 5
+    }
+   ],
+   "drop_chance": 1.0
+  },
+  "mutant_roo": {
+   "rolls": [
+    2,
+    3
+   ],
+   "entries": [
+    {
+     "item": "mutant_gland",
+     "weight": 20,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "roo_hide",
+     "weight": 12,
+     "min": 2,
+     "max": 3
+    },
+    {
+     "item": "roo_meat_raw",
+     "weight": 8,
+     "min": 2,
+     "max": 3
+    }
+   ],
+   "drop_chance": 1.0
+  },
+  "mutant_dingo": {
+   "rolls": [
+    1,
+    2
+   ],
+   "entries": [
+    {
+     "item": "mutant_gland",
+     "weight": 15,
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "roo_hide",
+     "weight": 8,
+     "min": 1,
+     "max": 1
+    }
+   ],
+   "drop_chance": 1.0
+  },
+  "mutant_croc": {
+   "rolls": [
+    4,
+    6
+   ],
+   "entries": [
+    {
+     "item": "mutant_gland",
+     "weight": 15,
+     "min": 2,
+     "max": 4
+    },
+    {
+     "item": "roo_hide",
+     "weight": 15,
+     "min": 4,
+     "max": 8
+    },
+    {
+     "item": "roo_meat_raw",
+     "weight": 10,
+     "min": 6,
+     "max": 10
+    }
+   ],
+   "drop_chance": 1.0
+  },
+  "node_tree_gum": {
+   "rolls": [
+    1,
+    1
+   ],
+   "entries": [
+    {
+     "item": "wood_log",
+     "weight": 1,
+     "min": 3,
+     "max": 5
+    }
+   ],
+   "hits": 6,
+   "tool": "hatchet",
+   "respawn_game_days": 7
+  },
+  "node_rock": {
+   "rolls": [
+    1,
+    1
+   ],
+   "entries": [
+    {
+     "item": "stone",
+     "weight": 1,
+     "min": 3,
+     "max": 6
+    }
+   ],
+   "hits": 8,
+   "tool": "pickaxe",
+   "respawn_game_days": 7
+  },
+  "node_scrap_pile": {
+   "rolls": [
+    1,
+    2
+   ],
+   "entries": [
+    {
+     "item": "scrap_metal",
+     "weight": 10,
+     "min": 2,
+     "max": 6
+    },
+    {
+     "item": "electronics_scrap",
+     "weight": 3,
+     "min": 1,
+     "max": 2
+    },
+    {
+     "item": "rubber",
+     "weight": 3,
+     "min": 1,
+     "max": 2
+    }
+   ],
+   "hits": 3,
+   "tool": "none",
+   "respawn_game_days": 5
+  },
+  "node_ore_titanium": {
+   "rolls": [
+    1,
+    1
+   ],
+   "entries": [
+    {
+     "item": "titanium_ore",
+     "weight": 1,
+     "min": 2,
+     "max": 4
+    }
+   ],
+   "hits": 14,
+   "tool": "pickaxe",
+   "respawn_game_days": 10,
+   "min_skill": [
+    "mechanics",
+    8
+   ]
+  },
+  "node_sand_pit": {
+   "rolls": [
+    1,
+    1
+   ],
+   "entries": [
+    {
+     "item": "sand",
+     "weight": 1,
+     "min": 4,
+     "max": 8
+    }
+   ],
+   "hits": 3,
+   "tool": "none",
+   "respawn_game_days": 3
+  },
+  "node_bush_fibre": {
+   "rolls": [
+    1,
+    1
+   ],
+   "entries": [
+    {
+     "item": "fibre",
+     "weight": 1,
+     "min": 3,
+     "max": 6
+    }
+   ],
+   "hits": 1,
+   "tool": "none",
+   "respawn_game_days": 2
+  },
+  "node_eucalyptus": {
+   "rolls": [
+    1,
+    1
+   ],
+   "entries": [
+    {
+     "item": "eucalyptus_leaves",
+     "weight": 1,
+     "min": 3,
+     "max": 6
+    },
+    {
+     "item": "wild_berries",
+     "weight": 0.3,
+     "min": 1,
+     "max": 3
+    }
+   ],
+   "hits": 1,
+   "tool": "none",
+   "respawn_game_days": 3
+  },
+  "node_saltpetre_crust": {
+   "rolls": [
+    1,
+    1
+   ],
+   "entries": [
+    {
+     "item": "saltpetre",
+     "weight": 1,
+     "min": 2,
+     "max": 5
+    }
+   ],
+   "hits": 3,
+   "tool": "pickaxe",
+   "respawn_game_days": 7
+  },
+  "node_water_bore": {
+   "rolls": [
+    1,
+    1
+   ],
+   "entries": [
+    {
+     "item": "bottle_water_dirty",
+     "weight": 1,
+     "min": 3,
+     "max": 3
+    }
+   ],
+   "hits": 0,
+   "tool": "bottle_empty",
+   "respawn_game_days": 0
+  }
+ }
+}

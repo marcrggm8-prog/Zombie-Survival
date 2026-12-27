@@ -1,0 +1,153 @@
+{
+ "_doc": "Server rule presets. Every rule is a runtime config key. Presets override only the keys they list.",
+ "default_preset": "pve_default",
+ "keys": {
+  "max_players": 8,
+  "team_max_size": 8,
+  "pvp_enabled": false,
+  "friendly_fire": false,
+  "zombies_damage_structures": true,
+  "structure_decay_real_days": 14,
+  "decay_pauses_if_owner_online": true,
+  "death_mode": "drop_backpack_keep_basics",
+  "downed_bleedout_s": 60,
+  "revive_hold_s": 4,
+  "corpse_bag_minutes": 30,
+  "respawn_cooldown_s": 120,
+  "respawn_at": "bed_else_hub",
+  "xp_loss_on_death_pct": 0,
+  "zombie_density_mult": 1.0,
+  "zombie_cap": 300,
+  "horde_interval_days": 7,
+  "horde_difficulty": "normal",
+  "loot_mult": 1.0,
+  "day_length_real_min": 48,
+  "vehicle_damage_mult": 1.0,
+  "hunger_thirst_drain_mult": 1.0,
+  "temperature_effects": true,
+  "wipe_cycle_days": 0,
+  "autosave_min": 5,
+  "backups_kept": 12,
+  "vehicle_fuel_use_mult": 5
+ },
+ "presets": {
+  "pve_default": {},
+  "pve_relaxed": {
+   "zombie_density_mult": 0.6,
+   "horde_difficulty": "relaxed",
+   "loot_mult": 1.5,
+   "death_mode": "keep_all",
+   "hunger_thirst_drain_mult": 0.6,
+   "horde_interval_days": 10
+  },
+  "pve_hardcore": {
+   "zombie_density_mult": 1.4,
+   "horde_difficulty": "hardcore",
+   "loot_mult": 0.7,
+   "death_mode": "drop_everything",
+   "xp_loss_on_death_pct": 10,
+   "hunger_thirst_drain_mult": 1.3,
+   "downed_bleedout_s": 30,
+   "horde_interval_days": 5
+  },
+  "pvp_optional": {
+   "pvp_enabled": true,
+   "death_mode": "drop_everything",
+   "raid_protection_offline_h": 12,
+   "wipe_cycle_days": 30,
+   "structure_decay_real_days": 7
+  }
+ },
+ "death_modes": {
+  "keep_all": {
+   "keep_slots": "all",
+   "drop_slots": []
+  },
+  "drop_backpack_keep_basics": {
+   "keep_slots": [
+    "head",
+    "torso_under",
+    "legs",
+    "feet"
+   ],
+   "drop_slots": [
+    "torso_over",
+    "back",
+    "hotbar",
+    "held",
+    "inventory"
+   ],
+   "note": "corpse bag holds everything dropped; basic clothing stays on the respawned character"
+  },
+  "drop_everything": {
+   "keep_slots": [],
+   "drop_slots": [
+    "head",
+    "torso_under",
+    "legs",
+    "feet",
+    "torso_over",
+    "back",
+    "hotbar",
+    "held",
+    "inventory"
+   ]
+  }
+ },
+ "respawn": {
+  "starter_kit": [
+   "bandage:2",
+   "bottle_water_clean:1",
+   "canned_beans:1",
+   "cricket_bat:1"
+  ],
+  "stats": {
+   "health": 100,
+   "hunger": 60,
+   "thirst": 60,
+   "body_temp": 37.0
+  },
+  "spawn_search": {
+   "min_dist_from_zombies_m": 60,
+   "prefer": "hub_town_edge",
+   "bed_cooldown_s": 120
+  }
+ },
+ "permissions": {
+  "levels": [
+   "guest",
+   "member",
+   "builder",
+   "owner"
+  ],
+  "matrix": {
+   "open_doors": [
+    "member",
+    "builder",
+    "owner"
+   ],
+   "use_storage": [
+    "member",
+    "builder",
+    "owner"
+   ],
+   "build_upgrade_repair": [
+    "builder",
+    "owner"
+   ],
+   "demolish": [
+    "builder",
+    "owner"
+   ],
+   "set_codes_invite": [
+    "owner"
+   ],
+   "use_workbench": [
+    "guest",
+    "member",
+    "builder",
+    "owner"
+   ]
+  }
+ }
+}
