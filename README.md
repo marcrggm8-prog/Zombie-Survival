@@ -1,6 +1,12 @@
 # Zombie-Survival
 
-A co-op PvE zombie survival game set in outback and regional Australia, built in Unreal Engine 5. Inspired by DayZ, 7 Days to Die and Rust. The repository holds the **game plan** and an **engine-agnostic gameplay design** (rules, numbers and data tables) that works for Unreal or Unity.
+A co-op first-person zombie survival game. The repository holds a **playable concept demo** made in Godot, plus the earlier **game plan** and **engine-agnostic gameplay design**.
+
+## Play the demo
+
+See [game/HOW_TO_PLAY.md](game/HOW_TO_PLAY.md) for how to start it, play over a home network, and the controls. [game/README.md](game/README.md) covers opening it in Godot, making a build and where the code is.
+
+**Current direction (28 Dec 2026):** Godot, semi-realistic low-poly, 1 to 4 players at home first and online later, family fun that is a bit scary with only light blood. Where the documents below say Unreal Engine 5, 8 players, dedicated servers or a Steam release, this replaces them.
 
 ## Plan documents
 
