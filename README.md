@@ -14,6 +14,7 @@ A co-op PvE zombie survival game set in outback and regional Australia, built in
 | [docs/06-open-questions.md](docs/06-open-questions.md) | Decisions made and what is still open |
 | [docs/07-architecture.md](docs/07-architecture.md) | Modular architecture so systems can grow independently |
 | [docs/08-setting-and-world.md](docs/08-setting-and-world.md) | Australian setting, regions, wildlife, world generator |
+| [docs/HANDOVER_2026-12-28.md](docs/HANDOVER_2026-12-28.md) | **Start here in a new conversation:** current status, decisions, open questions, next steps |
 | [GAME_PLAN.md](GAME_PLAN.md) | Everything above in a single file for download |
 
 ## Gameplay design (engine-agnostic)
