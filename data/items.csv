@@ -1,0 +1,96 @@
+id,name,category,weight_kg,stack,durability,spoil_days,tags
+wood_log,Wood Log,resource,5.0,10,0,0,resource;wood
+wood_plank,Wood Plank,resource,0.8,50,0,0,resource;wood
+stone,Stone,resource,1.5,50,0,0,resource;stone
+scrap_metal,Scrap Metal,resource,0.5,100,0,0,resource;metal
+steel_ingot,Steel Ingot,resource,1.0,50,0,0,resource;metal
+titanium_ore,Titanium Ore,resource,2.0,30,0,0,resource;ore
+titanium_ingot,Titanium Ingot,resource,1.2,30,0,0,resource;metal
+cement_bag,Cement Bag,resource,2.0,20,0,0,resource;masonry
+sand,Sand,resource,1.0,50,0,0,resource;masonry
+rebar,Rebar,resource,0.8,50,0,0,resource;metal
+nails,Nails,resource,0.01,500,0,0,resource;metal
+fibre,Plant Fibre,resource,0.05,200,0,0,resource;plant
+cloth,Cloth,resource,0.1,100,0,0,resource;textile
+rope,Rope,resource,0.3,50,0,0,resource;textile
+rubber,Rubber,resource,0.5,50,0,0,resource
+charcoal,Charcoal,resource,0.2,100,0,0,resource;fuel
+saltpetre,Saltpetre,resource,0.2,100,0,0,resource;chem
+gunpowder,Gunpowder,resource,0.05,200,0,0,resource;chem
+electronics_scrap,Electronics Scrap,resource,0.2,50,0,0,resource;electronics
+copper_wire,Copper Wire,resource,0.1,100,0,0,resource;electronics
+circuit_board,Circuit Board,resource,0.2,20,0,0,resource;electronics
+solar_cell,Solar Cell,resource,0.5,10,0,0,resource;electronics
+barbed_wire_coil,Barbed Wire Coil,resource,1.0,20,0,0,resource;metal
+roo_hide,Roo Hide,resource,1.5,20,0,0,resource;hide
+mutant_gland,Mutant Gland,resource,0.3,10,0,0,resource;chem;mutant
+acid_sac,Acid Sac,resource,0.3,10,0,3,resource;chem
+snake_venom,Snake Venom,resource,0.1,10,0,0,resource;chem
+eucalyptus_leaves,Eucalyptus Leaves,resource,0.05,100,0,5,resource;plant
+flour,Flour,food,1.0,10,0,0,food;ingredient
+bottle_empty,Empty Bottle,container,0.2,10,0,0,container
+bottle_water_dirty,Bottle of Dirty Water,drink,1.0,5,0,0,drink;dirty
+bottle_water_clean,Bottle of Clean Water,drink,1.0,5,0,0,drink
+canned_beans,Canned Beans,food,0.4,10,0,0,food;canned
+canned_tuna,Canned Tuna,food,0.3,10,0,0,food;canned
+canned_peaches,Canned Peaches,food,0.5,10,0,0,food;canned
+energy_bar,Muesli Bar,food,0.1,20,0,0,food
+vegemite_jar,Vegemite Jar,food,0.3,5,0,0,food
+wild_berries,Bush Berries,food,0.05,50,0,3,food;plant
+roo_meat_raw,Raw Roo Meat,food,0.8,10,0,2,food;raw
+roo_meat_cooked,Cooked Roo Meat,food,0.6,10,0,4,food;cooked
+damper_bread,Damper,food,0.5,10,0,6,food;cooked
+bandage,Bandage,medical,0.1,20,0,0,medical;stops_bleeding
+antiseptic,Antiseptic,medical,0.2,10,0,0,medical
+antibiotics,Antibiotics,medical,0.1,10,0,0,medical;cures_infection
+painkillers,Painkillers,medical,0.1,10,0,0,medical
+splint,Splint,medical,0.5,5,0,0,medical;fixes_fracture
+antivenom,Antivenom,medical,0.2,5,0,0,medical;cures_venom
+first_aid_kit,First Aid Kit,medical,1.0,3,0,0,medical
+hatchet,Hatchet,tool,1.2,1,200,0,tool;chops_wood;melee
+pickaxe,Pickaxe,tool,2.5,1,250,0,tool;mines_rock;melee
+hammer,Hammer,tool,1.0,1,300,0,tool;building
+lighter,Lighter,tool,0.05,1,100,0,tool;fire
+torch_flashlight,Flashlight,tool,0.3,1,0,0,tool;light;needs_battery
+repair_kit,Repair Kit,tool,1.5,5,0,0,tool;repair
+spanner_set,Spanner Set,tool,2.0,1,400,0,tool;vehicle
+jerry_can_empty,Jerry Can (Empty),container,1.0,1,0,0,container;fuel_container
+jerry_can_petrol,Jerry Can (Petrol 20L),container,17.0,1,0,0,fuel;petrol
+swag_bedroll,Swag Bedroll,placeable,3.0,1,0,0,placeable;respawn
+cricket_bat,Cricket Bat,weapon,1.2,1,150,0,weapon;melee
+machete,Machete,weapon,1.0,1,200,0,weapon;melee
+fire_axe,Fire Axe,weapon,2.8,1,250,0,weapon;melee;chops_wood
+crowbar,Crowbar,weapon,2.0,1,400,0,weapon;melee;pries
+star_picket,Star Picket,weapon,2.2,1,300,0,weapon;melee
+slingshot,Slingshot,weapon,0.3,1,200,0,weapon;ranged;silent
+hunting_bow,Hunting Bow,weapon,1.0,1,250,0,weapon;ranged;silent
+rifle_22,.22 Rifle,weapon,3.0,1,500,0,weapon;firearm;mountable
+pump_shotgun,Pump Shotgun,weapon,3.4,1,500,0,weapon;firearm;mountable
+bolt_rifle_308,.308 Bolt Rifle,weapon,4.0,1,600,0,weapon;firearm;mountable
+lever_rifle_3030,.30-30 Lever Action,weapon,3.2,1,550,0,weapon;firearm;mountable
+pistol_9mm,9mm Pistol,weapon,1.0,1,450,0,weapon;firearm
+flare_gun,Flare Gun,weapon,0.8,1,100,0,weapon;utility;distraction
+steel_ball,Steel Ball,ammo,0.05,100,0,0,ammo
+arrow,Arrow,ammo,0.1,50,0,0,ammo
+ammo_22,.22 LR,ammo,0.01,200,0,0,ammo
+ammo_12g,12 Gauge,ammo,0.04,100,0,0,ammo
+ammo_308,.308 Win,ammo,0.03,100,0,0,ammo
+ammo_3030,.30-30 Win,ammo,0.03,100,0,0,ammo
+ammo_9mm,9mm,ammo,0.02,100,0,0,ammo
+flare,Flare,ammo,0.1,10,0,0,ammo;utility
+akubra_hat,Akubra Hat,clothing,0.3,1,150,0,clothing;head
+work_shirt,Work Shirt,clothing,0.4,1,150,0,clothing;torso_under
+jeans,Jeans,clothing,0.6,1,200,0,clothing;legs
+work_boots,Work Boots,clothing,1.0,1,250,0,clothing;feet
+oilskin_coat,Oilskin Coat,clothing,1.8,1,250,0,clothing;torso_over
+ballistic_vest,Ballistic Vest,clothing,4.0,1,400,0,clothing;torso_over;military
+backpack_small,Day Pack,clothing,0.8,1,200,0,clothing;back;storage
+backpack_large,Swag Backpack,clothing,1.5,1,300,0,clothing;back;storage
+tyre,Tyre,vehicle_part,8.0,4,100,0,vehicle_part
+radiator,Radiator,vehicle_part,6.0,2,100,0,vehicle_part
+car_battery,Car Battery,vehicle_part,12.0,2,100,0,vehicle_part;power
+engine_part,Engine Parts,vehicle_part,15.0,2,100,0,vehicle_part
+depot_keycard,Depot Keycard,key,0.05,1,0,0,key;quest
+book_engineering,Book: Practical Engineering,book,0.5,1,0,0,book;unlock:engineering
+book_gunsmithing,Book: Gunsmithing,book,0.5,1,0,0,book;unlock:gunsmithing
+book_electrics,Book: Bush Electrics,book,0.5,1,0,0,book;unlock:electrics

@@ -1,0 +1,11 @@
+id,name,units,hp_factor,stability_role,snaps_to,notes
+foundation,Foundation,4,1.5,anchor,ground;foundation,anchored to ground = stability 1.0; max 1 per 3x3 m cell
+wall,Wall,2,1.0,support,foundation;floor;wall,3 m high
+doorway,Doorway,2,0.8,support,foundation;floor;wall,accepts a door
+window_wall,Window Wall,2,0.6,support,foundation;floor;wall,shutter optional later
+floor,Floor,2,1.2,support,foundation;wall;floor,
+ceiling,Ceiling,2,1.0,support,wall;doorway;window_wall,
+roof,Roof,2,0.8,support,wall;ceiling,sloped; sheds rain
+stairs,Stairs,3,0.8,support,floor;foundation,
+fence,Fence,1,0.5,anchor,ground;fence,anchors itself; perimeter piece
+gate,Gate,3,0.9,support,fence;wall,vehicle-width; lockable

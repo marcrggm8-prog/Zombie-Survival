@@ -1,0 +1,19 @@
+{
+  "_doc": "Skills improve by use. xp per action listed; level cap 20. Building tier unlocks are enforced via build_tiers.json skill_building.",
+  "skills": [
+    {"id":"melee","xp":{"zombie_hit":2,"zombie_kill":8,"headshot_bonus":4},
+     "perks":[{"level":3,"effect":"melee_stamina_cost_x0.9"},{"level":5,"effect":"power_attack_unlocked(damage_x1.8,stamina_x2)"},{"level":8,"effect":"melee_damage_x1.15"},{"level":12,"effect":"knockback_on_heavy_hit"},{"level":16,"effect":"melee_damage_x1.3"}]},
+    {"id":"firearms","xp":{"zombie_hit":1,"zombie_kill":8,"headshot_bonus":6},
+     "perks":[{"level":3,"effect":"reload_time_x0.9"},{"level":6,"effect":"spread_x0.85"},{"level":9,"effect":"ranged_damage_x1.1"},{"level":13,"effect":"recoil_x0.8"},{"level":17,"effect":"reload_time_x0.75"}]},
+    {"id":"scavenging","xp":{"container_searched":3,"rare_item_found":10},
+     "perks":[{"level":3,"effect":"search_time_x0.85"},{"level":6,"effect":"loot_quantity_x1.1"},{"level":10,"effect":"rare_weight_x1.25"},{"level":15,"effect":"loot_quantity_x1.2"}]},
+    {"id":"building","xp":{"piece_placed_per_unit":2,"piece_repaired":1},
+     "perks":[{"level":4,"effect":"unlock_tier_stone"},{"level":8,"effect":"unlock_tier_concrete"},{"level":12,"effect":"unlock_tier_reinforced_concrete"},{"level":16,"effect":"unlock_tier_titanium"},{"level":10,"effect":"build_time_x0.8"}]},
+    {"id":"mechanics","xp":{"item_crafted":3,"vehicle_repaired":8,"electric_item_crafted":6},
+     "perks":[{"level":5,"effect":"repair_efficiency_x1.2"},{"level":8,"effect":"unlock_auto_turrets"},{"level":12,"effect":"vehicle_fuel_use_x0.9"},{"level":16,"effect":"repair_efficiency_x1.5"}]},
+    {"id":"medicine","xp":{"heal_self":3,"heal_ally":8,"revive_ally":20},
+     "perks":[{"level":3,"effect":"bandage_use_time_x0.7"},{"level":6,"effect":"heal_items_x1.25"},{"level":10,"effect":"unlock_antibiotics_craft"},{"level":14,"effect":"revive_time_x0.6"}]},
+    {"id":"survival","xp":{"item_crafted":2,"animal_butchered":6,"food_cooked":3,"resource_gathered":1},
+     "perks":[{"level":3,"effect":"gather_yield_x1.15"},{"level":6,"effect":"hunger_drain_x0.9"},{"level":10,"effect":"thirst_drain_x0.9"},{"level":14,"effect":"gather_yield_x1.3"}]}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "_doc": "Structural tiers. Piece cost = piece.units x tier.cost_per_unit. Piece HP = tier.base_wall_hp x piece.hp_factor. Multipliers scale incoming damage (lower = tougher).",
+  "decay_collapse_threshold": 0.15,
+  "tiers": [
+    {"id":"wood","order":1,"skill_building":1,"base_wall_hp":600,"cost_per_unit":{"wood_plank":2,"nails":2},
+     "resist":{"melee":1.0,"bullet":0.6,"explosive":1.0,"fire":1.5,"acid":1.0},"stability_decay_per_step":0.12,"repair_cost_pct":0.25,"build_time_per_unit_s":3},
+    {"id":"stone","order":2,"skill_building":4,"base_wall_hp":1500,"cost_per_unit":{"stone":4},
+     "resist":{"melee":0.8,"bullet":0.4,"explosive":0.9,"fire":0.1,"acid":0.9},"stability_decay_per_step":0.09,"repair_cost_pct":0.25,"build_time_per_unit_s":5},
+    {"id":"concrete","order":3,"skill_building":8,"base_wall_hp":3000,"cost_per_unit":{"cement_bag":1,"sand":2},
+     "resist":{"melee":0.6,"bullet":0.3,"explosive":0.7,"fire":0.0,"acid":0.8},"stability_decay_per_step":0.06,"repair_cost_pct":0.25,"build_time_per_unit_s":8},
+    {"id":"reinforced_concrete","order":4,"skill_building":12,"base_wall_hp":6000,"cost_per_unit":{"cement_bag":1,"sand":2,"rebar":2},
+     "resist":{"melee":0.4,"bullet":0.2,"explosive":0.5,"fire":0.0,"acid":0.6},"stability_decay_per_step":0.04,"repair_cost_pct":0.25,"build_time_per_unit_s":12},
+    {"id":"titanium","order":5,"skill_building":16,"base_wall_hp":12000,"cost_per_unit":{"titanium_ingot":2,"steel_ingot":1},
+     "resist":{"melee":0.25,"bullet":0.1,"explosive":0.3,"fire":0.0,"acid":0.3},"stability_decay_per_step":0.03,"repair_cost_pct":0.25,"build_time_per_unit_s":18}
+  ],
+  "upgrade": {"cost":"full_new_tier_cost","refund_old_tier_pct":0.5,"in_place":true},
+  "demolish": {"refund_pct":0.5,"full_refund_window_s":60,"owner_or_builder_only":true}
+}

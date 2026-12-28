@@ -1,0 +1,11 @@
+id,name,kind,hp,cost,damage,damage_type,radius_m,cooldown_s,uses,power_w,weapon_ref,range_m,rotate_dps,unlock_skill,unlock_level,notes
+barbed_wire,Barbed Wire,trap,300,barbed_wire_coil:1;wood_plank:2,4,pierce,1.5,1.0,0,0,,0,0,building,2,contact dps 4; slows movers to 50%; zombies attack it when blocked
+spike_trap,Spike Trap,trap,250,wood_plank:6;nails:10,35,pierce,0.8,1.0,40,0,,0,0,building,3,triggers on step; 40 triggers then breaks
+pit_trap,Pit Trap,trap,150,wood_plank:4;rope:2,20,fall,1.0,0.0,3,0,,0,0,building,4,holds up to 3 zombies for 6 s each; players spot it at 3 m
+tank_trap,Tank Trap,block,2500,steel_ingot:6;rebar:6,0,none,0,0,0,0,,0,0,building,10,blocks vehicles and brutes; zombies path around
+landmine,Landmine,trap,50,steel_ingot:2;gunpowder:6,160,explosive,4.0,0.0,1,0,,0,0,building,9,150 weight trigger (zombies and players per server rules); structure dmg 250
+electric_fence,Electric Fence,trap,400,steel_ingot:2;copper_wire:6;barbed_wire_coil:1,25,electric,1.2,1.0,0,60,,0,0,mechanics,7,25 dmg + 0.6 s stun per contact; needs power
+manual_mount,Manual Mount,turret_manual,600,steel_ingot:6;scrap_metal:10,0,none,0,0,0,0,,60,180,firearms,3,player-operated; accepts any weapon tagged mountable; recoil x0.5; uses player ammo
+turret_22,Auto Turret (.22),turret_auto,600,steel_ingot:8;circuit_board:2;copper_wire:6,0,bullet,0,0,0,80,rifle_22,35,90,mechanics,8,ammo from linked container
+turret_shotgun,Auto Turret (Shotgun),turret_auto,700,steel_ingot:10;circuit_board:2;copper_wire:6,0,bullet,0,0,0,100,pump_shotgun,20,90,mechanics,10,cone clear; short range
+turret_308,Auto Turret (.308),turret_auto,900,steel_ingot:14;circuit_board:3;copper_wire:8,0,bullet,0,0,0,140,bolt_rifle_308,70,70,mechanics,14,long range; slow fire; kills brutes

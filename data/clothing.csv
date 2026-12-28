@@ -1,0 +1,9 @@
+id,slot,protection,warmth_c,cooling_c,rain_proof,carry_bonus_kg,slot_bonus,notes
+akubra_hat,head,0.02,0,3,0,0,0,shade lowers heat gain
+work_shirt,torso_under,0.03,2,0,0,0,0,
+jeans,legs,0.05,2,0,0,0,0,
+work_boots,feet,0.04,1,0,0,0,0,reduces snake bite chance by 70%
+oilskin_coat,torso_over,0.10,6,0,1,0,0,waterproof; hot in the desert
+ballistic_vest,torso_over,0.45,2,0,0,0,0,military loot only; reduces zombie melee damage
+backpack_small,back,0,0,0,0,10,10,
+backpack_large,back,0,0,0,0,25,24,

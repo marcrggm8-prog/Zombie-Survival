@@ -1,6 +1,6 @@
 # Zombie-Survival
 
-A co-op PvE zombie survival game set in outback and regional Australia, built in Unreal Engine 5. Inspired by DayZ, 7 Days to Die and Rust. This repository currently holds the **game plan only**.
+A co-op PvE zombie survival game set in outback and regional Australia, built in Unreal Engine 5. Inspired by DayZ, 7 Days to Die and Rust. The repository holds the **game plan** and an **engine-agnostic gameplay design** (rules, numbers and data tables) that works for Unreal or Unity.
 
 ## Plan documents
 
@@ -15,6 +15,14 @@ A co-op PvE zombie survival game set in outback and regional Australia, built in
 | [docs/07-architecture.md](docs/07-architecture.md) | Modular architecture so systems can grow independently |
 | [docs/08-setting-and-world.md](docs/08-setting-and-world.md) | Australian setting, regions, wildlife, world generator |
 | [GAME_PLAN.md](GAME_PLAN.md) | Everything above in a single file for download |
+
+## Gameplay design (engine-agnostic)
+
+| Where | What it covers |
+|---|---|
+| [design/README.md](design/README.md) | Index of the gameplay design: loops, survival, combat, building, crafting, vehicles, co-op, world, engine mapping |
+| [data/](data) | CSV and JSON tables: 95 items, 48 recipes, zombies, wildlife, tiers, defences, vehicles, regions, server rules |
+| [tools/](tools) | `validate_data.py` (cross-reference checks, runs in CI) and `balance_report.py` (kill counts, breach times, horde sizes) |
 
 ## References
 - [DayZ (Wikipedia)](https://en.wikipedia.org/wiki/DayZ_(video_game)) / [Steam](https://store.steampowered.com/app/221100/DayZ/)

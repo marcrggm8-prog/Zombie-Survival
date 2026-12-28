@@ -1,0 +1,20 @@
+id,name,kind,hp,cost,station_tag,power_w,notes
+door_wood,Wooden Door,door,400,wood_plank:6;nails:6,,0,lockable (key or 4-digit code)
+door_steel,Steel Door,door,1500,steel_ingot:6,,0,lockable
+door_titanium,Titanium Door,door,5000,titanium_ingot:4;steel_ingot:2,,0,lockable
+campfire,Campfire,station,100,wood_log:2;stone:4,campfire,0,burns 1 log per 10 min; light + warmth radius 6 m; noise 0 but light attracts at night
+workbench,Workbench,station,400,wood_plank:10;nails:20;scrap_metal:6,workbench,0,
+forge,Forge,station,600,stone:20;scrap_metal:10;cement_bag:2,forge,0,burns 1 charcoal per 5 min
+gun_bench,Gun Bench,station,500,steel_ingot:6;wood_plank:8;nails:20,gun_bench,0,
+chem_bench,Chem Bench,station,400,steel_ingot:4;wood_plank:6;bottle_empty:4,chem_bench,0,
+vehicle_bench,Vehicle Bench,station,800,steel_ingot:10;scrap_metal:20;wood_plank:10,vehicle_bench,0,
+storage_crate,Storage Crate,container,300,wood_plank:8;nails:8,,0,20 slots; 100 kg
+storage_locker,Steel Locker,container,900,steel_ingot:5,,0,30 slots; 150 kg; lockable
+fridge,Fridge,container,500,steel_ingot:4;copper_wire:4,,60,16 slots; spoilage x0.2 while powered
+water_tank,Water Tank,utility,600,steel_ingot:6;scrap_metal:10,,0,500 L; fills from rain 2 L/min while raining
+bed,Bed,respawn,200,wood_plank:8;cloth:10,,0,respawn point; sleeping skips night only if all team asleep; 2 min respawn cooldown
+generator,Generator,power,500,steel_ingot:6;engine_part:1;copper_wire:6,,-1000,produces 1000 W; burns 0.5 L petrol per game-hour; noise radius 80 m
+solar_panel,Solar Panel,power,150,solar_cell:4;steel_ingot:2,,-150,150 W 06:00-19:00; no noise
+battery_bank,Battery Bank,power,300,car_battery:2;copper_wire:4,,0,stores 2000 Wh
+power_pole,Power Pole,power,200,wood_plank:4;copper_wire:2,,0,wire anchor; 30 m span
+lamp,Floodlamp,light,100,steel_ingot:1;copper_wire:2,,10,lights 20 m; attracts zombies at night (light heat)

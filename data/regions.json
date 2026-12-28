@@ -1,0 +1,396 @@
+{
+ "_doc": "Map is 10 km x 10 km, origin south-west corner, x east, y north. bounds_km = [x_min,y_min,x_max,y_max]. Regions tile the map with no overlap. Zombie density is ambient per km2 outside horde nights (towns hold ~70% of it). Wildlife values are spawn weights. Temperatures in Celsius.",
+ "map_size_km": [
+  10,
+  10
+ ],
+ "regions": [
+  {
+   "id": "wheatbelt",
+   "name": "Wheatbelt",
+   "bounds_km": [
+    0,
+    5,
+    5,
+    10
+   ],
+   "threat": 1,
+   "starter_region": true,
+   "hub": "Coolabah Flats",
+   "towns": [
+    "Coolabah Flats",
+    "Wattle Siding"
+   ],
+   "poi": [
+    "hospital",
+    "silo_complex",
+    "rail_siding",
+    "farm_station",
+    "school_hall"
+   ],
+   "temp_c": {
+    "dawn": [
+     8,
+     16
+    ],
+    "day": [
+     22,
+     34
+    ],
+    "dusk": [
+     16,
+     24
+    ],
+    "night": [
+     6,
+     14
+    ]
+   },
+   "zombie_density_per_km2": 6,
+   "loot_multiplier": 1.0,
+   "mutant_chance": 0.01,
+   "wildlife": {
+    "kangaroo": 30,
+    "emu": 15,
+    "dingo": 10,
+    "feral_pig": 10,
+    "snake_brown": 10
+   },
+   "building_tables": {
+    "house": "house_residential",
+    "farm_shed": "shed_farm",
+    "general_store": "general_store",
+    "hospital": "hospital",
+    "workshop": "workshop",
+    "school": "school_hall",
+    "servo": "servo",
+    "pub": "pub"
+   },
+   "weather": {
+    "clear": 55,
+    "overcast": 20,
+    "rain": 15,
+    "heatwave": 10
+   },
+   "hazards": [
+    "snakes in long grass"
+   ]
+  },
+  {
+   "id": "bushland",
+   "name": "Bushland and River Country",
+   "bounds_km": [
+    5,
+    5,
+    10,
+    10
+   ],
+   "threat": 2,
+   "hub": "Red Gum Ridge",
+   "towns": [
+    "Red Gum Ridge",
+    "Sawmill Bend"
+   ],
+   "poi": [
+    "sawmill",
+    "campground",
+    "ranger_station",
+    "fisher_shack"
+   ],
+   "temp_c": {
+    "dawn": [
+     8,
+     14
+    ],
+    "day": [
+     16,
+     28
+    ],
+    "dusk": [
+     12,
+     20
+    ],
+    "night": [
+     8,
+     15
+    ]
+   },
+   "zombie_density_per_km2": 8,
+   "loot_multiplier": 0.9,
+   "mutant_chance": 0.02,
+   "wildlife": {
+    "kangaroo": 20,
+    "feral_pig": 20,
+    "dingo": 10,
+    "snake_brown": 15,
+    "saltwater_croc": 5,
+    "mutant_dingo": 2
+   },
+   "building_tables": {
+    "house": "house_residential",
+    "fisher_shack": "fisher_shack",
+    "workshop": "workshop",
+    "general_store": "general_store",
+    "caravan_park": "caravan_park",
+    "pub": "pub"
+   },
+   "weather": {
+    "clear": 40,
+    "overcast": 20,
+    "rain": 30,
+    "bushfire_smoke": 10
+   },
+   "hazards": [
+    "dense scrub limits sight to 20 m",
+    "bushfire smoke reduces sight"
+   ]
+  },
+  {
+   "id": "coastal",
+   "name": "Coastal",
+   "bounds_km": [
+    7,
+    0,
+    10,
+    5
+   ],
+   "threat": 3,
+   "hub": "Port Wallaby",
+   "towns": [
+    "Port Wallaby",
+    "Lighthouse Point"
+   ],
+   "poi": [
+    "surf_club",
+    "jetty",
+    "caravan_park",
+    "lighthouse",
+    "fish_market"
+   ],
+   "temp_c": {
+    "dawn": [
+     14,
+     19
+    ],
+    "day": [
+     20,
+     27
+    ],
+    "dusk": [
+     17,
+     23
+    ],
+    "night": [
+     14,
+     19
+    ]
+   },
+   "zombie_density_per_km2": 14,
+   "loot_multiplier": 1.0,
+   "mutant_chance": 0.03,
+   "wildlife": {
+    "feral_pig": 15,
+    "snake_brown": 10,
+    "saltwater_croc": 10
+   },
+   "building_tables": {
+    "house": "house_residential",
+    "fisher_shack": "fisher_shack",
+    "general_store": "general_store",
+    "caravan_park": "caravan_park",
+    "pub": "pub",
+    "servo": "servo"
+   },
+   "weather": {
+    "clear": 40,
+    "overcast": 20,
+    "rain": 25,
+    "storm": 15
+   },
+   "hazards": [
+    "crocs in tidal rivers",
+    "dense town zombie clusters"
+   ]
+  },
+  {
+   "id": "red_centre",
+   "name": "Red Centre",
+   "bounds_km": [
+    3,
+    0,
+    7,
+    5
+   ],
+   "threat": 4,
+   "hub": "Dusty Creek",
+   "towns": [
+    "Dusty Creek",
+    "Mount Brindle"
+   ],
+   "poi": [
+    "mine_site",
+    "roadhouse",
+    "airstrip",
+    "water_bore",
+    "range_lookout"
+   ],
+   "temp_c": {
+    "dawn": [
+     6,
+     16
+    ],
+    "day": [
+     28,
+     42
+    ],
+    "dusk": [
+     20,
+     32
+    ],
+    "night": [
+     8,
+     16
+    ]
+   },
+   "zombie_density_per_km2": 10,
+   "loot_multiplier": 1.15,
+   "mutant_chance": 0.05,
+   "wildlife": {
+    "kangaroo": 20,
+    "emu": 10,
+    "wild_camel": 15,
+    "dingo": 20,
+    "snake_brown": 15,
+    "mutant_roo": 5,
+    "mutant_dingo": 3
+   },
+   "building_tables": {
+    "house": "house_residential",
+    "mine_site": "mine_site",
+    "roadhouse": "servo",
+    "workshop": "workshop",
+    "pub": "pub",
+    "general_store": "general_store"
+   },
+   "weather": {
+    "clear": 60,
+    "heatwave": 20,
+    "dust_storm": 15,
+    "overcast": 5
+   },
+   "hazards": [
+    "extreme day heat",
+    "dust storms: sight 15 m, noise masks 50%",
+    "water scarce"
+   ]
+  },
+  {
+   "id": "desert",
+   "name": "Desert and Salt Flats",
+   "bounds_km": [
+    0,
+    0,
+    3,
+    5
+   ],
+   "threat": 5,
+   "hub": "Salt Lake Junction",
+   "towns": [
+    "Salt Lake Junction"
+   ],
+   "poi": [
+    "army_depot",
+    "research_outpost",
+    "abandoned_mine",
+    "salt_flat_wrecks"
+   ],
+   "temp_c": {
+    "dawn": [
+     2,
+     12
+    ],
+    "day": [
+     32,
+     46
+    ],
+    "dusk": [
+     22,
+     34
+    ],
+    "night": [
+     2,
+     10
+    ]
+   },
+   "zombie_density_per_km2": 7,
+   "loot_multiplier": 1.3,
+   "mutant_chance": 0.1,
+   "wildlife": {
+    "kangaroo": 8,
+    "emu": 8,
+    "wild_camel": 12,
+    "dingo": 15,
+    "snake_brown": 15,
+    "mutant_roo": 8,
+    "mutant_dingo": 6
+   },
+   "building_tables": {
+    "army_depot": "army_depot",
+    "research_outpost": "research_outpost",
+    "mine_site": "mine_site",
+    "workshop": "workshop",
+    "wreck": "vehicle_wreck",
+    "house": "house_residential"
+   },
+   "weather": {
+    "clear": 50,
+    "heatwave": 25,
+    "dust_storm": 20,
+    "overcast": 5
+   },
+   "hazards": [
+    "extreme heat and freezing nights",
+    "almost no water",
+    "horde nights x1.25 size",
+    "keycard doors in depot"
+   ]
+  }
+ ],
+ "roads": {
+  "drive_side": "left",
+  "lane_width_m": 3.5,
+  "lane_centre_offset_m": 1.75,
+  "highway_speed_limit_kmh": 110,
+  "hub_connections": [
+   [
+    "Coolabah Flats",
+    "Red Gum Ridge"
+   ],
+   [
+    "Coolabah Flats",
+    "Dusty Creek"
+   ],
+   [
+    "Red Gum Ridge",
+    "Port Wallaby"
+   ],
+   [
+    "Dusty Creek",
+    "Port Wallaby"
+   ],
+   [
+    "Dusty Creek",
+    "Salt Lake Junction"
+   ]
+  ],
+  "wreck_spawn_per_km": 1.5,
+  "fuel_stops": [
+   "Coolabah Flats",
+   "Red Gum Ridge",
+   "Port Wallaby",
+   "Dusty Creek",
+   "Mount Brindle",
+   "Salt Lake Junction"
+  ]
+ }
+}
