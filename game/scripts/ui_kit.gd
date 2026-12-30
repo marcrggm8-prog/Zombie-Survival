@@ -104,6 +104,70 @@ static func settings_box() -> VBoxContainer:
 	v.add_child(tick("Show blood (light)", Game.show_blood, func(x): Game.show_blood = x; Game.save_settings()))
 	return v
 
+## Every graphics option. `tall` is how much room the list may take.
+static func graphics_box(tall := 380.0) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_fill_graphics(v, tall, 0)
+	return v
+
+static func _fill_graphics(v: VBoxContainer, tall: float, scroll_to: int) -> void:
+	for c in v.get_children():
+		v.remove_child(c)
+		c.queue_free()
+	var redo := func(): _fill_graphics.call_deferred(v, tall, v.get_node("list").scroll_vertical)
+	var row := choice(Gfx.PRESET_NAMES, Gfx.preset(), func(p):
+		Gfx.use_preset(p)
+		redo.call())
+	for b in row.get_children():
+		b.custom_minimum_size = Vector2(130, 44)
+	v.add_child(row)
+	v.add_child(label("Start with a preset. If it runs slowly, step down one, or lower Render size.", 17, DIM))
+	v.add_child(slider("Motion blur", 0.0, 1.0, Gfx.motion_blur, func(x): Gfx.motion_blur = x; Gfx.save()))
+	v.add_child(slider("Render size", 0.5, 1.0, Gfx.v.scale, func(x): Gfx.put("scale", x)))
+	var ticks := HBoxContainer.new()
+	ticks.add_theme_constant_override("separation", 30)
+	ticks.add_child(tick("Show frame rate", Gfx.show_fps, func(x): Gfx.show_fps = x; Gfx.save()))
+	ticks.add_child(tick("Match screen refresh (V-sync)", Gfx.vsync, func(x): Gfx.vsync = x; Gfx.apply(); Gfx.save()))
+	v.add_child(ticks)
+	var s := ScrollContainer.new()
+	s.name = "list"
+	s.custom_minimum_size = Vector2(620, tall)
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(s)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 5)
+	s.add_child(list)
+	for o in Gfx.OPTIONS:
+		if o[0] == "":
+			list.add_child(label(o[1], 19, ACCENT))
+			continue
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 5)
+		var l := label(o[1], 18)
+		l.custom_minimum_size.x = 220
+		h.add_child(l)
+		var group := ButtonGroup.new()
+		for i in o[2].size():
+			var b := Button.new()
+			b.text = o[2][i]
+			b.toggle_mode = true
+			b.button_group = group
+			b.button_pressed = Gfx.v[o[0]] == i
+			b.custom_minimum_size = Vector2(88, 34)
+			b.add_theme_font_size_override("font_size", 16)
+			for st in ["normal", "hover", "pressed", "hover_pressed"]:
+				b.add_theme_stylebox_override(st, box({"normal": Color("28302d"), "hover": Color("3a4541"), "pressed": Color("8a5426"), "hover_pressed": Color("9b6230")}[st], 5, 5))
+			b.pressed.connect(func():
+				Game.play("click", -8.0)
+				Gfx.put(o[0], i)
+				redo.call())
+			h.add_child(b)
+		list.add_child(h)
+	if scroll_to > 0:
+		(func(): if is_instance_valid(s): s.scroll_vertical = scroll_to).call_deferred()
+
 const HELP := [
 	["W A S D", "Move"], ["Mouse", "Look"], ["Shift / Ctrl / Space", "Sprint / crouch (harder to spot) / jump"],
 	["Left / right click", "Attack or shoot / aim"], ["1 2 3 4 or wheel", "Hatchet, pistol, shotgun, Zapper"], ["R", "Reload"],

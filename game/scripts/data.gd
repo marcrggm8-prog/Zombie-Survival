@@ -31,12 +31,13 @@ const START_ITEMS := {"hatchet": 1, "pistol": 1, "ammo_9mm": 36, "bandage": 2, "
 ## What you always have after dying with "lose items" on, so nobody gets stuck.
 const RESPAWN_ITEMS := {"hatchet": 1, "pistol": 1, "ammo_9mm": 12}
 
+## wall = damage to town buildings, per pellet for guns.
 const WEAPONS := ["hatchet", "pistol", "shotgun", "zapper"]
 const WEAPON := {
-	"hatchet": {"dmg": 35.0, "rate": 1.7, "range": 2.6, "melee": true, "noise": 6.0},
-	"pistol": {"dmg": 30.0, "rate": 4.0, "range": 70.0, "mag": 12, "reload": 1.5, "ammo": "ammo_9mm", "head": 3.0, "spread": 0.8, "pellets": 1, "noise": 45.0, "kick": 1.4},
-	"shotgun": {"dmg": 13.0, "rate": 1.1, "range": 28.0, "mag": 6, "reload": 2.6, "ammo": "shells", "head": 1.8, "spread": 4.2, "pellets": 9, "noise": 60.0, "kick": 5.0},
-	"zapper": {"dmg": 70.0, "rate": 2.2, "range": 45.0, "mag": 10, "reload": 1.8, "ammo": "cells", "head": 1.5, "spread": 0.2, "pellets": 1, "noise": 22.0, "kick": 1.0, "chain": 3},
+	"hatchet": {"dmg": 35.0, "rate": 1.7, "range": 2.6, "melee": true, "noise": 6.0, "wall": 22.0},
+	"pistol": {"dmg": 30.0, "rate": 4.0, "range": 70.0, "mag": 12, "reload": 1.5, "ammo": "ammo_9mm", "head": 3.0, "spread": 0.8, "pellets": 1, "noise": 45.0, "kick": 1.4, "wall": 3.0},
+	"shotgun": {"dmg": 13.0, "rate": 1.1, "range": 28.0, "mag": 6, "reload": 2.6, "ammo": "shells", "head": 1.8, "spread": 4.2, "pellets": 9, "noise": 60.0, "kick": 5.0, "wall": 7.0},
+	"zapper": {"dmg": 70.0, "rate": 2.2, "range": 45.0, "mag": 10, "reload": 1.8, "ammo": "cells", "head": 1.5, "spread": 0.2, "pellets": 1, "noise": 22.0, "kick": 1.0, "chain": 3, "wall": 30.0},
 }
 
 const RECIPES := [

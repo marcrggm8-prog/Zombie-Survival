@@ -35,6 +35,7 @@ var craft_panel: PanelContainer
 var inv_box: VBoxContainer
 var rec_box: VBoxContainer
 var pause_panel: PanelContainer
+var gfx_panel: PanelContainer
 var death: ColorRect
 var death_l: Label
 var death_s: Label
@@ -352,25 +353,49 @@ func _make_pause() -> void:
 		v.add_child(UiKit.label("Friends join at  %s" % Game.lan_ip(), 20))
 	v.add_child(UiKit.button("Keep playing", func(): _toggle_pause(), true))
 	v.add_child(UiKit.settings_box())
+	v.add_child(UiKit.button("Graphics", _show_graphics, true))
 	v.add_child(UiKit.button("Leave to main menu", func(): world.get_parent().call("to_menu", ""), true))
 	h.add_child(UiKit.help_grid())
 
+func _show_graphics() -> void:
+	pause_panel.visible = false
+	if gfx_panel == null:
+		gfx_panel = PanelContainer.new()
+		gfx_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)      # off to the side, so the game shows the change
+		gfx_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+		gfx_panel.offset_left = 30
+		root.add_child(gfx_panel)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 12)
+		gfx_panel.add_child(v)
+		v.add_child(UiKit.label("Graphics", 30, UiKit.ACCENT))
+		v.add_child(UiKit.graphics_box(360))
+		v.add_child(UiKit.button("Back", _toggle_pause, true))
+	gfx_panel.visible = true
+	_mouse()
+
+func _hide_graphics() -> void:
+	if gfx_panel:
+		gfx_panel.visible = false
+
 func _toggle_pause() -> void:
 	pause_panel.visible = not pause_panel.visible
+	_hide_graphics()
 	craft_panel.visible = false
 	_mouse()
 
 func panel_open() -> bool:
-	return pause_panel.visible or craft_panel.visible
+	return pause_panel.visible or craft_panel.visible or gfx_panel != null and gfx_panel.visible
 
 func close_panels() -> void:
+	_hide_graphics()
 	pause_panel.visible = false
 	craft_panel.visible = false
 	_mouse()
 
 func _mouse() -> void:
 	# only a solo game can really stop the clock
-	get_tree().paused = Game.solo and pause_panel.visible
+	get_tree().paused = Game.solo and (pause_panel.visible or gfx_panel != null and gfx_panel.visible)
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if panel_open() else Input.MOUSE_MODE_CAPTURED
 
@@ -383,7 +408,7 @@ func _input(e: InputEvent) -> void:
 		else:
 			_toggle_pause()
 		get_viewport().set_input_as_handled()
-	elif e.is_action("craft") and not pause_panel.visible and world.me.alive():
+	elif e.is_action("craft") and not pause_panel.visible and not (gfx_panel and gfx_panel.visible) and world.me.alive():
 		craft_panel.visible = not craft_panel.visible
 		_craft_key = ""
 		_mouse()

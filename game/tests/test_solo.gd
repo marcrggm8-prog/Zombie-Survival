@@ -179,6 +179,9 @@ func _ready() -> void:
 	ok(z.hp < 80.0 or z.dead, "spike trap hurts zombies")
 	clear_zombies()
 
+	await _breakables(p)
+	await _outdoors(p)
+
 	# hunger
 	p.hunger = 50.0
 	p.use("food")
@@ -226,3 +229,97 @@ func _ready() -> void:
 	ok(main.world == null and main.page != null, "back to the menu")
 	print("RESULT: %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	get_tree().quit(1 if fails else 0)
+
+## Town walls, windows and roofs break; wrecks lose their parts.
+func _breakables(p: Player) -> void:
+	var win: TownWall = w.town.walls.filter(func(x): return x.type == "window" and x.glass and not x.inner)[0]
+	w.rpc_id(1, "req_glass", win.wid, win.centre())
+	ok(not win.glass and win.hp == TownWall.HP, "a window's glass breaks without hurting the wall")
+	var h: House = win.house
+	var solid: TownWall = h.walls.filter(func(x): return x.type == "wall" and not x.inner)[0]
+	var mid := solid.centre()
+	var side := solid.global_basis.z.normalized() * 1.2
+	ok(w.town_wall_between(mid - side, mid + side) == solid.wid, "a wall blocks the way")
+	var hits := 0
+	while not solid.broken() and hits < 50:
+		w.rpc_id(1, "req_wall", solid.wid, Data.WEAPON.hatchet.wall, mid)
+		hits += 1
+	await wait(0.1)
+	ok(solid.broken() and hits > 3, "the hatchet gets through a wall (%d hits)" % hits)
+	ok(w.town_wall_between(mid - side, mid + side) == -1, "you can walk through the hole")
+	var cell := Vector2i((Vector2(mid.x, mid.z) / Data.NAV).round())
+	ok(not w.nav.is_point_solid(cell), "zombies can use the hole too")
+	ok(not h.fallen, "one missing wall does not drop the roof")
+	for x in h.walls:
+		if not x.inner:
+			w.damage_wall(x.wid, 999.0, x.centre())
+	ok(h.fallen, "the roof comes down when the walls are gone")
+
+	ok(w.town.houses.filter(func(x): return x.boards).size() == 4, "each shop sign hangs on its own building")
+
+	# a brute goes through a wall to get to you
+	var target: TownWall = w.town.walls.filter(func(x): return x.type == "wall" and not x.inner and not x.house.fallen)[0]
+	var out := target.global_basis.z.normalized()
+	var z := w.spawn_zombie("brute", target.centre() * Vector3(1, 0, 1) + out * 1.2 + Vector3(0, 0.1, 0), false)
+	z.target_id = 1
+	p.global_position = target.centre() * Vector3(1, 0, 1) - out * 1.6 + Vector3(0, 0.1, 0)
+	var smashed := func() -> bool: return target.hp < TownWall.HP
+	var t := 0.0
+	while t < 20.0 and not smashed.call():
+		await wait(0.25)
+		t += 0.25
+	print("   brute at %s, wall at %s, player at %s" % [z.global_position, target.centre(), p.global_position])
+	ok(smashed.call(), "a brute smashes a town wall (after %.1f s)" % t)
+	clear_zombies()
+
+	var car := -1
+	for i in w.harvest.size():
+		if w.harvest[i].spec.kind != "tree" and not w.harvest[i].get("gone", false):
+			car = i
+			break
+	var art: CarArt = w.harvest[car].node.find_children("*", "CarArt", true, false)[0]
+	var before := art.parts.values().filter(func(m): return m.visible).size()
+	w.rpc_id(1, "req_harvest", car, w.harvest[car].node.global_position + Vector3.UP)
+	w.rpc_id(1, "req_harvest", car, w.harvest[car].node.global_position + Vector3.UP)
+	ok(art.parts.values().filter(func(m): return m.visible).size() < before, "hitting a wreck knocks parts off")
+	await wait(0.3)
+
+## The dam, the weather and the graphics settings.
+func _outdoors(p: Player) -> void:
+	p.global_position = Nature.DAM + Vector3(0, 0.3, 0)
+	await wait(1.5)
+	ok(p.global_position.y < Nature.WATER_Y - 0.2 and w.water_depth(p.global_position) > 0.2, "you can wade into the dam (feet at %.2f m)" % p.global_position.y)
+	p.look = Vector2(0, 0)
+	Input.action_press("forward")
+	await wait(9.0)
+	Input.action_release("forward")
+	ok(p.global_position.y > -0.05 and not Nature.in_dam(p.global_position), "and walk out again")
+
+	var a := []
+	var b := []
+	for i in 200:
+		a.append(w.weather.rain_at(i * 40.0, Vector3.ZERO))
+		b.append(w.weather.rain_at(i * 40.0, Vector3.ZERO))
+	var wet := a.filter(func(x): return x > 0.1).size()
+	ok(a == b, "every PC works out the same weather")
+	ok(wet > 4 and wet < 130, "it rains some of the time (%d%%)" % (wet / 2))
+
+	var mine: Dictionary = Gfx.v.duplicate()
+	var fine := true
+	for name_ in Gfx.PRESETS:
+		Gfx.v = Gfx.PRESETS[name_].duplicate()
+		Gfx.apply()
+		fine = fine and Gfx.preset() == name_
+		await wait(0.1)
+	for o in Gfx.OPTIONS:
+		if o[0] == "":
+			continue
+		fine = fine and Gfx.v.has(o[0])
+		for i in o[2].size():
+			Gfx.v[o[0]] = i
+			Gfx.apply()
+	await wait(0.2)
+	ok(fine, "every graphics preset and switch can be applied mid-game")
+	Gfx.v = mine
+	Gfx.apply()
+	p.global_position = Vector3(16, 0.1, 20)

@@ -59,6 +59,13 @@ func _ready() -> void:
 	main.name = "Main"
 	get_tree().root.add_child.call_deferred(main)
 	await wait(1.0)
+	var kept := [Gfx.v.duplicate(), Gfx.motion_blur]
+	await press("Graphics")
+	await press("Low")
+	ok(Gfx.preset() == "low", "graphics preset picked with the mouse")
+	await press("Flat")
+	ok(Gfx.v.clouds == 1, "one effect can be switched")
+	await press("Back")
 	await press("Play solo")
 	await press("Lose items")
 	ok(Game.options.death == "lose", "death option picked with the mouse")
@@ -120,6 +127,15 @@ func _ready() -> void:
 	await tap(KEY_B)
 	await tap(KEY_ESCAPE)
 	ok(get_tree().paused and w.hud.pause_panel.visible, "Esc pauses a solo game")
+	await press("Graphics")
+	ok(get_tree().paused and w.hud.gfx_panel.visible, "graphics page opens during a game")
+	await press("High")
+	ok(Gfx.preset() == "high", "preset changes during a game")
+	await press("Back")
+	Gfx.v = kept[0]
+	Gfx.motion_blur = kept[1]
+	Gfx.apply()
+	Gfx.save()
 	await press("Keep playing")
 	ok(not get_tree().paused, "game carries on")
 	await tap(KEY_ESCAPE)

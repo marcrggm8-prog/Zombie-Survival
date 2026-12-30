@@ -33,9 +33,8 @@ var _sky_t := 0.0
 var _was_night := false
 var _warned := false
 var _over_dead := 0.0
-var sun: DirectionalLight3D
-var env: Environment
-var sky: ProceduralSkyMaterial
+var weather: SkyRig
+var debris: Debris
 var ambience: AudioStreamPlayer
 var ambience_night: AudioStreamPlayer
 var done_goals := {}
@@ -48,6 +47,8 @@ func _ready() -> void:
 	town = TownMap.new()
 	add_child(town)
 	town.build()
+	debris = Debris.new()
+	add_child(debris)
 	_make_props()
 	if backdrop:
 		_update_sky()
@@ -117,12 +118,16 @@ func hello(p_name: String) -> void:
 	var zl := []
 	for z in zombies.values():
 		zl.append([z.zid, z.type, z.global_position, z.horde])
-	rpc_id(id, "snapshot", options, day, clock, plist, plist2, open, hits, bl, zl)
+	var hurt := {}
+	for w in town.walls:
+		if w.hp < TownWall.HP or (w.type == "window" and not w.glass):
+			hurt[w.wid] = [w.hp, w.glass]
+	rpc_id(id, "snapshot", options, day, clock, plist, plist2, open, hits, bl, zl, hurt)
 	ready_peers.append(id)
 	_all("add_player", [id, p_name])
 
 @rpc("authority", "reliable")
-func snapshot(p_options: Dictionary, p_day: int, p_clock: float, plist: Dictionary, plist2: Array, open: Array, hits: Dictionary, bl: Dictionary, zl: Array) -> void:
+func snapshot(p_options: Dictionary, p_day: int, p_clock: float, plist: Dictionary, plist2: Array, open: Array, hits: Dictionary, bl: Dictionary, zl: Array, hurt: Dictionary) -> void:
 	options = p_options
 	day = p_day
 	clock = p_clock
@@ -140,6 +145,8 @@ func snapshot(p_options: Dictionary, p_day: int, p_clock: float, plist: Dictiona
 		set_harvest(i, hits[i], Vector3.ZERO)
 	for b in bl:
 		add_bag(b, bl[b][0], bl[b][1])
+	for i in hurt:
+		wall_state(i, hurt[i][0], hurt[i][1], Vector3.INF)
 	for z in zl:
 		z_spawn(z[0], z[1], z[2], z[3])
 	_update_sky()
@@ -197,6 +204,9 @@ func _physics_process(delta: float) -> void:
 	if clock >= 24.0:
 		clock -= 24.0
 	var night := Data.is_night(clock)
+	for g in [players, zombies]:
+		for b in g.values():
+			_wade(b)
 	if is_host():
 		_host_tick(delta, night)
 	elif me:
@@ -206,14 +216,32 @@ func _physics_process(delta: float) -> void:
 			callv("rpc_id", [1, "my_state"] + _state_of(me))
 	_was_night = night
 
+## The ground is one endless flat floor. Inside the dam it is switched off for
+## whoever is in there, so they stand on the muddy bowl below instead.
+func _wade(b: CharacterBody3D) -> void:
+	var into := Nature.in_dam(b.global_position)
+	if into != b.get_meta("in_dam", false):
+		b.set_meta("in_dam", into)
+		if into:
+			b.add_collision_exception_with(town.ground_body)
+		else:
+			b.remove_collision_exception_with(town.ground_body)
+			b.global_position.y = maxf(b.global_position.y, 0.0)
+
+## 0 on dry land, 1 up to the waist.
+func water_depth(pos: Vector3) -> float:
+	return clampf((Nature.WATER_Y - pos.y) / 0.9, 0.0, 1.0) if Nature.in_dam(pos) else 0.0
+
 func _process(delta: float) -> void:
+	if me:
+		RenderingServer.global_shader_parameter_set("gfx_player", me.global_position)
 	_sky_t += delta
-	if _sky_t > 0.2 and not backdrop:
+	if _sky_t > 0.1 and not backdrop:
 		_sky_t = 0.0
 		_update_sky()
 		var n := 1.0 if Data.is_night(clock) else 0.0
-		ambience.volume_db = lerpf(ambience.volume_db, lerpf(-9.0, -45.0, n), 0.08)
-		ambience_night.volume_db = lerpf(ambience_night.volume_db, lerpf(-45.0, -7.0, n), 0.08)
+		ambience.volume_db = lerpf(ambience.volume_db, lerpf(-9.0, -45.0, n), 0.04)
+		ambience_night.volume_db = lerpf(ambience_night.volume_db, lerpf(-45.0, -7.0, n), 0.04)
 
 func _host_tick(delta: float, night: bool) -> void:
 	if night and not _was_night:
@@ -540,10 +568,18 @@ func clear_walk(a: Vector3, b: Vector3) -> bool:
 
 func shoot_ray(from: Vector3, dir: Vector3, reach: float, who: Player) -> Dictionary:
 	var h := _ray(from, from + dir * reach, 1 | 4 | 8, [who.get_rid()])
+	var out := {"pos": h.position if h else from + dir * reach}
+	# glass on the way breaks but doesn't stop anything
+	var g := _ray(from, out.pos, 64)
+	if g:
+		out.glass = g.collider.get_meta("wid")
+		out.glass_pos = g.position
 	if h.is_empty():
-		return {"pos": from + dir * reach}
-	var out := {"pos": h.position, "solid": true}
+		return out
+	out.solid = true
 	var c: Object = h.collider
+	if c.has_meta("wid"):
+		out.wid = c.get_meta("wid")
 	if c.has_meta("zid"):
 		var z := c as Zombie
 		out.zid = z.zid
@@ -600,6 +636,85 @@ func interact(info: Dictionary) -> void:
 			Game.play("cloth", -4.0)
 			hud.toast("You will wake up here if you die")
 
+# === breakable town buildings ===========================================
+
+@rpc("any_peer", "call_local", "reliable")
+func req_wall(id: int, dmg: float, pos: Vector3) -> void:
+	if is_host():
+		damage_wall(id, clampf(dmg, 0.0, 120.0), pos)
+
+@rpc("any_peer", "call_local", "reliable")
+func req_glass(id: int, pos: Vector3) -> void:
+	if is_host() and id >= 0 and id < town.walls.size() and town.walls[id].glass:
+		_all("wall_state", [id, town.walls[id].hp, false, pos])
+		req_noise(pos, 16.0)
+
+func damage_wall(id: int, dmg: float, pos: Vector3) -> void:
+	if id < 0 or id >= town.walls.size() or town.walls[id].broken():
+		return
+	var w := town.walls[id]
+	_all("wall_state", [id, maxf(0.0, w.hp - dmg), false, pos])
+	if w.broken():
+		req_noise(pos, 30.0)
+
+## from = where the blow came from; INF means "it was already like this".
+@rpc("authority", "reliable")
+func wall_state(id: int, hp: float, glass: bool, from: Vector3) -> void:
+	var w := town.walls[id]
+	var fresh := from.is_finite()
+	var had_glass := w.glass
+	var was := w.hp
+	w.hp = hp
+	if had_glass and not glass:
+		w.break_glass()
+		if fresh:
+			Game.play_at(self, "glass", w.centre(), -2.0, 40.0)
+			for i in 3:
+				burst(w.global_transform * Vector3(1.0 + i * 0.5, 1.6, 0), Color("b9d2d0"), 9, 2.6)
+	if hp <= 0.0 and was > 0.0:
+		w.fall_down()
+		if fresh:
+			Game.play_at(self, "break", w.centre(), 1.0, 50.0, 0.85)
+			dust(w.centre(), 1.6)
+			debris.wall(w, from)
+		_open_nav(w)
+		if not w.house.fallen and w.house.outer_left() < 0.55:
+			_drop_roof(w.house, fresh)
+		weather.roofs_changed()
+	elif hp < was:
+		w.draw()
+		if fresh:
+			w.shake()
+			Game.play_at(self, "thud", w.centre(), -1.0, 35.0, 0.8)
+			burst(from, w.wall_col, 6, 2.2)
+
+func _drop_roof(h: House, fresh: bool) -> void:
+	if fresh:
+		var mid := h.global_position + Vector3(h.W / 2, 2.5, h.D / 2)
+		Game.play_at(self, "break", mid, 5.0, 90.0, 0.55)
+		for c in h.roof_chunks(int(34 * debris.share())):
+			debris.box(c[0], c[1], c[2], c[3], mid + Vector3(0, 3, 0), 1.6)
+		for i in 5:
+			dust(h.global_position + Vector3(randf() * h.W, 0.8, randf() * h.D), 3.0)
+	h.drop_roof()
+
+## Zombies may now walk through the gap.
+func _open_nav(w: TownWall) -> void:
+	for r in w.solids:
+		town.solid.erase(r)
+	for r in w.solids:
+		var a := Vector2i((r.position / Data.NAV).floor()) - Vector2i.ONE
+		var b := Vector2i((r.end / Data.NAV).ceil()) + Vector2i.ONE
+		for x in range(a.x, b.x + 1):
+			for y in range(a.y, b.y + 1):
+				if nav.is_in_bounds(x, y):
+					var cell := Rect2(Vector2(x, y) * Data.NAV - Vector2(0.5, 0.5), Vector2.ONE)
+					nav.set_point_solid(Vector2i(x, y), town.solid.any(func(q): return q.intersects(cell)))
+
+func town_wall_between(a: Vector3, b: Vector3) -> int:
+	var h := _ray(a, b, 1)
+	return h.collider.get_meta("wid") if h and h.collider.has_meta("wid") else -1
+
 # === trees, wrecks, containers, bags ====================================
 
 func _make_props() -> void:
@@ -608,15 +723,19 @@ func _make_props() -> void:
 		var s: Dictionary = town.harvest[i]
 		var key := "%s%d" % [s.kind, s.look]
 		if not meshes.has(key):
-			meshes[key] = TownMap.tree_mesh(s.look) if s.kind == "tree" else TownMap.car_mesh(s.look)
+			meshes[key] = TownMap.tree_mesh(s.look) if s.kind == "tree" else null
 		var b := StaticBody3D.new()
 		b.collision_layer = 1 | 32
 		b.collision_mask = 0
 		b.position = s.pos
 		b.rotation.y = s.yaw
 		b.set_meta("hid", i)
-		var mi := MeshInstance3D.new()
-		mi.mesh = meshes[key]
+		var mi: Node3D
+		if s.kind == "tree":
+			mi = MeshInstance3D.new()
+			mi.mesh = meshes[key]
+		else:
+			mi = CarArt.create(s.look)
 		b.add_child(mi)
 		if s.kind == "tree":
 			mi.scale = Vector3.ONE * (0.85 + 0.35 * fposmod(s.yaw * 7.3, 1.0))
@@ -709,6 +828,7 @@ func set_harvest(i: int, hits: int, pos: Vector3) -> void:
 		Game.play_at(self, "chop" if tree else "clang", pos, -3.0, 28.0)
 		burst(pos, Color("c9a878") if tree else Color("ffcf7a"), 8, 2.5)
 	if not tree:
+		(h.mesh as CarArt).strip(hits, debris if pos != Vector3.ZERO else null, pos)
 		return
 	var gone: bool = hits >= Data.HARVEST.tree.hits
 	h.node.collision_layer = 0 if gone else (1 | 32)
@@ -899,6 +1019,7 @@ func add_piece(kind: String, x: int, l: int, z: int, r: int, metal: bool, quiet:
 		return
 	pieces[p.pid] = p
 	add_child(p)
+	weather.roofs_changed()
 	if not quiet:
 		Game.play_at(self, "build", p.global_position + Vector3.UP, 0.0, 35.0)
 	_refresh_nav()
@@ -975,7 +1096,12 @@ func remove_piece(pid: String) -> void:
 		return
 	var at := p.global_transform * Vector3(1.5 if pid.begins_with("w") else 0.0, 1.2, 0)
 	Game.play_at(self, "break", at, 0.0, 45.0)
-	burst(at, Color("9aa0a0") if p.metal else Color("a07a4c"), 22, 4.0)
+	burst(at, Color("9aa0a0") if p.metal else Color("a07a4c"), 14, 4.0)
+	for i in int(12 * debris.share()):
+		var flat := p.kind == "floor"
+		var spot := Vector3(randf_range(-1.3, 1.3), 0.1, randf_range(-1.3, 1.3)) if not p.pid.begins_with("w") else Vector3(randf_range(0.3, 2.7), randf_range(0.2, 2.8), 0)
+		debris.box(p.global_transform * Transform3D(Basis(), spot), Vector3(randf_range(0.5, 1.3), 0.05 if flat else 0.26, 0.26 if flat else 0.05), Color("7f8a8e") if p.metal else Color("a07a4c"), LP.METAL if p.metal else LP.WOOD, at, 2.4)
+	weather.roofs_changed.call_deferred()
 	pieces.erase(pid)
 	p.queue_free()
 	_refresh_nav()
@@ -1213,6 +1339,58 @@ func _line(a: Vector3, b: Vector3, w: float, mat: Material, life: float) -> void
 	m.look_at(b, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT)
 	get_tree().create_timer(life).timeout.connect(m.queue_free)
 
+static var _dust_mat: StandardMaterial3D
+## A soft puff of plaster dust.
+func dust(pos: Vector3, size: float) -> void:
+	if not Gfx.screen:
+		return
+	if _dust_mat == null:
+		_dust_mat = StandardMaterial3D.new()
+		_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_dust_mat.vertex_color_use_as_albedo = true
+		_dust_mat.proximity_fade_enabled = true
+		_dust_mat.proximity_fade_distance = 0.6
+		var gt := GradientTexture2D.new()
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.gradient = Gradient.new()
+		gt.gradient.set_color(0, Color(1, 1, 1, 0.5))
+		gt.gradient.set_color(1, Color(1, 1, 1, 0.0))
+		_dust_mat.albedo_texture = gt
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * size
+	q.material = _dust_mat
+	p.mesh = q
+	p.amount = 12
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.lifetime = 2.2
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = size * 0.5
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = 0.3
+	p.initial_velocity_max = 1.3
+	p.gravity = Vector3(0, 0.15, 0)
+	p.damping_min = 0.6
+	p.damping_max = 1.0
+	var c := Curve.new()
+	c.add_point(Vector2(0, 0.5))
+	c.add_point(Vector2(1, 1.6))
+	p.scale_amount_curve = c
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.62, 0.55, 0.46, 0.75))
+	ramp.set_color(1, Color(0.62, 0.55, 0.46, 0.0))
+	p.color_ramp = ramp
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
 func burst(pos: Vector3, col: Color, n: int, speed: float, bright := false) -> void:
 	var p := CPUParticles3D.new()
 	var bm := BoxMesh.new()
@@ -1244,58 +1422,13 @@ func burst(pos: Vector3, col: Color, n: int, speed: float, bright := false) -> v
 # === sky ================================================================
 
 func _make_sky() -> void:
-	sun = DirectionalLight3D.new()
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 75.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.shadow_blur = 1.2
-	add_child(sun)
-	sky = ProceduralSkyMaterial.new()
-	sky.sky_curve = 0.12
-	sky.ground_curve = 0.05
-	sky.sun_angle_max = 12.0
-	var s := Sky.new()
-	s.sky_material = sky
-	s.radiance_size = Sky.RADIANCE_SIZE_64
-	env = Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = s
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 1.6
-	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 2.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	env.glow_hdr_threshold = 1.3
-	env.fog_enabled = true
-	env.fog_sky_affect = 0.25
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
+	weather = SkyRig.new()
+	weather.backdrop = backdrop
+	add_child(weather)
+	weather.set_clock(day, clock)
 
 func _update_sky() -> void:
-	var night := Data.is_night(clock)
-	var a := fposmod(clock - Data.DUSK, 24.0) / 10.0 if night else (clock - Data.DAWN) / 14.0
-	var up := sin(a * PI)
-	sun.rotation = Vector3(-lerpf(0.10, 1.05, up), lerpf(-1.3, 1.3, a), 0)
-	# 1 = full day, 0 = full night, with a warm band near the horizon
-	var light := clampf(0.5 + up * 2.2, 0.0, 1.0) if not night else clampf(0.5 - up * 2.2, 0.0, 1.0)
-	var warm := clampf(1.0 - absf(light - 0.62) * 2.2, 0.0, 1.0)
-	sun.light_energy = 1.45 * clampf(up * 2.5, 0.0, 1.0) if not night else 0.3 * clampf(up * 2.5, 0.0, 1.0)
-	sun.light_color = Color("fff3dd").lerp(Color("ff9d52"), warm) if not night else Color("8fb0e8")
-	var top := Color("0a1120").lerp(Color("3f78b5"), light)
-	var hor := Color("1a2636").lerp(Color("c3d2d8"), light).lerp(Color("e58a4a"), warm * 0.75)
-	sky.sky_top_color = top
-	sky.sky_horizon_color = hor
-	sky.ground_horizon_color = hor
-	sky.ground_bottom_color = hor.darkened(0.4)
-	env.ambient_light_color = Color("5d7399").lerp(Color("c5d0da"), light).lerp(Color("d9a888"), warm * 0.4)
-	env.ambient_light_energy = lerpf(0.26, 0.62, light)
-	env.fog_light_color = hor
-	env.fog_density = lerpf(0.017, 0.0032, light)
-	env.fog_light_energy = lerpf(0.55, 1.0, light)
+	weather.set_clock(day, clock)
 
 # === small things =======================================================
 

@@ -133,6 +133,7 @@ func _think(delta: float) -> void:
 		_heading = dir
 	shove = shove.lerp(Vector3.ZERO, minf(1.0, delta * 6.0))
 	var want := dir * speed + shove
+	want *= 1.0 - 0.45 * world.water_depth(global_position)
 	velocity.x = lerpf(velocity.x, want.x, minf(1.0, delta * 8.0))
 	velocity.z = lerpf(velocity.z, want.z, minf(1.0, delta * 8.0))
 	velocity.y = velocity.y - 18.0 * delta if not is_on_floor() else -1.0
@@ -165,6 +166,14 @@ func _touching(delta: float, speed: float) -> void:
 			if at != "":
 				_bash(at)
 				break
+		if type == "brute" and cooldown <= 0.0:
+			var chest := global_position + Vector3.UP * 1.2
+			var wall: int = world.town_wall_between(chest, chest + _heading * 1.3)
+			if wall >= 0:
+				cooldown = stats.rate
+				state = ATTACK
+				world.zombie_swing(self)
+				world.damage_wall(wall, stats.wall, chest)
 	# not getting anywhere? step sideways and think again
 	if speed > 0.1:
 		var moved := global_position.distance_to(last_pos)
@@ -202,6 +211,11 @@ func wander_to(p: Vector3) -> void:
 
 func _steer() -> Vector3:
 	var flat := Vector3(goal.x - global_position.x, 0, goal.z - global_position.z)
+	# a brute this close doesn't bother with the door
+	if type == "brute" and state == CHASE and flat.length() < 7.0:
+		if world.town_wall_between(global_position + Vector3.UP * 1.2, goal + Vector3.UP * 1.2) >= 0:
+			path.clear()
+			return flat.normalized()
 	if flat.length() < 7.0 and world.clear_walk(global_position, goal):
 		path.clear()
 		return flat.normalized()

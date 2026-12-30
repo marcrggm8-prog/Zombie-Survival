@@ -57,45 +57,61 @@ func _parts() -> Dictionary:
 	var I := Transform3D.IDENTITY
 	var d := {}
 	var b := LP.new(variant + 1)
+	b.mat = LP.CLOTH
 	b.loft(I, [[-0.10, 0.12 * bulk, 0.095 * bulk], [0.0, 0.165 * bulk, 0.115 * bulk], [0.10, 0.155 * bulk, 0.11 * bulk]], 8, pants)
 	b.box(Vector3(0, 0.09, 0), Vector3(0.32 * bulk, 0.035, 0.235 * bulk), Color("2a221c"))
 	b.loft(I, [[0.10, 0.165 * bulk, 0.115 * bulk], [0.24, 0.155 * bulk, 0.112 * bulk], [0.40, 0.195 * bulk, 0.135 * bulk, 0.0, -0.01],
 		[0.50, 0.215 * bulk, 0.12 * bulk], [0.565, 0.13 * bulk, 0.08 * bulk], [0.585, 0.07, 0.065]], 8, shirt, 0.5)
+	b.mat = LP.SKIN
 	b.loft(I, [[0.56, 0.06, 0.06], [0.68, 0.052, 0.056, 0.0, -0.01]], 6, skin)
 	if kind == "brute":
 		for y in [0.22, 0.38]:
+			b.mat = LP.CLOTH
 			b.box(Vector3(0, y, 0), Vector3(0.42 * bulk * 0.98, 0.035, 0.27 * bulk * 1.02), Color("d8d8b0"))
 	if zombie:
 		# torn cloth and a couple of old stains, kept mild
+		b.mat = LP.SKIN
 		b.box(Vector3(0.06 * bulk, 0.33, -0.127 * bulk), Vector3(0.09, 0.12, 0.02), skin.darkened(0.25), Basis(Vector3.BACK, 0.4))
+		b.mat = LP.CLOTH
 		b.box(Vector3(-0.07 * bulk, 0.22, -0.112 * bulk), Vector3(0.08, 0.06, 0.02), wound, Basis(Vector3.BACK, -0.3))
 	else:
+		b.mat = LP.CLOTH
 		b.box(Vector3(0, 0.34, 0.17), Vector3(0.27, 0.36, 0.14), Color("4a4f3a"))
 		b.box(Vector3(0, 0.27, 0.255), Vector3(0.18, 0.16, 0.05), Color("3d4230"))
 		for x in [-0.12, 0.12]:
+			b.mat = LP.CLOTH
 			b.box(Vector3(x, 0.40, -0.13), Vector3(0.035, 0.26, 0.02), Color("3d4230"))
 	d.torso = b.mesh()
 
 	b = LP.new(variant + 9)
+	b.mat = LP.CLOTH
 	b.loft(I, [[0.0, 0.045, 0.05, 0.0, -0.02], [0.03, 0.062, 0.078, 0.0, -0.03], [0.09, 0.076, 0.098, 0.0, -0.012], [0.16, 0.086, 0.106],
 		[0.225, 0.08, 0.098], [0.27, 0.05, 0.062]], 8, skin, 0.5)
 	b.loft(Transform3D(Basis(), Vector3(0, 0, 0.014)), [[0.15, 0.09, 0.103], [0.2, 0.093, 0.108], [0.255, 0.075, 0.088], [0.292, 0.038, 0.05]], 8, hair, 0.5)
 	if kind == "screamer":
+		b.mat = LP.CLOTH
 		b.loft(Transform3D(Basis(), Vector3(0, 0, 0.055)), [[-0.18, 0.05, 0.02], [0.0, 0.1, 0.05], [0.2, 0.095, 0.06]], 6, hair)
+	b.mat = LP.SKIN
 	b.box(Vector3(0, 0.105, -0.117), Vector3(0.024, 0.045, 0.03), skin.darkened(0.08))
 	for s in [-1.0, 1.0]:
+		b.mat = LP.CLOTH
 		b.box(Vector3(0.036 * s, 0.138, -0.098), Vector3(0.042, 0.03, 0.02), Color("23201f") if zombie else Color("f0ece4"))
 		if not zombie:
+			b.mat = LP.CLOTH
 			b.box(Vector3(0.036 * s, 0.138, -0.107), Vector3(0.016, 0.02, 0.01), Color("2b2320"))
 		b.box(Vector3(0.036 * s, 0.163, -0.102), Vector3(0.05, 0.012, 0.022), hair, Basis(Vector3.BACK, -0.25 * s if zombie else 0.0))
+		b.mat = LP.SKIN
 		b.box(Vector3(0.087 * s, 0.125, 0.0), Vector3(0.016, 0.05, 0.034), skin.darkened(0.1))
 	if zombie:
 		var open := 0.055 if kind == "screamer" else 0.026
+		b.mat = LP.CLOTH
 		b.box(Vector3(0.0, 0.052, -0.104), Vector3(0.056, open, 0.018), Color("2a1414"))
 		b.box(Vector3(0.0, 0.052 + open * 0.4, -0.112), Vector3(0.042, 0.008, 0.008), Color("c9c2a4"))
 		b.box(Vector3(0.062, 0.1, -0.075), Vector3(0.02, 0.05, 0.04), wound, Basis(Vector3.UP, -0.6))
 	else:
+		b.mat = LP.SKIN
 		b.box(Vector3(0.0, 0.058, -0.106), Vector3(0.045, 0.01, 0.012), skin.darkened(0.35))
+		b.mat = LP.CLOTH
 		b.loft(Transform3D(Basis(), Vector3(0, 0.0, 0.005)), [[0.195, 0.1, 0.118], [0.25, 0.09, 0.104], [0.3, 0.05, 0.06]], 8, shirt.darkened(0.3), 0.5)
 		b.box(Vector3(0, 0.2, -0.14), Vector3(0.13, 0.014, 0.09), shirt.darkened(0.4))
 	d.head = b.mesh()
@@ -103,22 +119,29 @@ func _parts() -> Dictionary:
 	for s in 2:
 		var bare := zombie and s == variant % 2
 		b = LP.new(variant + 20 + s)
+		b.mat = LP.CLOTH
 		b.loft(I, [[-0.29, 0.042 * bulk, 0.045 * bulk], [-0.12, 0.052 * bulk, 0.056 * bulk], [0.0, 0.066 * bulk, 0.07 * bulk], [0.05, 0.035, 0.04]], 6, shirt)
 		d["arm%d" % s] = b.mesh()
 		b = LP.new(variant + 30 + s)
+		b.mat = LP.CLOTH
 		b.loft(I, [[-0.25, 0.028 * bulk, 0.032 * bulk], [-0.08, 0.042 * bulk, 0.044 * bulk], [0.02, 0.04 * bulk, 0.042 * bulk]], 6, skin if bare or kind == "runner" else shirt.darkened(0.06))
+		b.mat = LP.SKIN
 		b.box(Vector3(0, -0.285, 0), Vector3(0.04, 0.085, 0.08) * minf(bulk, 1.25), skin)
 		for f in 4:
+			b.mat = LP.SKIN
 			b.box(Vector3(0.0, -0.355, -0.03 + f * 0.02), Vector3(0.018, 0.075 - absf(f - 1.5) * 0.01, 0.015), skin.darkened(0.06), Basis(Vector3.BACK, 0.25 if zombie else 0.5))
 		b.box(Vector3(0.005, -0.30, -0.05), Vector3(0.018, 0.05, 0.018), skin.darkened(0.06), Basis(Vector3.RIGHT, 0.6))
 		d["fore%d" % s] = b.mesh()
 		b = LP.new(variant + 40 + s)
+		b.mat = LP.CLOTH
 		b.loft(I, [[-0.43, 0.052 * bulk, 0.058 * bulk], [-0.2, 0.07 * bulk, 0.078 * bulk], [0.04, 0.082 * bulk, 0.09 * bulk]], 7, pants)
 		d["leg%d" % s] = b.mesh()
 		b = LP.new(variant + 50 + s)
 		var torn := zombie and s != variant % 2
+		b.mat = LP.SKIN
 		b.loft(I, [[-0.40, 0.036 * bulk, 0.042 * bulk], [-0.14, 0.052 * bulk, 0.062 * bulk, 0.0, 0.01], [0.02, 0.05 * bulk, 0.056 * bulk]], 6, skin.darkened(0.1) if torn else pants)
 		if torn:
+			b.mat = LP.CLOTH
 			b.loft(I, [[-0.14, 0.066 * bulk, 0.074 * bulk], [0.02, 0.054 * bulk, 0.06 * bulk]], 6, pants)
 		b.box(Vector3(0, -0.445, -0.045), Vector3(0.085, 0.07, 0.24), Color("2b2521"))
 		b.box(Vector3(0, -0.475, -0.045), Vector3(0.09, 0.02, 0.25), Color("171412"))

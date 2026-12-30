@@ -38,6 +38,7 @@ jobs:
           mkdir -p game/build
           ./godot --headless --path game --export-release Windows build/ZombieSurvival.exe
           cp game/HOW_TO_PLAY.md "game/build/How to play.txt"
+          cp game/art/STAR_MAP_LICENCE.md "game/build/Star map licence.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: ZombieSurvival-Windows

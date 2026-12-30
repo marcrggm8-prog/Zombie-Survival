@@ -33,6 +33,7 @@ static func make_mesh(p_kind: String, is_metal: bool) -> ArrayMesh:
 	var wood := Color("a07a4c") if not is_metal else Color("7f8a8e")
 	var trim := Color("6f5233") if not is_metal else Color("565f63")
 	var I := Transform3D()
+	lp.mat = LP.METAL if is_metal else LP.WOOD
 	match p_kind:
 		"wall", "window", "door":
 			BuildKit.draw_wall(lp, I, p_kind, wood, trim, 0.3 if not is_metal else 0.6)
@@ -65,7 +66,9 @@ static func make_mesh(p_kind: String, is_metal: bool) -> ArrayMesh:
 		"campfire":
 			for i in 8:
 				var a := TAU * i / 8
+				lp.mat = LP.CONCRETE
 				lp.blob(Vector3(cos(a) * 0.5, 0.08, sin(a) * 0.5), Vector3(0.15, 0.13, 0.15), Color("7b7770"), 5)
+			lp.mat = LP.BARK
 			for i in 4:
 				var d := Vector3(cos(i * 1.57), 0, sin(i * 1.57))
 				lp.cyl(d * 0.42 + Vector3(0, 0.06, 0), -d * 0.05 + Vector3(0, 0.4, 0), 0.06, 0.05, 5, Color("4d3624"))
@@ -86,6 +89,7 @@ static func make_mesh(p_kind: String, is_metal: bool) -> ArrayMesh:
 			lp.box(Vector3(0.75, 1.07, 0.1), Vector3(0.3, 0.2, 0.22), Color("46606a"))
 			lp.box(Vector3(-0.3, 1.02, 0.12), Vector3(0.4, 0.1, 0.25), Color("a33a28"))
 		"bedroll":
+			lp.mat = LP.CLOTH
 			lp.box(Vector3(0, 0.07, 0), Vector3(0.95, 0.12, 2.0), Color("5a6b4a"))
 			lp.box(Vector3(0, 0.12, 0.25), Vector3(0.98, 0.1, 1.4), Color("6d7f58"))
 			lp.box(Vector3(0, 0.17, -0.8), Vector3(0.6, 0.12, 0.32), Color("c9c1ab"))
@@ -100,6 +104,7 @@ static func make_mesh(p_kind: String, is_metal: bool) -> ArrayMesh:
 
 static func leaf_mesh(is_metal: bool) -> ArrayMesh:
 	var lp := LP.new(42)
+	lp.mat = LP.METAL if is_metal else LP.WOOD
 	var col := Color("7d5a38") if not is_metal else Color("6d777b")
 	for i in 4:
 		lp.box(Vector3(0.175 + i * 0.345, 1.08, 0), Vector3(0.335, 2.14, 0.08), col)

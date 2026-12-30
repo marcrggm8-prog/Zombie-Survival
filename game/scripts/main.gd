@@ -117,6 +117,7 @@ func _home() -> void:
 	_btn("Host a game", func(): _setup(false))
 	_btn("Join a game", _join)
 	_btn("Controls and settings", _settings)
+	_btn("Graphics", _graphics)
 	_btn("Quit", func(): get_tree().quit())
 	_status()
 
@@ -206,6 +207,12 @@ func _settings() -> void:
 	_title("Controls and settings")
 	page.add_child(UiKit.help_grid())
 	page.add_child(UiKit.settings_box())
+	_btn("Back", _home)
+
+func _graphics() -> void:
+	_clear()
+	_title("Graphics")
+	page.add_child(UiKit.graphics_box(420))
 	_btn("Back", _home)
 
 func _loading(text: String) -> void:
