@@ -1,0 +1,121 @@
+extends Node
+## Two copies of the game talking over the network.
+## Run both: godot --headless --path game res://tests/test_net.tscn -- host
+##           godot --headless --path game res://tests/test_net.tscn -- join
+## The host checks what the joiner did, the joiner checks what it was sent.
+
+var w: World
+var fails := 0
+var main: Node
+var role := "host"
+
+func ok(cond: bool, what: String) -> void:
+	print("%s  [%s] %s" % ["PASS" if cond else "FAIL", role, what])
+	if not cond:
+		fails += 1
+
+func wait(s: float) -> void:
+	await get_tree().create_timer(s, false, true).timeout
+
+func until(cond: Callable, secs: float) -> bool:
+	var t := 0.0
+	while t < secs:
+		if cond.call():
+			return true
+		await wait(0.1)
+		t += 0.1
+	return false
+
+func _ready() -> void:
+	role = OS.get_cmdline_user_args()[0]
+	main = load("res://scenes/main.tscn").instantiate()
+	main.name = "Main"
+	get_tree().root.add_child.call_deferred(main)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Game.player_name = role
+	if role == "host":
+		await _host()
+	else:
+		await _join()
+	print("RESULT %s: %s" % [role, "OK" if fails == 0 else "FAILED"])
+	get_tree().quit(1 if fails else 0)
+
+func _host() -> void:
+	Game.options = {"death": "lose", "needs": "normal"}
+	ok(Game.start_host() == OK, "hosting")
+	main._start_world()
+	w = main.world
+	for id in w.zombies.keys():
+		w.z_gone(id)
+	w._spawn_t = 9999.0
+	w.me.invulnerable = 9999.0
+	# things that exist before the friend joins
+	w.rpc_id(1, "req_place", "wall", 5, 0, 8, 0)
+	w.rpc_id(1, "req_place", "door", 5, 0, 9, 0)
+	w.rpc_id(1, "req_door", "w:5:0:9:0")
+	w.rpc_id(1, "req_loot", 3)
+	w.clock = 15.0
+	ok(await until(func(): return w.players.size() == 2 and w.ready_peers.size() == 1, 30.0), "friend joined")
+	var f: Player = w.players.values().filter(func(p): return not p.mine)[0]
+	ok(f.pname == "join", "friend's name arrived")
+	ok(await until(func(): return f.global_position.distance_to(Vector3(20, 0, 30)) < 1.0, 10.0), "friend's movement shows on host")
+	ok(await until(func(): return w.pieces.has("w:6:0:8:0"), 8.0), "friend's wall appears on host")
+	var z := w.spawn_zombie("walker", Vector3(20, 0.1, 25), false)
+	z.speed_mul = 0.0
+	ok(await until(func(): return not w.zombies.has(z.zid), 12.0), "friend can kill a zombie")
+	# hurt the friend until they go down, then help them up
+	await wait(4.2)
+	w.hurt_player(f.peer, 500.0, Vector3.ZERO)
+	ok(await until(func(): return f.downed, 4.0), "friend goes down instead of dying")
+	w.me.global_position = f.global_position + Vector3(1, 0, 0)
+	w.rpc_id(1, "req_revive", f.peer)
+	ok(await until(func(): return f.alive() and f.hp > 30.0, 4.0), "friend helped back up")
+	w.clock = 19.98
+	ok(await until(func(): return w.zombies.size() >= 3, 15.0), "horde spawns in co-op")
+	ok(await until(func(): return w.players.size() == 1, 20.0), "friend leaving is noticed")
+
+func _join() -> void:
+	Game.listen_for_hosts(true)
+	ok(await until(func(): return not Game.hosts.is_empty(), 15.0), "host found on the network without typing an address: %s" % [Game.hosts])
+	Game.listen_for_hosts(false)
+	main._connect("127.0.0.1")
+	ok(await until(func(): return main.world != null and main.world.me != null, 20.0), "joined")
+	w = main.world
+	ok(w.options.death == "lose" and w.options.needs == "normal", "host's setup options arrived")
+	ok(absf(w.clock - 15.0) < 1.5, "clock matches host")
+	ok(w.pieces.size() == 2 and w.pieces["w:5:0:9:0"].is_open, "buildings and open door arrived")
+	ok(w.containers[3].open, "searched container arrived")
+	ok(w.players.size() == 2, "can see the host")
+	await wait(0.5)
+	w.me.global_position = Vector3(20, 0.1, 30)
+	await wait(1.0)
+	w.rpc_id(1, "req_place", "wall", 6, 0, 8, 0)
+	ok(await until(func(): return w.pieces.has("w:6:0:8:0"), 4.0), "own wall confirmed by host")
+	var n := w.me.count("scrap") + w.me.count("wood") + w.me.count("cloth") + w.me.count("food") + w.me.count("water") + w.me.count("ammo_9mm") + w.me.count("parts") + w.me.count("bandage")
+	w.rpc_id(1, "req_loot", 5)
+	await wait(0.5)
+	ok(w.me.count("scrap") + w.me.count("wood") + w.me.count("cloth") + w.me.count("food") + w.me.count("water") + w.me.count("ammo_9mm") + w.me.count("parts") + w.me.count("bandage") > n, "loot goes to the one who searched")
+	ok(await until(func(): return w.zombies.size() == 1, 8.0), "zombie appears for friend")
+	await wait(0.4)
+	w.me.equip("pistol")
+	var z: Zombie = w.zombies.values()[0]
+	for i in 6:
+		w.me.look = Vector2(0, -atan2(0.6, w.me.global_position.distance_to(z.global_position)))
+		w.me.global_position = Vector3(z.global_position.x, 0.1, z.global_position.z + 5)
+		await wait(0.3)
+		if w.zombies.is_empty():
+			break
+		w.me.fire()
+	await wait(0.5)
+	ok(w.zombies.is_empty(), "zombie dies on friend's screen too")
+	w.me.hp = 100.0
+	ok(await until(func(): return w.me.downed, 10.0), "went down")
+	ok(await until(func(): return w.me.alive(), 5.0), "got helped up")
+	ok(await until(func(): return w.zombies.size() >= 3, 15.0), "horde arrives on friend's screen")
+	var z2: Zombie = w.zombies.values()[0]
+	var p0 := z2.global_position
+	await wait(1.0)
+	ok(z2.global_position.distance_to(p0) > 0.3 or z2.dead, "horde zombies move on friend's screen")
+	main.to_menu("")
+	await wait(0.5)

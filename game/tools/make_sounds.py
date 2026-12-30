@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Makes every sound in the demo from scratch, so there is nothing to license.
+Run from the game folder: python3 tools/make_sounds.py (needs numpy)."""
+import wave
+import numpy as np
+
+R = 22050
+rng = np.random.default_rng(7)
+
+def t(d): return np.arange(int(R * d)) / R
+def noise(d): return rng.uniform(-1, 1, int(R * d))
+def low(x, f):
+    a = 1 - np.exp(-2 * np.pi * f / R)
+    out = np.empty_like(x); y = 0.0
+    for i, s in enumerate(x):
+        y += a * (s - y); out[i] = y
+    return out
+def high(x, f): return x - low(x, f)
+def env(d, attack, decay): 
+    q = t(d); return np.minimum(q / attack, 1) * np.exp(-np.maximum(q - attack, 0) / decay)
+def sweep(d, f0, f1):
+    f = np.geomspace(f0, f1, int(R * d)); return np.sin(2 * np.pi * np.cumsum(f) / R)
+def save(name, x, peak=0.85, fade=True):
+    x = x / (np.abs(x).max() + 1e-9) * peak
+    if fade:
+        n = min(300, len(x) // 4); x[-n:] *= np.linspace(1, 0, n)
+    with wave.open(f"sounds/{name}.wav", "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(R)
+        w.writeframes((x * 32767).astype("<i2").tobytes())
+
+save("pistol", low(noise(.35), 5000) * env(.35, .001, .05) + .8 * sweep(.35, 220, 45) * env(.35, .001, .06))
+save("shotgun", low(noise(.7), 3000) * env(.7, .001, .12) + 1.1 * sweep(.7, 150, 30) * env(.7, .001, .12))
+z = sweep(.4, 2600, 180) * env(.4, .002, .12)
+save("zapper", z * (1 + .8 * np.sign(np.sin(2 * np.pi * 55 * t(.4)))) + .4 * high(noise(.4), 3000) * env(.4, .001, .07), .6)
+save("swing", low(high(noise(.22), 500), 1800) * np.sin(np.pi * t(.22) / .22) ** 2, .5)
+save("chop", low(noise(.18), 1400) * env(.18, .001, .03) + sweep(.18, 260, 110) * env(.18, .001, .04))
+save("clang", sum(np.sin(2 * np.pi * f * t(.5)) * env(.5, .001, .13 / (i + 1)) for i, f in enumerate([523, 1307, 2210, 3170])) + .3 * noise(.5) * env(.5, .001, .01), .6)
+save("thud", low(noise(.2), 500) * env(.2, .002, .04) + sweep(.2, 120, 50) * env(.2, .002, .05), .7)
+save("flesh", low(noise(.2), 900) * env(.2, .002, .04) + .5 * sweep(.2, 180, 60) * env(.2, .001, .03), .7)
+def voice(d, f0, f1, rough, formants, breath=.3):
+    q = t(d)
+    f = np.linspace(f0, f1, len(q)) * (1 + .05 * np.sin(2 * np.pi * 5.3 * q) + .04 * low(noise(d), 18) * 6)
+    ph = np.cumsum(f) / R
+    src = (2 * (ph % 1) - 1) * (1 - rough + rough * (low(noise(d), 40) * 10)) + breath * noise(d)
+    out = np.zeros_like(src)
+    for c, g in formants:
+        out += g * (low(src, c * 1.25) - low(src, c * .75))
+    return out * np.sin(np.pi * np.clip(q / d, 0, 1)) ** .6
+save("groan1", voice(1.7, 82, 62, .5, [(420, 1), (900, .6), (2300, .2)]), .7)
+save("groan2", voice(1.3, 98, 58, .6, [(520, 1), (1100, .5), (2400, .25)]), .7)
+save("groan3", voice(2.1, 68, 88, .55, [(360, 1), (780, .7), (2100, .2)], .45), .7)
+s = voice(1.9, 520, 760, .35, [(1000, 1), (1700, 1), (3100, .8)], .5) + .4 * voice(1.9, 780, 1010, .4, [(1500, 1), (3000, 1)], .3)
+save("scream", s, .7)
+save("hurt", voice(.35, 190, 120, .2, [(600, 1), (1200, .6)], .2), .6)
+save("step", low(noise(.12), 700) * env(.12, .004, .025), .6)
+save("build", np.concatenate([(low(noise(.13), 1500) + sweep(.13, 420, 200)) * env(.13, .001, .025) * k for k in (1, .8, 1)]), .6)
+save("break", low(noise(.6), 2000) * env(.6, .001, .12) * (1 + low(noise(.6), 30) * 8) + sweep(.6, 160, 40) * env(.6, .001, .1))
+save("door", voice(.5, 210, 300, .7, [(700, 1), (1600, .7)], .3), .35)
+save("pickup", np.concatenate([np.sin(2 * np.pi * f * t(.07)) * env(.07, .003, .04) for f in (520, 780)]), .4)
+save("craft", np.concatenate([np.sin(2 * np.pi * f * t(.09)) * env(.09, .003, .05) for f in (440, 587, 880)]), .4)
+save("click", noise(.03) * env(.03, .0005, .006), .4)
+c = lambda: high(noise(.06), 1200) * env(.06, .001, .012)
+save("reload", np.concatenate([c(), np.zeros(int(R * .45)), c() * .8, np.zeros(int(R * .35)), c() * 1.2, c()]), .5)
+save("eat", np.concatenate([low(noise(.1), 1800) * env(.1, .01, .03) * k for k in (1, .7, 1, .6)]), .4)
+save("cloth", high(low(noise(.5), 3500), 900) * np.abs(np.sin(2 * np.pi * 3 * t(.5))), .35)
+q = t(4.5)
+siren = np.sin(2 * np.pi * np.cumsum(330 + 130 * np.sin(np.pi * q / 4.5) ** .7) / R)
+save("siren", low(np.tanh(siren * 2.5), 1500) * np.minimum(q / .6, 1) * np.minimum((4.5 - q) / 1.2, 1), .55)
+def loop(x, n):  # crossfade the end into the start so it repeats without a click
+    x = x.copy(); k = np.linspace(0, 1, n); x[:n] = x[:n] * k + x[-n:] * (1 - k); return x[:-n]
+q = t(9)
+wind = low(noise(9), 420) * (.6 + .4 * np.sin(2 * np.pi * q / 4.0) * np.sin(2 * np.pi * q / 8.0))
+night = .9 * wind + .035 * np.sin(2 * np.pi * 4200 * q) * (np.sin(2 * np.pi * 17 * q) > .2) * (np.sin(2 * np.pi * .75 * q) > 0)
+save("night", loop(night, R), .35, False)
+day = .5 * wind
+for at in (1.2, 1.5, 4.4, 4.75, 5.1):   # a few bird calls
+    b = sweep(.22, rng.uniform(1500, 2100), rng.uniform(900, 1300)) * np.sin(np.pi * t(.22) / .22)
+    i = int(at * R); day[i:i + len(b)] += .1 * b
+save("day", loop(day, R), .3, False)

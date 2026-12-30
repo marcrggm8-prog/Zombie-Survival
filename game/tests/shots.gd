@@ -1,0 +1,164 @@
+extends Node
+## Takes screenshots of set scenes. Run with a screen (or xvfb-run):
+## godot --path game res://tests/shots.tscn -- <output folder> [shot names]
+
+var w: World
+var main: Node
+var out := ""
+var only := []
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+func snap(shot: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, shot])
+	print("saved ", shot)
+
+func want(s: String) -> bool:
+	return only.is_empty() or s in only
+
+func look(pos: Vector3, at: Vector3) -> void:
+	w.me.global_position = pos
+	w.me.velocity = Vector3.ZERO
+	var d := at - (pos + Vector3.UP * 1.62)
+	w.me.look = Vector2(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+
+func pose(type: String, pos: Vector3, id: int, state := 2) -> Zombie:
+	w.z_spawn(900 + id, type, pos, false)
+	var z: Zombie = w.zombies[900 + id]
+	z.set_physics_process(false)
+	var d := w.me.global_position - pos
+	z.rotation.y = atan2(-d.x, -d.z)
+	for i in 20:
+		z.body.animate(0.05, z.stats.speed, state >= 2)
+	return z
+
+func clear() -> void:
+	for id in w.zombies.keys():
+		w.z_gone(id)
+
+func _ready() -> void:
+	var a := OS.get_cmdline_user_args()
+	out = a[0]
+	only = Array(a.slice(1))
+	main = load("res://scenes/main.tscn").instantiate()
+	main.name = "Main"
+	get_tree().root.add_child.call_deferred(main)
+	await frames(4)
+	if want("menu"):
+		await frames(6)
+		await snap("menu")
+	if want("setup"):
+		main._setup(false)
+		await frames(4)
+		await snap("setup")
+	Game.options = {"death": "respawn", "needs": "light"}
+	Game.start_solo()
+	main._start_world()
+	w = main.world
+	w.set_meta("testing", true)
+	w._spawn_t = 9999.0
+	clear()
+	w.me.invulnerable = 9999.0
+	w.hud.get_child(0)
+	await frames(4)
+	w.clock = 10.0
+	if want("start"):
+		await frames(6)
+		await snap("start")
+	if want("street"):
+		look(Vector3(5, 0.1, 5.5), Vector3(-30, 2, -8))
+		for i in 4:
+			pose(["walker", "walker", "runner", "walker"][i], Vector3(-2 - i * 3.0, 0, [2, -1, 4, 0][i]), i)
+		await frames(8)
+		await snap("street")
+		clear()
+	if want("zombies"):
+		look(Vector3(0, 0.1, 12), Vector3(0, 1.3, 7))
+		var t := ["walker", "runner", "brute", "screamer", "walker"]
+		for i in 5:
+			pose(t[i], Vector3(-2.6 + i * 1.3, 0, 8.4 - (0.6 if i == 2 else 0.0)), i + 3, 2 if i % 2 else 1)
+		w.me.equip("pistol")
+		await frames(8)
+		await snap("zombies")
+		clear()
+	if want("house"):
+		look(Vector3(-22.2, 0.1, 16.5), Vector3(-25, 1.0, 20.4))
+		await frames(8)
+		await snap("house")
+	# a base
+	for p in [["floor", 5, 0, 7, 0], ["floor", 6, 0, 7, 0], ["floor", 5, 0, 8, 0], ["floor", 6, 0, 8, 0], ["wall", 5, 0, 7, 0], ["window", 6, 0, 7, 0], ["wall", 5, 0, 7, 1], ["window", 5, 0, 8, 1],
+		["wall", 7, 0, 7, 1], ["wall", 7, 0, 8, 1], ["wall", 5, 0, 9, 0], ["door", 6, 0, 9, 0], ["floor", 5, 1, 7, 0], ["floor", 6, 1, 7, 0], ["floor", 5, 1, 8, 0], ["workbench", 5, 0, 7, 0],
+		["campfire", 8, 0, 9, 0], ["spikes", 4, 0, 10, 0], ["spikes", 6, 0, 10, 0], ["lantern", 7, 0, 9, 0], ["window", 5, 1, 7, 0], ["wall", 5, 1, 7, 1], ["bedroll", 6, 0, 7, 0], ["stairs", 3, 0, 8, 0]]:
+		w.add_piece(p[0], p[1], p[2], p[3], p[4], p[0] in ["door"] or p == ["wall", 5, 0, 9, 0], true)
+	if want("base"):
+		look(Vector3(25.5, 0.1, 34), Vector3(18, 1.6, 25))
+		w.me.equip("shotgun")
+		w.me.items.shotgun = 1
+		w.me.equip("shotgun")
+		await frames(10)
+		await snap("base")
+	if want("aim"):
+		look(Vector3(20, 0.1, 40), Vector3(20, 1.5, 48))
+		pose("walker", Vector3(20, 0, 46), 40)
+		Input.action_press("aim")
+		w.me.equip("shotgun")
+		await frames(14)
+		await snap("aim")
+		Input.action_release("aim")
+		clear()
+	if want("friend"):
+		look(Vector3(20, 0.1, 40), Vector3(20, 1.4, 48))
+		w._add_player(55, "Mate")
+		w._add_player(56, "Kiddo")
+		w.players[55].apply_net(Vector3(19.2, 0, 43.4), Vector2(2.6, 0), 1, 0, 80)
+		w.players[56].apply_net(Vector3(21.2, 0, 43.8), Vector2(0.7, 0), 0, 0, 80)
+		w.me.equip("hatchet")
+		await frames(14)
+		await snap("friend")
+	if want("store"):
+		look(Vector3(12, 0.1, 1), Vector3(16.5, 2.4, -10))
+		await frames(12)
+		await snap("store")
+	if want("build"):
+		look(Vector3(21.5, 0.1, 31.5), Vector3(19.7, 3.6, 26.5))
+		w.me.items.wood = 60
+		w.me.toggle_build()
+		w.me.build_i = 0
+		await frames(8)
+		await snap("build")
+		w.me.toggle_build()
+	if want("craft"):
+		look(Vector3(17, 0.1, 23.6), Vector3(16.5, 1, 21.5))
+		w.me.items.merge({"scrap": 20, "parts": 4, "cloth": 6, "wood": 30}, true)
+		w.hud.craft_panel.visible = true
+		await frames(6)
+		await snap("craft")
+		w.hud.craft_panel.visible = false
+	if want("night"):
+		w.clock = 23.0
+		look(Vector3(20, 0.1, 31.5), Vector3(14, 1.4, 40))
+		w.me.torch_on = true
+		w.me.torch.visible = true
+		w.me.items.zapper = 1
+		w.me.mags.zapper = 10
+		w.me.equip("zapper")
+		for i in 7:
+			pose(["walker", "runner", "walker", "screamer", "brute", "walker", "walker"][i], Vector3(18.5 - i * 1.4, 0, 36 + (i * 37 % 5)), i + 10)
+		await frames(12)
+		await snap("night")
+	if want("nightbase"):
+		w.clock = 23.0
+		look(Vector3(28.5, 0.1, 35), Vector3(18, 1.6, 26))
+		w.me.torch.visible = false
+		await frames(12)
+		await snap("nightbase")
+	if want("dusk"):
+		clear()
+		w.clock = 19.3
+		look(Vector3(10, 0.1, 3), Vector3(-30, 4, -8))
+		await frames(10)
+		await snap("dusk")
+	get_tree().quit()

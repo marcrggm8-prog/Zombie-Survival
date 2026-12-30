@@ -1,0 +1,60 @@
+name: Build Windows demo
+on:
+  pull_request:
+    paths: ["game/**", ".github/workflows/build-demo.yml"]
+  push:
+    branches: [main, "claude/game-plan"]
+    paths: ["game/**", ".github/workflows/build-demo.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GODOT: 4.7.2-stable
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Godot
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT
+          curl -sSLfO $base/Godot_v${GODOT}_linux.x86_64.zip
+          curl -sSLfO $base/Godot_v${GODOT}_export_templates.tpz
+          curl -sSLf $base/SHA512-SUMS.txt | sha512sum -c --ignore-missing
+          unzip -q Godot_v${GODOT}_linux.x86_64.zip && mv Godot_v${GODOT}_linux.x86_64 godot
+          t=~/.local/share/godot/export_templates/${GODOT/-/.}; mkdir -p $t
+          unzip -qj Godot_v${GODOT}_export_templates.tpz 'templates/windows_*_x86_64*.exe' templates/version.txt -d $t
+      - run: ./godot --headless --path game --import
+      - name: Rules test
+        run: ./godot --headless --fixed-fps 60 --path game res://tests/test_solo.tscn
+      - name: Two-player test
+        run: |
+          timeout 90 ./godot --headless --path game res://tests/test_net.tscn -- host & host=$!
+          sleep 2
+          timeout 90 ./godot --headless --path game res://tests/test_net.tscn -- join
+          wait $host
+      - name: Export
+        run: |
+          mkdir -p game/build
+          ./godot --headless --path game --export-release Windows build/ZombieSurvival.exe
+          cp game/HOW_TO_PLAY.md "game/build/How to play.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZombieSurvival-Windows
+          path: game/build/
+          if-no-files-found: error
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: ZombieSurvival-Windows}
+      - name: The exe starts on Windows and builds the town
+        shell: pwsh
+        run: |
+          $p = Start-Process ./ZombieSurvival.exe -ArgumentList '--headless','--log-file',"$pwd/log.txt",'--quit-after','400','--','--smoke' -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "still running after 60 s" }
+          Get-Content log.txt
+          if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+          if (-not (Select-String -Path log.txt -Pattern 'smoke: town ready' -Quiet)) { throw "the game did not start" }
+          if (Select-String -Path log.txt -Pattern 'SCRIPT ERROR|Parse Error|Failed to load' -Quiet) { throw "errors in the log" }

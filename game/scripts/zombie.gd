@@ -1,0 +1,232 @@
+class_name Zombie
+extends CharacterBody3D
+## The host runs the thinking. Other PCs just show where the host says it is.
+
+enum {IDLE, WALK, CHASE, ATTACK}
+var world: Node
+var zid := 0
+var type := "walker"
+var stats: Dictionary
+var hp := 80.0
+var state := IDLE
+var horde := false
+var body: Humanoid
+var dead := false
+# host thinking
+var target_id := 0
+var goal := Vector3.ZERO
+var has_goal := false
+var path := PackedVector2Array()
+var path_i := 0
+var think := 0.0
+var repath := 0.0
+var cooldown := 0.0
+var stuck := 0.0
+var shove := Vector3.ZERO
+var scream_cd := 0.0
+var spike_cd := 0.0
+var last_pos := Vector3.ZERO
+var speed_mul := 1.0
+var _heading := Vector3.FORWARD
+# shown on other PCs
+var net_pos := Vector3.ZERO
+var net_yaw := 0.0
+var shown_speed := 0.0
+var groan := 0.0
+
+func setup(p_world: Node, id: int, p_type: String, pos: Vector3, is_horde: bool) -> void:
+	world = p_world
+	zid = id
+	type = p_type
+	horde = is_horde
+	stats = Data.ZOMBIES[type]
+	hp = stats.hp
+	name = "Z%d" % id
+	position = pos
+	net_pos = pos
+	last_pos = pos
+	speed_mul = 0.85 + (id % 7) * 0.05
+	collision_layer = 4
+	collision_mask = 1 | 8
+	floor_max_angle = deg_to_rad(50)
+	set_meta("zid", id)
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.34 * minf(stats.scale, 1.2)
+	cap.height = 1.8 * stats.scale
+	cs.shape = cap
+	cs.position.y = cap.height / 2
+	add_child(cs)
+	body = Humanoid.create(true, type, id % 12)
+	body.scale = Vector3.ONE * stats.scale
+	add_child(body)
+	rotation.y = randf() * TAU
+	net_yaw = rotation.y
+	groan = randf_range(2, 9)
+	think = randf() * 0.4
+
+func _physics_process(delta: float) -> void:
+	if dead:
+		return
+	groan -= delta
+	if groan <= 0.0:
+		groan = randf_range(6, 16) if state != CHASE else randf_range(3, 8)
+		Game.play_at(world, "groan%d" % randi_range(1, 3), global_position + Vector3.UP * 1.5, -4.0, 32.0, 0.7 if type == "brute" else (1.2 if type == "screamer" else 1.0))
+	if world.is_host():
+		_think(delta)
+	else:
+		var before := global_position
+		global_position = global_position.lerp(net_pos, minf(1.0, delta * 10.0)) if global_position.distance_to(net_pos) < 6.0 else net_pos
+		rotation.y = lerp_angle(rotation.y, net_yaw, minf(1.0, delta * 10.0))
+		shown_speed = lerpf(shown_speed, before.distance_to(global_position) / delta, 0.2)
+	body.animate(delta, shown_speed, state >= CHASE)
+
+func _think(delta: float) -> void:
+	cooldown -= delta
+	repath -= delta
+	think -= delta
+	scream_cd -= delta
+	spike_cd -= delta
+	if think <= 0.0:
+		think = 0.4 + randf() * 0.15
+		_look()
+	var target = world.target_info(target_id)
+	var dir := Vector3.ZERO
+	var speed := 0.0
+	if target:
+		goal = target.pos
+		has_goal = true
+		var to: Vector3 = goal - global_position
+		var flat := Vector2(to.x, to.z).length()
+		var reach: float = 1.25 * stats.scale + 0.15
+		if flat < reach and absf(to.y) < 1.9 and _can_touch(goal):
+			_face(to, delta * 2.0)
+			state = ATTACK
+			if cooldown <= 0.0:
+				cooldown = stats.rate
+				world.zombie_swing(self)
+				world.hurt_player(target_id, stats.dmg, global_position)
+		else:
+			state = CHASE
+			speed = stats.speed * speed_mul
+			dir = _steer()
+			# target is up on a roof or tower: tear at whatever is close
+			if flat < 3.5 and to.y > 1.9 and cooldown <= 0.0:
+				var pid: String = world.piece_near(global_position, 2.2)
+				if pid != "":
+					_bash(pid)
+			if type == "screamer" and scream_cd <= 0.0 and flat < 24.0:
+				scream_cd = 14.0
+				world.scream(self)
+	elif has_goal:
+		state = WALK
+		speed = minf(stats.speed, 1.9) * 0.75 * speed_mul
+		if horde:
+			speed = stats.speed * speed_mul
+		dir = _steer()
+		if Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < 1.6:
+			has_goal = false
+	else:
+		state = IDLE
+	if dir != Vector3.ZERO:
+		_face(dir, delta)
+		_heading = dir
+	shove = shove.lerp(Vector3.ZERO, minf(1.0, delta * 6.0))
+	var want := dir * speed + shove
+	velocity.x = lerpf(velocity.x, want.x, minf(1.0, delta * 8.0))
+	velocity.z = lerpf(velocity.z, want.z, minf(1.0, delta * 8.0))
+	velocity.y = velocity.y - 18.0 * delta if not is_on_floor() else -1.0
+	move_and_slide()
+	shown_speed = Vector2(velocity.x, velocity.z).length()
+	_touching(delta, speed)
+	if global_position.y < -5.0:
+		global_position.y = 0.5
+
+## Things we bumped into this step: spikes hurt, walls get bashed.
+func _touching(delta: float, speed: float) -> void:
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		var who := col.get_collider()
+		if who == null or not who.has_meta("pid"):
+			continue
+		var pid: String = who.get_meta("pid")
+		if (who as Piece).kind == "spikes":
+			if spike_cd <= 0.0:
+				spike_cd = 0.7
+				world.spike_hit(self, pid)
+				if dead:
+					return
+	# something built is right in front: hit it. A ray is used because
+	# move_and_slide doesn't always report a wall it is pressed against.
+	if speed > 0.1 and cooldown <= 0.0 and (state == CHASE or horde):
+		var d := _heading * (0.75 * maxf(1.0, stats.scale))
+		for h in [0.5, 1.4]:
+			var at: String = world.piece_between(global_position + Vector3.UP * h, global_position + Vector3.UP * h + d)
+			if at != "":
+				_bash(at)
+				break
+	# not getting anywhere? step sideways and think again
+	if speed > 0.1:
+		var moved := global_position.distance_to(last_pos)
+		last_pos = global_position
+		stuck = stuck + delta if moved < speed * delta * 0.25 else maxf(0.0, stuck - delta * 2.0)
+		if stuck > 1.2 and cooldown < -0.6:
+			stuck = 0.0
+			repath = 0.0
+			shove = transform.basis.x * (3.0 if randf() < 0.5 else -3.0)
+
+func _bash(pid: String) -> void:
+	cooldown = stats.rate
+	state = ATTACK
+	world.zombie_swing(self)
+	world.damage_piece(pid, stats.wall)
+
+func _face(d: Vector3, delta: float) -> void:
+	if Vector2(d.x, d.z).length() > 0.01:
+		rotation.y = lerp_angle(rotation.y, atan2(-d.x, -d.z), minf(1.0, delta * 7.0))
+
+func _can_touch(p: Vector3) -> bool:
+	return world.clear_line(global_position + Vector3.UP * 1.2, p + Vector3.UP * 1.0)
+
+func _look() -> void:
+	target_id = world.pick_target(self)
+	if target_id == 0 and horde:
+		target_id = world.nearest_player(global_position, 999.0)
+	if target_id == 0 and not has_goal and randf() < 0.12:
+		wander_to(global_position + Vector3(randf_range(-14, 14), 0, randf_range(-14, 14)))
+
+func wander_to(p: Vector3) -> void:
+	goal = Vector3(clampf(p.x, -98, 98), 0, clampf(p.z, -98, 98))
+	has_goal = true
+	repath = 0.0
+
+func _steer() -> Vector3:
+	var flat := Vector3(goal.x - global_position.x, 0, goal.z - global_position.z)
+	if flat.length() < 7.0 and world.clear_walk(global_position, goal):
+		path.clear()
+		return flat.normalized()
+	if repath <= 0.0:
+		repath = 0.9 + randf() * 0.5 + (0.8 if flat.length() > 40.0 else 0.0)
+		path = world.find_path(global_position, goal)
+		path_i = 1 if path.size() > 1 else 0
+	var here := Vector2(global_position.x, global_position.z)
+	while path_i < path.size() and here.distance_to(path[path_i]) < 0.6:
+		path_i += 1
+	if path_i < path.size():
+		var d := path[path_i] - here
+		return Vector3(d.x, 0, d.y).normalized()
+	return flat.normalized() if flat.length() > 0.5 else Vector3.ZERO
+
+func die(from: Vector3) -> void:
+	if dead:
+		return
+	dead = true
+	collision_layer = 0
+	collision_mask = 0
+	var toward := (global_position - from).dot(-transform.basis.z) > 0.0
+	body.fall(toward)
+	Game.play_at(world, "groan2", global_position + Vector3.UP, -2.0, 35.0, 0.75)
+	var t := create_tween()
+	t.tween_interval(9.0)
+	t.tween_property(body, "position:y", -0.6, 2.0)
+	t.tween_callback(queue_free)

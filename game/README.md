@@ -1,0 +1,33 @@
+# Playable concept demo (Godot 4.7)
+
+First-person co-op zombie survival in one small town, for 1 to 4 players. See [HOW_TO_PLAY.md](HOW_TO_PLAY.md).
+
+## Open it in Godot
+Get the free [Godot 4.7](https://godotengine.org/download) (standard version, no install needed), choose **Import**, and pick `game/project.godot`. Press F5 to play.
+
+## Get a Windows build
+The **Build Windows demo** workflow (Actions tab) makes one for every change. Open a run and download `ZombieSurvival-Windows`. To make one yourself, use **Project > Export > Windows** in Godot.
+
+## Where things are
+| File | What it holds |
+|---|---|
+| `scripts/data.gd` | Every number: items, recipes, building pieces, weapons, zombies, loot, day length. Start here to rebalance |
+| `scripts/world.gd` | The running game: host rules, networking, spawning, building, loot, sky |
+| `scripts/player.gd`, `scripts/zombie.gd` | The player, and zombie behaviour |
+| `scripts/town_map.gd` | The town, built in code from a fixed seed |
+| `scripts/humanoid.gd`, `weapon_art.gd`, `piece.gd`, `lowpoly.gd` | The low-poly models, all made in code |
+| `scripts/hud.gd`, `main.gd`, `ui_kit.gd` | On-screen display and menus |
+| `tools/make_sounds.py` | Makes all the sounds |
+
+All art and sound is made by this code, so there is nothing to license.
+
+The host's PC decides what happens to zombies, buildings and loot. Each player's own PC decides that player's movement, health and bag, which suits family and friends but not public servers.
+
+## Tests
+```
+godot --headless --path game --import
+godot --headless --fixed-fps 60 --path game res://tests/test_solo.tscn
+godot --headless --path game res://tests/test_net.tscn -- host    # run these two
+godot --headless --path game res://tests/test_net.tscn -- join    # at the same time
+godot --path game res://tests/test_input.tscn                     # needs a window
+```
