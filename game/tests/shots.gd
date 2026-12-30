@@ -43,6 +43,11 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	out = a[0]
 	only = Array(a.slice(1))
+	# which graphics preset to picture: set GFX=low, medium, high or ultra
+	Gfx.v = Gfx.PRESETS[OS.get_environment("GFX") if OS.has_environment("GFX") else "high"].duplicate()
+	if OS.has_environment("BLUR"):
+		Gfx.motion_blur = float(OS.get_environment("BLUR"))
+	Gfx.apply()
 	main = load("res://scenes/main.tscn").instantiate()
 	main.name = "Main"
 	get_tree().root.add_child.call_deferred(main)
@@ -54,6 +59,10 @@ func _ready() -> void:
 		main._setup(false)
 		await frames(4)
 		await snap("setup")
+	if want("menu_graphics"):
+		main._graphics()
+		await frames(4)
+		await snap("menu_graphics")
 	Game.options = {"death": "respawn", "needs": "light"}
 	Game.start_solo()
 	main._start_world()
@@ -161,4 +170,62 @@ func _ready() -> void:
 		look(Vector3(10, 0.1, 3), Vector3(-30, 4, -8))
 		await frames(10)
 		await snap("dusk")
+	# things to look at up close: [name, day, clock, look from, look at]
+	for k in [["dam", 1, 17.5, Vector3(66, 0.1, 82), Vector3(88, 1.5, 68)], ["dam_edge", 1, 9.0, Vector3(82, 0.1, 59.6), Vector3(82, 0.2, 72)], ["servo", 1, 9.5, Vector3(-28.0, 0.1, -6.0), Vector3(-33.6, 1.1, -10.4)],
+		["car", 1, 9.0, Vector3(-8.6, 0.1, -1.6), Vector3(-12, 0.5, 1.8)], ["ute", 1, 9.0, Vector3(25.4, 0.1, 2.4), Vector3(22, 0.5, -1.7)], ["homes", 1, 9.0, Vector3(-18, 0.1, 4), Vector3(-23, 2.6, 14)],
+		["grass", 1, 8.0, Vector3(-30, 0.1, 36), Vector3(-60, 0.4, 62)], ["inside", 1, 9.5, Vector3(-16.5, 0.1, 16.5), Vector3(-26, 1.2, 17)], ["wreck_stripped", 1, 9.0, Vector3(-8.6, 0.1, -1.6), Vector3(-12, 0.5, 1.8)],
+		["smash", 1, 9.0, Vector3(16, 0.1, -3.0), Vector3(17, 1.6, -14)], ["collapse", 1, 9.0, Vector3(22, 0.1, 1.5), Vector3(16, 2.0, -16)]]:
+		if not want(k[0]):
+			continue
+		clear()
+		w.day = k[1]
+		w.clock = k[2]
+		w._was_night = false
+		look(k[3], k[4])
+		w.hud.visible = false
+		w.me.view.visible = k[0] == "smash"
+		w.me.torch.visible = false
+		await frames(4)
+		if k[0] == "wreck_stripped":
+			for i in 6:
+				w.set_harvest(0, i + 1, Vector3(-10.4, 1.0, 1.0))
+				await frames(3)
+			await get_tree().create_timer(1.0).timeout
+		if k[0] in ["smash", "collapse"]:
+			var ws: Array = w.town.walls.filter(func(t): return not t.inner and t.house.global_position.distance_to(Vector3(9, 0, -24)) < 0.1 and t.global_position.z > -12.1)
+			for i in (2 if k[0] == "smash" else ws.size()):
+				w.damage_wall(ws[1 + i * 2 if k[0] == "smash" else i].wid, 999.0, Vector3(16, 1.4, -10))
+			if k[0] == "smash":
+				w.damage_wall(ws[4].wid, 150.0, Vector3(22, 1.4, -10))
+			else:
+				for t in w.town.walls:
+					if t.house == ws[0].house and not t.inner and not t.broken() and not t.house.fallen:
+						w.damage_wall(t.wid, 999.0, Vector3(16, 1.4, -18))
+			await get_tree().create_timer(0.45 if k[0] == "smash" else 1.0).timeout
+		await frames(8)
+		await snap(k[0])
+		if OS.has_environment("MIRROR") and w.town.nature.water._view:
+			w.town.nature.water._view.get_texture().get_image().save_png(out + "/mirror.png")
+	w.me.view.visible = true
+	w.hud.visible = true
+	# sky and weather: [name, day, clock, look from, look at, rain]
+	for k in [["sky_morning", 1, 7.2, Vector3(0, 0.1, 20), Vector3(60, 14, 10), -1.0], ["sky_noon", 1, 11.0, Vector3(5, 0.1, 5.5), Vector3(-30, 14, -20), -1.0],
+		["sky_sunset", 1, 19.7, Vector3(3, 0.1, 5.5), Vector3(-30, 8, 12), -1.0], ["sky_stars", 1, 23.5, Vector3(0, 0.1, 40), Vector3(-5, 30, 75), -1.0],
+		["sky_moon", 1, 23.5, Vector3(0, 0.1, 40), Vector3(8, 16, 0), -1.0], ["sky_far_rain", 1, 16.0, Vector3(-20, 0.1, 30), Vector3(-60, 12, 60), -1.0], ["sky_rain", 1, 15.0, Vector3(5, 0.1, 5.5), Vector3(-30, 5, -8), 1.0]]:
+		if not want(k[0]):
+			continue
+		clear()
+		w.me.torch.visible = false
+		w.day = k[1]
+		w.clock = k[2]
+		w._was_night = Data.is_night(k[2])
+		w.weather.forced_rain = k[5]
+		look(k[3], k[4])
+		w.hud.visible = false
+		w.me.view.visible = false
+		await frames(60 if k[5] > 0.0 else 8)
+		await snap(k[0])
+		w.hud.visible = true
+		w.me.view.visible = true
+		w.weather.forced_rain = -1.0
 	get_tree().quit()

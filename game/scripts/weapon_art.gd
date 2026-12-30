@@ -4,13 +4,16 @@ class_name WeaponArt
 static func make(id: String) -> Node3D:
 	var lp := LP.new(id.hash() % 999)
 	lp.jitter = 0.03
+	lp.mat = LP.METAL
 	var metal := Color("3b3f42")
 	var wood := Color("7a5230")
 	var root := Node3D.new()
 	var muzzle := Vector3(0, 0.05, -0.3)
 	match id:
 		"hatchet":
-			lp.cyl(Vector3(0, -0.14, 0), Vector3(0, 0.42, 0), 0.018, 0.021, 6, wood)
+			lp.mat = LP.WOOD
+			lp.cyl(Vector3(0, -0.14, 0), Vector3(0, 0.42, 0), 0.018, 0.021, 8, wood)
+			lp.mat = LP.METAL
 			lp.box(Vector3(0, 0.36, -0.01), Vector3(0.034, 0.085, 0.09), Color("565c60"))
 			lp.box(Vector3(0, 0.36, -0.09), Vector3(0.022, 0.12, 0.09), Color("8e979b"))
 			lp.box(Vector3(0, 0.36, -0.145), Vector3(0.008, 0.15, 0.035), Color("c9d0d2"))
@@ -28,9 +31,15 @@ static func make(id: String) -> Node3D:
 			lp.cyl(Vector3(0, 0.07, -0.12), Vector3(0, 0.07, -0.72), 0.017, 0.017, 8, metal)
 			lp.cyl(Vector3(0, 0.035, -0.12), Vector3(0, 0.035, -0.62), 0.015, 0.015, 8, metal.lightened(0.08))
 			lp.box(Vector3(0, 0.05, -0.04), Vector3(0.045, 0.075, 0.2), metal.darkened(0.15))
+			lp.mat = LP.WOOD
 			lp.cyl(Vector3(0, 0.035, -0.3), Vector3(0, 0.035, -0.48), 0.031, 0.031, 8, wood)
+			lp.mat = LP.METAL
+			lp.mat = LP.WOOD
 			lp.box(Vector3(0, -0.01, 0.1), Vector3(0.036, 0.055, 0.13), wood, Basis(Vector3.RIGHT, 0.45))
+			lp.mat = LP.METAL
+			lp.mat = LP.WOOD
 			lp.box(Vector3(0, -0.05, 0.27), Vector3(0.04, 0.12, 0.27), wood, Basis(Vector3.RIGHT, 0.12))
+			lp.mat = LP.METAL
 			lp.box(Vector3(0, 0.094, -0.71), Vector3(0.007, 0.012, 0.012), Color("e6ddc2"))
 			muzzle = Vector3(0, 0.07, -0.74)
 		"zapper":
@@ -70,7 +79,9 @@ static func make(id: String) -> Node3D:
 
 static func hand(skin: Color, sleeve: Color, arm := 0.42) -> MeshInstance3D:
 	var lp := LP.new(4)
-	lp.cyl(Vector3(0, -0.02, 0.04), Vector3(0.03, -0.12 * arm / 0.42, arm), 0.042, 0.06, 7, sleeve)
+	lp.mat = LP.CLOTH
+	lp.cyl(Vector3(0, -0.02, 0.04), Vector3(0.03, -0.12 * arm / 0.42, arm), 0.042, 0.06, 9, sleeve)
+	lp.mat = LP.SKIN
 	lp.cyl(Vector3(0, -0.005, 0.0), Vector3(0.004, -0.03, 0.075), 0.032, 0.036, 6, skin)
 	lp.box(Vector3(0, 0.0, -0.015), Vector3(0.062, 0.075, 0.075), skin)
 	for i in 4:

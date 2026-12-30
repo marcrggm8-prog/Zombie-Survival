@@ -179,6 +179,8 @@ func equip(id: String) -> void:
 func _view_layer(n: Node) -> void:
 	if n is VisualInstance3D:
 		n.layers = 2
+	if n is MeshInstance3D and n.material_override == null:
+		n.material_override = LP.hand_material()
 	for c in n.get_children():
 		_view_layer(c)
 
@@ -341,6 +343,7 @@ func _physics_process(delta: float) -> void:
 	var starving := hunger <= 0.0 or thirst <= 0.0
 	stamina = clampf(stamina + delta * (-14.0 if sprinting else (9.0 if starving else 18.0)), 0.0, 100.0)
 	var sp := CROUCH if crouching else (SPRINT if sprinting else WALK)
+	sp *= 1.0 - 0.45 * world.water_depth(global_position)
 	var dir := (transform.basis * Vector3(wish.x, 0, wish.y)) * sp
 	var grip := 11.0 if is_on_floor() else 2.5
 	velocity.x = lerpf(velocity.x, dir.x, minf(1.0, delta * grip))
@@ -435,10 +438,15 @@ func fire() -> void:
 	var from := cam.global_position
 	var muzzle: Vector3 = (gun.get_node("Muzzle") as Node3D).global_position
 	var hits := {}
+	var walls := {}
 	var ends := PackedVector3Array()
 	for i in w.pellets:
 		var hit: Dictionary = world.shoot_ray(from, aim_dir(spread), w.range, self)
 		ends.append(hit.pos)
+		if hit.has("glass"):
+			world.rpc_id(1, "req_glass", hit.glass, hit.glass_pos)
+		if hit.has("wid"):
+			walls[hit.wid] = [walls.get(hit.wid, [0.0])[0] + w.wall, hit.pos]
 		if hit.has("zid"):
 			var h: Dictionary = hits.get(hit.zid, {"dmg": 0.0, "head": false, "pos": hit.pos})
 			h.dmg += w.dmg * (w.head if hit.head else 1.0)
@@ -449,6 +457,9 @@ func fire() -> void:
 	for z in hits:
 		world.rpc_id(1, "req_hit", z, hits[z].dmg, hits[z].pos, weapon)
 		world.hud.hit_marker(hits[z].head)
+	for i in walls:
+		if walls[i][0] > 0.0:
+			world.rpc_id(1, "req_wall", i, walls[i][0], walls[i][1])
 	world.rpc_id(1, "req_noise", global_position, w.noise)
 
 func _melee_hit() -> void:
@@ -465,6 +476,13 @@ func _melee_hit() -> void:
 			return
 		if hit.has("hid"):
 			world.rpc_id(1, "req_harvest", hit.hid, hit.pos)
+			return
+		if hit.has("glass") and off == 0.0:
+			world.rpc_id(1, "req_glass", hit.glass, hit.glass_pos)
+			return
+		if hit.has("wid") and off == 0.0:
+			world.rpc_id(1, "req_wall", hit.wid, w.wall, hit.pos)
+			world.rpc_id(1, "req_noise", hit.pos, 14.0)
 			return
 		if hit.has("solid") and off == 0.0:
 			Game.play("thud", -8.0)

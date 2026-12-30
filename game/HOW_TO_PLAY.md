@@ -20,6 +20,16 @@ Both computers need to be on the same home network. Easy online play with friend
 
 Settings also has a switch to turn blood off.
 
+## Graphics
+**Graphics** is in the main menu and on the Esc menu, so you can watch the picture change as you pick.
+
+- Start with a preset. **High** suits a gaming PC. If a laptop feels slow, try **Medium**, then **Low**.
+- **Render size** gives back the most speed for the least change in looks.
+- **Motion blur** is a slider. All the way left is off.
+- Every other effect has its own switch: sky, stars, clouds, rain, haze, shadows, light shafts, bloom, colour, water, grass and more.
+- **Show frame rate** puts the number on screen, so you can compare. 60 or more feels smooth.
+- Each PC keeps its own graphics settings, also in the same co-op game.
+
 ## Controls
 | Key | What it does |
 |---|---|
@@ -39,13 +49,15 @@ Settings also has a switch to turn blood off.
 ## A good first day
 A day lasts about 7 minutes and a night about 4. A horde comes on night 1, then every second night.
 
-1. Hit trees with the hatchet for wood, and wrecked cars for scrap metal.
+1. Hit trees with the hatchet for wood, and wrecked cars for scrap metal. The cars come apart as you go.
 2. Search the houses, shops and police station. They restock every morning.
 3. Build a shelter on your block: floors, walls, a door, and a ceiling. Put spike traps outside.
 4. Build a workbench. Next to it you can make the shotgun, and the Zapper, whose lightning jumps between zombies.
 5. Be inside by 20:00. Zombies go for the weakest way in, usually the door, so keep some wood for repairs (G).
 
 Zombies: walkers are slow, runners are fast, screamers call the others, and brutes in orange shirts smash walls.
+
+The town breaks too. Windows shatter, walls can be hacked or shot through, and a house whose outer walls are mostly gone loses its roof. Brutes do the same to get at you, so a town house is not a safe place to sit out a horde. Knocked-down houses stay down for the rest of that game.
 
 ## Not in the demo yet
 Saving, driving, more maps, controller support, and easy online play.

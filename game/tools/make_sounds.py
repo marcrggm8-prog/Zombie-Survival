@@ -77,3 +77,18 @@ for at in (1.2, 1.5, 4.4, 4.75, 5.1):   # a few bird calls
     b = sweep(.22, rng.uniform(1500, 2100), rng.uniform(900, 1300)) * np.sin(np.pi * t(.22) / .22)
     i = int(at * R); day[i:i + len(b)] += .1 * b
 save("day", loop(day, R), .3, False)
+q = t(7)
+hiss = high(noise(7), 900) * .5 + low(high(noise(7), 300), 2500) * .5
+drops = np.zeros(len(q))
+for at in rng.integers(0, len(q) - 900, 900):      # single drops close by
+    d = np.sin(2 * np.pi * rng.uniform(1200, 3800) * t(.04)) * env(.04, .001, .006) * rng.uniform(.05, .4); drops[at:at + len(d)] += d
+save("rain", loop(hiss + drops, R), .5, False)
+q = t(5.5)
+roll = low(low(noise(5.5), 160), 240) * (np.exp(-q / 1.6) * np.minimum(q / .05, 1)) * (1 + 6 * np.abs(low(noise(5.5), 2.5)))
+crack = low(noise(5.5), 1600) * np.exp(-q / .16) * .10
+save("thunder", roll / np.abs(roll).max() + crack, .8)
+shards = np.zeros(int(R * .9))
+for at in rng.exponential(.12, 60):
+    if at < .7:
+        d = np.sin(2 * np.pi * rng.uniform(2800, 7500) * t(.12)) * env(.12, .0005, .025) * rng.uniform(.1, .6); i = int(at * R); shards[i:i + len(d)] += d
+save("glass", shards + high(noise(.9), 2500) * env(.9, .001, .035) * 1.4, .7)

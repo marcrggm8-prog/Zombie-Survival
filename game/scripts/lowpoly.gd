@@ -1,26 +1,38 @@
 class_name LP
 extends RefCounted
 ## Tiny mesh builder: flat-shaded, vertex-coloured shapes made in code.
+## Set `mat` before drawing to say what a shape is made of. The number travels
+## in the colour's alpha, and shaders/surface.gdshader knows how each one shines.
 
-static var _mat: StandardMaterial3D
+enum {PAINT, WOOD, METAL, CAR, ASPHALT, CLOTH, DIRT, BARK, GLASS, SKIN, RUBBER, LEAF, CONCRETE, TIN, RUST, LAMP}
+static var _mat: ShaderMaterial
+static var _hand_mat: ShaderMaterial
 static var _glow := {}
 var v := PackedVector3Array()
 var n := PackedVector3Array()
 var c := PackedColorArray()
+var uv := PackedVector2Array()
+var mat := PAINT
 var jitter := 0.05
 var rng := RandomNumberGenerator.new()
 
 func _init(seed_value := 1) -> void:
 	rng.seed = seed_value
 
-static func material() -> StandardMaterial3D:
+static func material() -> ShaderMaterial:
 	if _mat == null:
-		_mat = StandardMaterial3D.new()
-		_mat.vertex_color_use_as_albedo = true
-		_mat.vertex_color_is_srgb = true
-		_mat.roughness = 0.92
-		_mat.metallic_specular = 0.25
+		_mat = ShaderMaterial.new()
+		_mat.shader = preload("res://shaders/surface.gdshader")
+		_mat.set_shader_parameter("surfaces", preload("res://art/surfaces.png"))
+		_mat.set_shader_parameter("noise_tex", preload("res://art/noise.png"))
 	return _mat
+
+## For what you hold: the same look, but it never pokes through a wall.
+static func hand_material() -> ShaderMaterial:
+	if _hand_mat == null:
+		_hand_mat = material().duplicate()
+		_hand_mat.shader = preload("res://shaders/surface_in_hand.gdshader")
+	return _hand_mat
 
 static func glow(col: Color, energy := 3.0) -> StandardMaterial3D:
 	var key := "%s%.1f" % [col.to_html(), energy]
@@ -33,34 +45,47 @@ static func glow(col: Color, energy := 3.0) -> StandardMaterial3D:
 		_glow[key] = m
 	return _glow[key]
 
-func tri(a: Vector3, b: Vector3, d: Vector3, col: Color) -> void:
+func tri(a: Vector3, b: Vector3, d: Vector3, col: Color, along := Vector3.ZERO) -> void:
 	var nn := (d - a).cross(b - a).normalized()
 	var k := 1.0 + rng.randf_range(-jitter, jitter)
-	var cc := Color(col.r * k, col.g * k, col.b * k)
+	var cc := Color(col.r * k, col.g * k, col.b * k, mat / 15.0)
+	# texture runs along `along` (the grain of a board), or level if not given
+	var s := along
+	if s == Vector3.ZERO:
+		s = Vector3.UP.cross(nn) if absf(nn.y) < 0.9 else Vector3.RIGHT
+	s = (s - nn * s.dot(nn)).normalized()
+	var t := nn.cross(s)
 	for p in [a, b, d]:
 		v.append(p)
 		n.append(nn)
 		c.append(cc)
+		uv.append(Vector2(p.dot(s), p.dot(t)))
 
-func quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, col: Color) -> void:
+func quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, col: Color, along := Vector3.ZERO) -> void:
 	var s := rng.state
-	tri(a, b, d, col)
+	tri(a, b, d, col, along)
 	rng.state = s
-	tri(a, d, e, col)
+	tri(a, d, e, col, along)
 
-func quad_out(a: Vector3, b: Vector3, d: Vector3, e: Vector3, centre: Vector3, col: Color) -> void:
+func quad_out(a: Vector3, b: Vector3, d: Vector3, e: Vector3, centre: Vector3, col: Color, along := Vector3.ZERO) -> void:
 	if (d - a).cross(b - a).dot((a + d) * 0.5 - centre) < 0.0:
-		quad(a, e, d, b, col)
+		quad(a, e, d, b, col, along)
 	else:
-		quad(a, b, d, e, col)
+		quad(a, b, d, e, col, along)
 
+const FACES := [[0, 1, 3, 2, 2], [4, 5, 7, 6, 2], [0, 2, 6, 4, 0], [1, 3, 7, 5, 0], [0, 1, 5, 4, 1], [2, 3, 7, 6, 1]]
 func box(centre: Vector3, size: Vector3, col: Color, basis := Basis.IDENTITY) -> void:
 	var h := size * 0.5
 	var p := []
 	for i in 8:
 		p.append(centre + basis * Vector3(h.x if i & 1 else -h.x, h.y if i & 2 else -h.y, h.z if i & 4 else -h.z))
-	for f in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6]]:
-		quad_out(p[f[0]], p[f[1]], p[f[2]], p[f[3]], centre, col)
+	for f in FACES:
+		# grain follows the longest side of each face
+		var g := -1
+		for ax in 3:
+			if ax != f[4] and (g < 0 or size[ax] > size[g]):
+				g = ax
+		quad_out(p[f[0]], p[f[1]], p[f[2]], p[f[3]], centre, col, basis[g])
 
 ## rings: arrays of [y, radius_x, radius_z, offset_x, offset_z]
 func loft(t: Transform3D, rings: Array, sides: int, col: Color, twist := 0.0) -> void:
@@ -78,7 +103,7 @@ func loft(t: Transform3D, rings: Array, sides: int, col: Color, twist := 0.0) ->
 		var hi: PackedVector3Array = pts[j + 1]
 		for i in sides:
 			var k := (i + 1) % sides
-			quad(lo[k], hi[k], hi[i], lo[i], col)
+			quad(lo[k], hi[k], hi[i], lo[i], col, t.basis.y)
 	for cap in 2:
 		var ring2: PackedVector3Array = pts[0] if cap == 0 else pts[-1]
 		var mid := Vector3.ZERO
@@ -112,6 +137,7 @@ func mesh() -> ArrayMesh:
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_NORMAL] = n
 	arr[Mesh.ARRAY_COLOR] = c
+	arr[Mesh.ARRAY_TEX_UV] = uv
 	var m := ArrayMesh.new()
 	if v.size() > 0:
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)

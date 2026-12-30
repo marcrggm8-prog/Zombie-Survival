@@ -16,10 +16,18 @@ The **Build Windows demo** workflow (Actions tab) makes one for every change. Op
 | `scripts/player.gd`, `scripts/zombie.gd` | The player, and zombie behaviour |
 | `scripts/town_map.gd` | The town, built in code from a fixed seed |
 | `scripts/humanoid.gd`, `weapon_art.gd`, `piece.gd`, `lowpoly.gd` | The low-poly models, all made in code |
+| `scripts/gfx.gd` | Every graphics switch, the Low to Ultra presets, and saving them |
+| `scripts/sky_rig.gd`, `shaders/sky.gdshader`, `shaders/rain.gdshader` | Sun, moon, stars, clouds, weather, haze, colour styles. Weather is worked out from the game clock, so every player sees the same |
+| `scripts/motion_blur.gd` | Motion blur |
+| `scripts/nature.gd`, `dam_water.gd`, `shaders/ground`, `plants`, `water` | Ground, hills, grass, rocks, the farm dam and its reflection |
+| `shaders/surface.gdshaderinc` | One material shader for everything else: paint, wood, metal, tin, rust, concrete... |
+| `scripts/house.gd`, `town_wall.gd`, `debris.gd` | Breakable town buildings |
+| `scripts/car_art.gd`, `hose.gd` | Wrecked cars in separate parts, and the petrol pump hoses |
 | `scripts/hud.gd`, `main.gd`, `ui_kit.gd` | On-screen display and menus |
 | `tools/make_sounds.py` | Makes all the sounds |
+| `tools/make_textures.py` | Makes the noise, surface and star pictures in `art/`. Only needed if you change them |
 
-All art and sound is made by this code, so there is nothing to license.
+All art and sound is made by this code. The one outside source is the star positions, which come from the d3-celestial catalogue; its notice is in [art/STAR_MAP_LICENCE.md](art/STAR_MAP_LICENCE.md) and has to ship with the game.
 
 The host's PC decides what happens to zombies, buildings and loot. Each player's own PC decides that player's movement, health and bag, which suits family and friends but not public servers.
 
@@ -30,4 +38,9 @@ godot --headless --fixed-fps 60 --path game res://tests/test_solo.tscn
 godot --headless --path game res://tests/test_net.tscn -- host    # run these two
 godot --headless --path game res://tests/test_net.tscn -- join    # at the same time
 godot --path game res://tests/test_input.tscn                     # needs a window
+```
+
+Pictures of set scenes, for checking looks (add shot names to take only those, and `GFX=low`, `medium`, `high` or `ultra` in front):
+```
+godot --path game res://tests/shots.tscn -- <output folder>
 ```
