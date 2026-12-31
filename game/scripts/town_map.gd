@@ -15,6 +15,7 @@ var walls: Array[TownWall] = []       # every breakable wall, in the same order 
 var houses: Array[House] = []
 var nature: Nature
 var dressing: Dressing
+var outskirts: Outskirts
 var daylight := 1.0                  # kept up to date by the world, for lamps
 var _colliders: StaticBody3D
 var ground_body: StaticBody3D         # flat, endless
@@ -32,6 +33,8 @@ func build() -> void:
 	dressing = Dressing.new()
 	add_child(dressing)
 	dressing.build(self)
+	outskirts.dress(dressing)
+	dressing.finish()
 	keep_clear.append(Rect2(Nature.DAM.x - Nature.DAM_R, Nature.DAM.z - Nature.DAM_R, Nature.DAM_R * 2, Nature.DAM_R * 2).grow(-2.0))
 	_trees()
 	nature = Nature.new()
@@ -66,7 +69,7 @@ func _roads() -> void:
 	lp.jitter = 0.02
 	lp.mat = LP.ASPHALT
 	var asphalt := Color("4a4a4c")
-	for i in range(-18, 18):
+	for i in range(-26, 26):
 		lp.box(Vector3(i * 6 + 3, 0.0, 0), Vector3(6, 0.05, 8), asphalt)
 		if absi(i) > 1 or i == 1:
 			lp.mat = LP.ROADPAINT
@@ -85,8 +88,8 @@ func _roads() -> void:
 				lp.box(Vector3(i * 6 + 3, 0.0, 4.06 * s), Vector3(6, 0.12, 0.14), Color("a8a297"))
 				lp.mat = LP.ASPHALT
 	add_child(lp.node())
-	keep_clear.append(_rect(-110, -7, 110, 7))
-	keep_clear.append(_rect(-5, -110, 5, 110))
+	keep_clear.append(_rect(-160, -7, 160, 7))
+	keep_clear.append(_rect(-5, -160, 5, 160))
 
 ## sides: n (back, low z), s (high z), w, e. One letter per 3 m: W wall, D doorway, N window
 func _house(ox: float, oz: float, w: int, d: int, sides: Dictionary, wall: Color, roof: Color, opts := {}) -> void:
@@ -171,6 +174,10 @@ func _buildings() -> void:
 		{"skin": LP.BRICK, "tiles": true, "lining": Color("a9b5a0"), "inner": [[3, 0, 1, "W"], [3, 1, 1, "D"], [3, 2, 1, "W"]]})
 	_put("electronics", "crate", -14.0, -74.0, 0); _put("electronics", "shelf", 1.7, -73.4, -90); _put("shop", "fridge", 2.1, -67.3, -90)
 	_table(-10, -70); _table(-3, -70)
+	outskirts = Outskirts.new()
+	outskirts.town = self
+	add_child(outskirts)
+	outskirts.buildings()
 	# your block
 	keep_clear.append(_rect(5, 11, 28, 36))
 	_put("crate", "crate", 11.8, 17.2, 20); _put("tools", "toolbox", 7.4, 17.8, -15)
@@ -180,7 +187,7 @@ func _buildings() -> void:
 	_board(Vector3(40.5, 2.65, -14.82), "POLICE", Color("2f4a72"), 2.6)
 	_board(Vector3(-60, 2.68, -17.82), "MECHANIC", Color("4b4f50"), 3.4)
 	_board(Vector3(-6, 2.65, -65.82), "PINEBROOK PRIMARY SCHOOL", Color("4c5f55"), 7.6)
-	_sign_post(Vector3(-84, 0, 7.2), "WELCOME TO\nPINEBROOK\nPop. 214", 0.0)
+	_sign_post(Vector3(-100, 0, 8.4), "WELCOME TO\nPINEBROOK\nPop. 214", 0.0)
 	_sign_post(Vector3(84, 0, -7.2), "PINEBROOK\nDrive safely", 180.0)
 
 func _sign(pos: Vector3, text: String, col: Color, size: int) -> Label3D:
@@ -322,7 +329,7 @@ func _props() -> void:
 	lp.mat = LP.WOOD
 	# power poles and wires along the road
 	var prev := []
-	for i in range(-4, 5):
+	for i in range(-6, 7):
 		var x := i * 24.0 + 6
 		var p := Vector3(x, 0, 7.4)
 		lp.cyl(p, p + Vector3(0, 8, 0), 0.16, 0.11, 6, Color("6e5a45"))
@@ -414,9 +421,9 @@ func is_clear(p: Vector2, margin := 0.0) -> bool:
 func _trees() -> void:
 	var placed := PackedVector2Array()
 	var tries := 0
-	while placed.size() < 150 and tries < 4000:
+	while placed.size() < 330 and tries < 9000:
 		tries += 1
-		var p := Vector2(rng.randf_range(-100, 100), rng.randf_range(-100, 100))
+		var p := Vector2(rng.randf_range(-147, 147), rng.randf_range(-147, 147))
 		if p.length() < 55 and rng.randf() < 0.55:
 			continue
 		if not is_clear(p, 1.0):
@@ -440,13 +447,13 @@ func _trees() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = meshes[m]
-		mm.instance_count = 40
-		for i in 40:
+		mm.instance_count = 56
+		for i in 56:
 			var a := rng.randf() * TAU
-			var r := rng.randf_range(112, 165)
+			var r := rng.randf_range(160, 215)
 			var q := Vector2(cos(a), sin(a))
 			q *= r / maxf(absf(q.x), absf(q.y))
-			var d := maxf(absf(q.x), absf(q.y)) - 108.0
+			var d := maxf(absf(q.x), absf(q.y)) - Nature.EDGE
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 1.6)), Vector3(q.x, d * 0.12 - 0.2, q.y)))
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm

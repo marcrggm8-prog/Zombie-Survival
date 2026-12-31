@@ -3,7 +3,8 @@ extends Node3D
 ## The running game. The host owns zombies, buildings, loot and the clock.
 ## Players ask the host with req_* calls; the host tells everyone the result.
 
-const MAX_ZOMBIES := 42
+const MAX_ZOMBIES := 46
+const NAV_R := int(Data.MAP_HALF / Data.NAV)
 
 var backdrop := false            # true = just scenery behind the main menu
 var options := {"death": "respawn", "needs": "light"}
@@ -38,6 +39,16 @@ var debris: Debris
 var ambience: AudioStreamPlayer
 var ambience_night: AudioStreamPlayer
 var done_goals := {}
+var ute: Ute
+var drops := {}                  # id -> {node, taken: [peers]}
+var saved := {}                  # player name -> their things, for coming back later (host only)
+var kills := 0
+var _next_drop := 1
+var _dropped_on := 0             # the day of the last supply drop
+var _visited := {}               # haunts woken today
+var _haunt_t := 0.0
+var _piece_t := 0.0
+var _save_t := 0.0
 
 func is_host() -> bool:
 	return multiplayer.is_server()
@@ -55,6 +66,9 @@ func _ready() -> void:
 		_update_sky()
 		return
 	_make_nav()
+	ute = Ute.new()
+	add_child(ute)
+	ute.setup(self)
 	ambience = AudioStreamPlayer.new()
 	ambience_night = AudioStreamPlayer.new()
 	for a in [[ambience, "day"], [ambience_night, "night"]]:
@@ -72,9 +86,25 @@ func _ready() -> void:
 	if is_host():
 		options = Game.options.duplicate()
 		_add_player(1, Game.player_name)
+		if Game.loading.is_empty():
+			_spawn_roamers(7)
+			hud.toast("Day 1. Gather wood, search houses, and be ready by dark.", 7.0)
+		else:
+			load_state(Game.loading)
+			saved = Game.loading.get("people", {})
+			_horde_left = Game.loading.get("horde_left", 0)
+			kills = Game.loading.get("kills", 0)
+			_dropped_on = Game.loading.get("dropped_on", 0)
+			_visited = Game.loading.get("visited", {})
+			done_goals = Game.loading.get("goals", {})
+			hud.refresh_goals()
+			var mine: Dictionary = Game.loading.get("me", {})
+			if mine:
+				me.unpack(mine)
+			Game.loading = {}
+			_spawn_roamers(9)
+			hud.toast("Welcome back. Day %d." % day, 5.0)
 		_update_sky()
-		_spawn_roamers(7)
-		hud.toast("Day 1. Gather wood, search houses, and be ready by dark.", 7.0)
 	else:
 		_update_sky()
 		rpc_id(1, "hello", Game.player_name)
@@ -96,61 +126,132 @@ func hello(p_name: String) -> void:
 	if not is_host():
 		return
 	var id := _from()
+	var plain := p_name.left(16)
+	for i in range(2, 9):              # two friends with the same name would share one save
+		if not players.values().any(func(p): return p.pname == p_name):
+			break
+		p_name = "%s %d" % [plain, i]
 	p_name = p_name.strip_edges().left(16)
 	if p_name == "":
 		p_name = "Survivor"
-	var plist := {}
+	var d := state()
+	d.players = {}
 	for k in players:
-		plist[k] = players[k].pname
-	var plist2 := []
-	for p in pieces.values():
-		plist2.append([p.kind, p.gx, p.level, p.gz, p.rot, p.metal, p.is_open, p.hp])
-	var open := []
-	for i in containers.size():
-		if containers[i].open:
-			open.append(i)
-	var hits := {}
-	for i in harvest.size():
-		if harvest[i].hits > 0:
-			hits[i] = harvest[i].hits
-	var bl := {}
-	for b in bags:
-		bl[b] = [bags[b].node.position, bags[b].items]
-	var zl := []
+		d.players[k] = players[k].pname
+	d.zombies = []
 	for z in zombies.values():
-		zl.append([z.zid, z.type, z.global_position, z.horde])
-	var hurt := {}
-	for w in town.walls:
-		if w.hp < TownWall.HP or (w.type == "window" and not w.glass):
-			hurt[w.wid] = [w.hp, w.glass]
-	rpc_id(id, "snapshot", options, day, clock, plist, plist2, open, hits, bl, zl, hurt)
+		d.zombies.append([z.zid, z.type, z.global_position, z.horde, z.helmet])
+	d.drops = []
+	for k in drops:
+		d.drops.append([k, drops[k].node.land, drops[k].node._t])
+	d.seats = ute.seats
+	rpc_id(id, "snapshot", d)
 	ready_peers.append(id)
 	_all("add_player", [id, p_name])
+	if saved.has(p_name):
+		rpc_id(id, "your_things", saved[p_name])
+
+## Everything about the world that lasts. Sent to someone joining, and saved to disk.
+func state() -> Dictionary:
+	var d := {"options": options, "day": day, "clock": clock, "pieces": [], "open": [], "hits": {}, "bags": [], "walls": {}}
+	for p in pieces.values():
+		d.pieces.append([p.kind, p.gx, p.level, p.gz, p.rot, p.metal, p.is_open, p.hp, p.num, p.store])
+	for i in containers.size():
+		if containers[i].open:
+			d.open.append(i)
+	for i in harvest.size():
+		if harvest[i].hits > 0:
+			d.hits[i] = harvest[i].hits
+	for b in bags:
+		d.bags.append([b, bags[b].node.position, bags[b].items])
+	for w in town.walls:
+		if w.hp < TownWall.HP or (w.type == "window" and not w.glass):
+			d.walls[w.wid] = [w.hp, w.glass]
+	d.ute = [ute.global_position, ute.yaw, ute.fuel, ute.fixed]
+	return d
+
+func load_state(d: Dictionary) -> void:
+	options = d.options
+	day = d.day
+	clock = d.clock
+	_was_night = Data.is_night(clock)
+	for p in d.pieces:
+		if not Data.PIECES.has(p[0]):
+			continue
+		add_piece(p[0], p[1], p[2], p[3], p[4], p[5], true)
+		var pc: Piece = pieces.get(Piece.slot_id(p[0], p[1], p[2], p[3], p[4]))
+		if pc:
+			pc.hp = p[7]
+			pc.set_open(p[6], true)
+			pc.store = p[9]
+			pc.set_num(p[8])
+	for i in d.open:
+		set_container(i, true)
+	for i in d.hits:
+		if i < harvest.size():
+			set_harvest(i, d.hits[i], Vector3.ZERO)
+	for b in d.bags:
+		add_bag(b[0], b[1], b[2])
+		_next_bag = maxi(_next_bag, b[0] + 1)
+	for i in d.walls:
+		if i < town.walls.size():
+			wall_state(i, d.walls[i][0], d.walls[i][1], Vector3.INF)
+	ute.place(d.ute[0], d.ute[1])
+	ute.fuel = d.ute[2]
+	ute.fixed = d.ute[3]
+	_refresh_nav()
 
 @rpc("authority", "reliable")
-func snapshot(p_options: Dictionary, p_day: int, p_clock: float, plist: Dictionary, plist2: Array, open: Array, hits: Dictionary, bl: Dictionary, zl: Array, hurt: Dictionary) -> void:
-	options = p_options
-	day = p_day
-	clock = p_clock
-	_was_night = Data.is_night(clock)
-	for id in plist:
-		_add_player(id, plist[id])
-	for p in plist2:
-		add_piece(p[0], p[1], p[2], p[3], p[4], p[5], true)
-		var pc: Piece = pieces[Piece.slot_id(p[0], p[1], p[2], p[3], p[4])]
-		pc.hp = p[7]
-		pc.set_open(p[6], true)
-	for i in open:
-		set_container(i, true)
-	for i in hits:
-		set_harvest(i, hits[i], Vector3.ZERO)
-	for b in bl:
-		add_bag(b, bl[b][0], bl[b][1])
-	for i in hurt:
-		wall_state(i, hurt[i][0], hurt[i][1], Vector3.INF)
-	for z in zl:
+func snapshot(d: Dictionary) -> void:
+	for id in d.players:
+		_add_player(id, d.players[id])
+	load_state(d)
+	for z in d.zombies:
 		z_spawn(z[0], z[1], z[2], z[3])
+		if z[4] <= 0.0:
+			zombies[z[0]].lose_helmet(false)
+	for q in d.drops:
+		drop_in(q[0], q[1], q[2])
+	set_seats(d.seats)
 	_update_sky()
+
+# === saving =============================================================
+
+func save_now(quietly := true) -> bool:
+	if not is_host() or Game.save_slot == 0 or me == null or backdrop:
+		return false
+	var d := state()
+	d.me = me.pack()
+	d.people = saved
+	# whoever is still out there of the horde comes back with it
+	d.horde_left = _horde_left + zombies.values().filter(func(z): return z.horde).size()
+	d.kills = kills
+	d.dropped_on = _dropped_on
+	d.visited = _visited
+	d.goals = done_goals
+	var fine := SaveGame.write(Game.save_slot, d)
+	if not fine:
+		hud.toast("Could not save the game. Is the disk full?", 5.0)
+	elif not quietly:
+		hud.toast("Game saved")
+	return fine
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not backdrop and is_inside_tree():
+		save_now()
+
+## Friends send the host what they carry now and then, so it can be saved.
+@rpc("any_peer", "reliable")
+func my_things(d: Dictionary) -> void:
+	var id := _from()
+	if is_host() and players.has(id) and var_to_bytes(d).size() < 20000:
+		saved[players[id].pname] = d
+
+@rpc("authority", "reliable")
+func your_things(d: Dictionary) -> void:
+	if me:
+		me.unpack(d)
+		hud.toast("Welcome back. Your things are as you left them.", 5.0)
 
 @rpc("authority", "reliable")
 func add_player(id: int, p_name: String) -> void:
@@ -176,6 +277,8 @@ func _add_player(id: int, p_name: String) -> void:
 
 func _peer_left(id: int) -> void:
 	ready_peers.erase(id)
+	if is_host() and ute and ute.seat_of(id) >= 0:
+		req_seat_for(id, -1)
 	if players.has(id):
 		hud.toast("%s left" % players[id].pname)
 		players[id].queue_free()
@@ -185,7 +288,7 @@ func _peer_left(id: int) -> void:
 func my_state(pos: Vector3, look: Vector2, wpn: int, f: int, hp: float) -> void:
 	var id := _from()
 	if is_host() and players.has(id) and id != 1 and pos.is_finite():
-		players[id].apply_net(pos, look, clampi(wpn, 0, 3), f, hp)
+		players[id].apply_net(pos, look, clampi(wpn, 0, Data.WEAPONS.size() - 1), f, hp)
 
 @rpc("authority", "unreliable_ordered")
 func all_states(list: Array) -> void:
@@ -208,6 +311,7 @@ func _physics_process(delta: float) -> void:
 	for g in [players, zombies]:
 		for b in g.values():
 			_wade(b)
+	_wade(ute)
 	if is_host():
 		_host_tick(delta, night)
 	elif me:
@@ -215,6 +319,10 @@ func _physics_process(delta: float) -> void:
 		if _send_p > 0.05:
 			_send_p = 0.0
 			callv("rpc_id", [1, "my_state"] + _state_of(me))
+		_save_t += delta
+		if _save_t > 12.0:
+			_save_t = 0.0
+			rpc_id(1, "my_things", me.pack())
 	_was_night = night
 
 ## The ground is one endless flat floor. Inside the dam it is switched off for
@@ -255,13 +363,29 @@ func _host_tick(delta: float, night: bool) -> void:
 	elif not night and _was_night:
 		day += 1
 		_horde_left = 0
+		_visited.clear()
+		for id in drops.keys():
+			_all("drop_gone", [id])
 		_all("new_day", [day])
+		_save_t = 55.0
 	if not night and clock > 17.5 and clock < 18.0 and Data.is_horde_night(day):
 		if not _warned:
 			_warned = true
 			_all("announce", ["Horde tonight", "Sunset is at 20:00", ""])
 	else:
 		_warned = false
+	_save_t += delta
+	if _save_t > 60.0:
+		_save_t = 0.0
+		save_now()
+	_piece_tick(delta)
+	_haunt_t -= delta
+	if _haunt_t <= 0.0:
+		_haunt_t = 1.0
+		_wake_haunts()
+	if day % 2 == 0 and _dropped_on != day and clock > 9.5 and clock < 16.0:
+		_dropped_on = day
+		call_drop(_drop_spot())
 	_send_t += delta
 	if _send_t > 2.0:
 		_send_t = 0.0
@@ -349,7 +473,14 @@ func _roll_type(is_horde: bool) -> String:
 	var night := Data.is_night(clock)
 	var brute := 0.07 + 0.02 * day if is_horde else (0.05 if night else 0.02)
 	var scream := 0.07 if night else 0.0
-	var run := minf(0.45, 0.16 + 0.05 * day) if night else 0.12
+	var run := minf(0.40, 0.16 + 0.05 * day) if night else 0.12
+	# the odd ones turn up a day at a time
+	for q in [["crawler", 1, 0.08], ["spitter", 2, 0.07], ["bloater", 2, 0.06], ["riot", 3, 0.08]]:
+		if day >= q[1]:
+			var share: float = q[2] * (1.3 if is_horde and q[0] != "crawler" else 1.0)
+			if r < share:
+				return q[0]
+			r -= share
 	if r < brute:
 		return "brute"
 	if r < brute + scream:
@@ -364,7 +495,7 @@ func _spawn_spot(near: float, far: float) -> Vector3:
 	for i in 30:
 		var a := randf() * TAU
 		var p := c + Vector3(cos(a), 0, sin(a)) * randf_range(near, far)
-		if absf(p.x) > 97 or absf(p.z) > 97 or nav.is_point_solid(_nav_id(p)):
+		if absf(p.x) > Data.MAP_HALF - 5 or absf(p.z) > Data.MAP_HALF - 5 or nav.is_point_solid(_nav_id(p)):
 			continue
 		var ok := true
 		for q in who:
@@ -429,10 +560,12 @@ func z_scream(id: int) -> void:
 
 func spike_hit(z: Zombie, pid: String) -> void:
 	_hit_zombie(z, 24.0, z.global_position + Vector3.UP * 0.4, "spikes", z.global_position + z.transform.basis.z)
+	if pid == "":
+		return
 	damage_piece(pid, 5.0)
 
 @rpc("any_peer", "call_local", "reliable")
-func req_hit(id: int, dmg: float, pos: Vector3, wpn: String) -> void:
+func req_hit(id: int, dmg: float, pos: Vector3, wpn: String, head := false) -> void:
 	if not is_host() or not zombies.has(id) or not players.has(_from()):
 		return
 	var who := _from()
@@ -440,7 +573,7 @@ func req_hit(id: int, dmg: float, pos: Vector3, wpn: String) -> void:
 	dmg = clampf(dmg, 0.0, 400.0)
 	var z: Zombie = zombies[id]
 	z.target_id = who
-	_hit_zombie(z, dmg, pos, wpn, from)
+	_hit_zombie(z, dmg, pos, wpn, from, who, head)
 	if wpn == "zapper":
 		# lightning jumps to the closest few
 		var left: int = Data.WEAPON.zapper.chain
@@ -453,27 +586,86 @@ func req_hit(id: int, dmg: float, pos: Vector3, wpn: String) -> void:
 			left -= 1
 			arcs.append(pos)
 			arcs.append(o.global_position + Vector3.UP * 1.2)
-			_hit_zombie(o, dmg * 0.6, o.global_position + Vector3.UP * 1.2, wpn, from)
+			_hit_zombie(o, dmg * 0.6, o.global_position + Vector3.UP * 1.2, wpn, from, who)
 		if arcs:
 			_all("fx_arcs", [arcs])
 
-func _hit_zombie(z: Zombie, dmg: float, pos: Vector3, wpn: String, from: Vector3) -> void:
+func _hit_zombie(z: Zombie, dmg: float, pos: Vector3, wpn: String, from: Vector3, who := 0, head := false) -> void:
 	if z.dead:
 		return
+	var bullet := wpn in ["pistol", "shotgun", "rifle", "turret", "hatchet"]
+	if head and z.helmet > 0.0:
+		z.helmet -= dmg
+		_all("z_helmet", [z.zid, z.helmet <= 0.0, from])
+		return
+	if bullet and z.stats.has("vest") and not head:
+		dmg *= z.stats.vest if wpn != "rifle" else 0.7
 	z.hp -= dmg
 	var push := (z.global_position - from)
 	push.y = 0
-	var weight := 0.25 if z.type == "brute" else 1.0
-	z.shove += push.normalized() * weight * clampf(dmg / 18.0, 0.8, 5.5)
+	var weight := 0.25 if z.type == "brute" else (0.5 if z.type in ["bloater", "riot"] else 1.0)
+	z.shove += push.normalized() * weight * clampf(dmg / 18.0, 0.8, 5.5) * Data.WEAPON.get(wpn, {}).get("push", 1.0)
 	_all("z_hurt", [pos, wpn])
 	if z.hp <= 0.0:
+		kills += 1
+		var at := z.global_position
+		var bang: float = z.stats.get("burst", 0.0)
 		_all("z_die", [z.zid, from])
+		if who and players.has(who):
+			rpc_id(who, "gain_xp", Data.XP[z.type], true)
+		if bang > 0.0:
+			_burst_open(at, bang, who)
+
+## A bloater going off hurts everyone close: people, zombies and walls.
+func _burst_open(at: Vector3, r: float, who: int) -> void:
+	_all("z_pop", [at])
+	for id in players:
+		var far: float = players[id].global_position.distance_to(at)
+		if far < r and players[id].alive():
+			hurt_player(id, lerpf(34.0, 8.0, far / r), at)
+	for o in zombies.values():
+		if o.global_position.distance_to(at) < r:
+			_hit_zombie(o, 60.0, o.global_position + Vector3.UP, "goo", at, who)
+	for p in pieces.values():
+		if p.level == 0 and p.kind != "floor" and p.middle().distance_to(at) < r:
+			damage_piece(p.pid, 45.0)
+	_all("hazard", ["goo", at * Vector3(1, 0, 1) + Vector3(0, maxf(0.03, at.y), 0), 1.9, 4.0, 0])
+
+@rpc("authority", "reliable")
+func z_pop(at: Vector3) -> void:
+	Game.play_at(self, "splat", at + Vector3.UP, 4.0, 60.0)
+	burst(at + Vector3.UP, Color("8fae35"), 34, 6.0)
+	if Game.show_blood:
+		burst(at + Vector3.UP, Color("6e1f1c"), 14, 4.0)
+	if me and me.global_position.distance_to(at) < 9.0:
+		me.shake_t = 0.4
+
+@rpc("authority", "reliable")
+func z_helmet(id: int, off: bool, from: Vector3) -> void:
+	if not zombies.has(id):
+		return
+	var z: Zombie = zombies[id]
+	Game.play_at(self, "clang", z.global_position + Vector3.UP * 1.7, -2.0, 35.0, 1.3)
+	burst(z.global_position + Vector3.UP * 1.75, Color("ffd58a"), 6, 3.0, true)
+	if off:
+		z.lose_helmet(true, from)
+
+@rpc("authority", "call_local", "reliable")
+func gain_xp(n: int, kill: bool) -> void:
+	if me:
+		me.gain(n)
+		if kill:
+			me.kills += 1
 
 @rpc("authority", "unreliable")
 func z_hurt(pos: Vector3, wpn: String) -> void:
 	Game.play_at(self, "flesh", pos, -5.0, 25.0)
+	if wpn == "bat":
+		Game.play_at(self, "bat", pos, 0.0, 30.0)
 	if wpn == "zapper":
 		burst(pos, Color("8fefff"), 10, 3.5, true)
+	elif wpn == "goo":
+		pass
 	elif Game.show_blood:
 		burst(pos, Color("6e1f1c"), 7, 2.0)
 	else:
@@ -530,9 +722,11 @@ func pick_target(z: Zombie) -> int:
 				see += 9.0
 		if p.crouching:
 			see *= 0.5
+		if Outskirts.in_corn(p.global_position):
+			see *= 0.45
 		if id == z.target_id:
 			see = 42.0           # once it has seen you it keeps coming
-		elif not (d < 4.0 or (d < see and clear_line(z.global_position + Vector3.UP * 1.6, p.eye()))):
+		elif not (d < 4.0 or (d < see and clear_line(z.global_position + Vector3.UP * z.eyes(), p.eye()))):
 			continue
 		if d < see and d < best_d:
 			best_d = d
@@ -584,14 +778,14 @@ func shoot_ray(from: Vector3, dir: Vector3, reach: float, who: Player) -> Dictio
 	if c.has_meta("zid"):
 		var z := c as Zombie
 		out.zid = z.zid
-		out.head = h.position.y - z.global_position.y > 1.5 * z.stats.scale
+		out.head = z.is_head(h.position)
 	elif c.has_meta("hid"):
 		out.hid = c.get_meta("hid")
 	return out
 
 func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 	var reach := 7.0 if who.build_mode else 3.0
-	var h := _ray(from, from + dir * reach, 1 | 2 | 8 | 16, [who.get_rid()])
+	var h := _ray(from, from + dir * reach, 1 | 2 | 8 | 16 | Ute.LAYER, [who.get_rid()])
 	if h.is_empty():
 		return {}
 	var c: Object = h.collider
@@ -607,9 +801,32 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 			out.merge({"act": "bed", "id": p.pid, "text": "E  Respawn here" if who.bed != p.pid else "This is your respawn point"}, true)
 		elif p.kind == "workbench" or p.kind == "campfire":
 			out.text = "Tab  Craft here"
+		elif p.kind == "chest":
+			out.merge({"act": "chest", "id": p.pid, "text": "E  Open chest"}, true)
+		elif p.kind == "tank":
+			out.text = "Rain tank: %d of %d bottles" % [int(p.num), int(Data.TANK_HOLDS)]
+			if p.num >= 1.0:
+				out.merge({"act": "tank", "id": p.pid, "text": "E  Fill a bottle (%d left)" % int(p.num)}, true)
+		elif p.kind == "garden":
+			if p.num >= 1.0:
+				out.merge({"act": "garden", "id": p.pid, "hold": 0.8, "text": "Hold E  Pick the veggies"}, true)
+			else:
+				out.text = "Growing: %d%%" % int(p.num * 100)
+		elif p.kind == "turret":
+			var have := mini(who.count("ammo_9mm"), mini(Data.TURRET.load, Data.TURRET.holds - int(p.num)))
+			out.text = "Turret: %d rounds" % int(p.num)
+			if have > 0:
+				out.merge({"act": "turret", "id": p.pid, "text": "E  Load %d pistol rounds (%d inside)" % [have, int(p.num)]}, true)
 		return out
 	if who.build_mode and h.position.distance_to(from) > 3.0:
 		return {}
+	if c == ute:
+		return _look_ute(h.position, who)
+	if c.has_meta("drop"):
+		var q: Dictionary = drops[c.get_meta("drop")]
+		if who.peer in q.taken or not q.node.landed():
+			return {"text": "You already took your share"} if q.node.landed() else {}
+		return {"act": "drop", "id": c.get_meta("drop"), "hold": 1.6, "text": "Hold E  Open the supply drop"}
 	if c.has_meta("cid"):
 		var i: int = c.get_meta("cid")
 		if containers[i].open:
@@ -623,11 +840,49 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 	if c.has_meta("peer"):
 		var p := c as Player
 		if p.downed:
-			return {"act": "revive", "id": p.peer, "hold": 2.5, "text": "Hold E  Help %s up" % p.pname}
+			return {"act": "revive", "id": p.peer, "hold": 2.5 / (1.0 + who.skill("medic")), "text": "Hold E  Help %s up" % p.pname}
 	return {}
+
+func _look_ute(at: Vector3, who: Player) -> Dictionary:
+	if not ute.fixed:
+		var cost: Dictionary = Data.UTE.fix
+		if who.can_pay(cost):
+			return {"act": "fix", "hold": 2.5, "text": "Hold E  Fix the ute (%s)" % Data.cost_text(cost)}
+		return {"text": "This ute could go again. It needs %s" % Data.cost_text(cost)}
+	var local := ute.global_transform.affine_inverse() * at
+	if local.z > 0.55 and who.count("fuel") > 0 and ute.fuel < 90.0:
+		return {"act": "fuel", "hold": 1.2, "text": "Hold E  Pour in a can of fuel (tank %d%%)" % int(ute.fuel)}
+	var seat := _free_seat(local)
+	if seat < 0:
+		return {"text": "The ute is full"}
+	return {"act": "seat", "id": seat, "text": "E  %s     Fuel %d%%" % ["Drive" if seat == 0 else ("Hop in the tray" if seat > 1 else "Ride along"), int(ute.fuel)]}
+
+## The driver's seat first, unless you're at the back.
+func _free_seat(local: Vector3) -> int:
+	for i in ([2, 3, 0, 1] if local.z > 0.55 else ([1, 0, 2, 3] if local.x < 0.0 and ute.seats[0] != 0 else [0, 1, 2, 3])):
+		if ute.seats[i] == 0:
+			return i
+	return -1
 
 func interact(info: Dictionary) -> void:
 	match info.act:
+		"chest": hud.open_chest(info.id)
+		"tank": rpc_id(1, "req_tank", info.id)
+		"garden": rpc_id(1, "req_garden", info.id)
+		"turret":
+			var n := mini(me.count("ammo_9mm"), mini(Data.TURRET.load, Data.TURRET.holds - int(pieces[info.id].num) if pieces.has(info.id) else 0))
+			if n > 0:
+				me.add("ammo_9mm", -n)
+				rpc_id(1, "req_turret", info.id, n)
+		"drop": rpc_id(1, "req_drop", info.id)
+		"seat": rpc_id(1, "req_seat", info.id)
+		"fix":
+			if me.can_pay(Data.UTE.fix):
+				me.pay(Data.UTE.fix)
+				rpc_id(1, "req_fix_ute")
+		"fuel":
+			me.add("fuel", -1)
+			rpc_id(1, "req_fuel")
 		"loot": rpc_id(1, "req_loot", info.id)
 		"door": rpc_id(1, "req_door", info.id)
 		"bag": rpc_id(1, "req_take_bag", info.id)
@@ -636,6 +891,7 @@ func interact(info: Dictionary) -> void:
 			me.bed = info.id
 			Game.play("cloth", -4.0)
 			hud.toast("You will wake up here if you die")
+			progress("bed")
 
 # === breakable town buildings ===========================================
 
@@ -772,12 +1028,7 @@ func req_loot(i: int) -> void:
 	if not is_host() or i < 0 or i >= containers.size() or containers[i].open:
 		return
 	_all("set_container", [i, true])
-	var got := {}
-	for row in Data.LOOT[containers[i].spec.kind]:
-		if randf() * 100.0 < row[3]:
-			got[row[0]] = randi_range(row[1], row[2])
-	if got.is_empty():
-		got["cloth"] = 1
+	var got := _roll_loot(containers[i].spec.kind)
 	rpc_id(_from(), "give", got, "loot")
 
 @rpc("authority", "reliable")
@@ -794,6 +1045,13 @@ func give(got: Dictionary, why: String) -> void:
 	if me == null:
 		return
 	var parts := PackedStringArray()
+	if why in ["loot", "harvest"]:
+		got = got.duplicate()
+		for k in got:
+			if not Data.ITEMS[k].has("weapon"):
+				var more: float = got[k] * me.skill("scav")
+				got[k] += int(more) + int(randf() < fposmod(more, 1.0))
+		me.gain(4 if why == "loot" else 1)
 	for k in got:
 		if Data.ITEMS[k].has("weapon") and me.count(k) > 0:
 			parts.append("spare %s (left behind)" % String(Data.ITEMS[k].name).to_lower())
@@ -806,6 +1064,8 @@ func give(got: Dictionary, why: String) -> void:
 		progress("loot")
 	elif why == "harvest" and me.count("wood") >= 16:
 		progress("wood")
+	elif why == "drop":
+		progress("drop")
 
 @rpc("any_peer", "call_local", "reliable")
 func req_harvest(i: int, pos: Vector3) -> void:
@@ -924,7 +1184,7 @@ func aim_piece(p: Player, kind: String) -> Dictionary:
 	return {"x": opts[0][1], "l": l, "z": opts[0][2], "r": opts[0][3]}
 
 func why_not(kind: String, x: int, l: int, z: int, r: int) -> String:
-	if absi(x) > 32 or absi(z) > 32 or l < 0 or l > 4:
+	if absi(x) > 48 or absi(z) > 48 or l < 0 or l > 4:
 		return "Too far out"
 	if pieces.has(Piece.slot_id(kind, x, l, z, r)):
 		return "Something is already there"
@@ -943,14 +1203,14 @@ func why_not(kind: String, x: int, l: int, z: int, r: int) -> String:
 			box.size = Vector3(2.5, 0.4, 2.5) if l == 0 else Vector3(2.4, 0.06, 2.4)
 			centre = Vector3(0, 0.4, 0) if l == 0 else Vector3(0, 0.05, 0)
 		"o":
-			box.size = Vector3(0.9, 1.0, 0.9) if kind in ["lantern", "campfire", "bedroll"] else Vector3(1.9, 1.0, 1.2)
+			box.size = Vector3(0.9, 1.0, 0.9) if kind in ["lantern", "campfire", "bedroll", "turret", "tank", "flood"] else Vector3(1.9, 1.0, 1.2)
 	q.shape = box
 	q.transform = Transform3D(t.basis, t * centre)
-	q.collision_mask = 32
+	q.collision_mask = 32 | Ute.LAYER
 	var space := get_world_3d().direct_space_state
 	if not space.intersect_shape(q, 1).is_empty():
 		return "Something is in the way"
-	if slot != "f" and not kind in ["spikes", "bedroll", "lantern"]:
+	if slot != "f" and not kind in ["spikes", "bedroll", "lantern", "wire", "garden"]:
 		if slot == "w":
 			box.size = Vector3(2.9, 2.0, 0.2)
 			q.transform = Transform3D(t.basis, t * Vector3(1.5, 1.2, 0))
@@ -1015,6 +1275,8 @@ func placed(kind: String) -> void:
 		progress("build")
 	if kind == "workbench":
 		progress("bench")
+	if me:
+		me.gain(3)
 
 @rpc("authority", "reliable")
 func add_piece(kind: String, x: int, l: int, z: int, r: int, metal: bool, quiet: bool) -> void:
@@ -1088,12 +1350,22 @@ func damage_piece(pid: String, dmg: float) -> void:
 		_all("piece_state", [pid, p.metal, p.hp, false])
 
 func _break_piece(pid: String) -> void:
+	_spill(pid)
 	_all("remove_piece", [pid])
 	# anything left hanging in the air comes down too
 	var reach := _support_map()
 	for id in pieces.keys():
 		if not reach.has(id):
+			_spill(id)
 			_all("remove_piece", [id])
+
+## A broken chest leaves what was in it.
+func _spill(pid: String) -> void:
+	var p: Piece = pieces.get(pid)
+	if p and p.store:
+		req_bag(p.global_position + Vector3(0, 0.05, 0), p.store)
+	if p and p.kind == "turret" and p.num >= 1.0:
+		req_bag(p.global_position + Vector3(0, 0.05, 0), {"ammo_9mm": int(p.num)})
 
 @rpc("authority", "reliable")
 func remove_piece(pid: String) -> void:
@@ -1133,10 +1405,10 @@ func piece_kind_near(pos: Vector3, kind: String, reach: float) -> bool:
 # === zombie path grid ===================================================
 
 func _nav_id(p: Vector3) -> Vector2i:
-	return Vector2i(clampi(roundi(p.x / Data.NAV), -68, 68), clampi(roundi(p.z / Data.NAV), -68, 68))
+	return Vector2i(clampi(roundi(p.x / Data.NAV), -NAV_R, NAV_R), clampi(roundi(p.z / Data.NAV), -NAV_R, NAV_R))
 
 func _make_nav() -> void:
-	nav.region = Rect2i(-68, -68, 137, 137)
+	nav.region = Rect2i(-NAV_R, -NAV_R, NAV_R * 2 + 1, NAV_R * 2 + 1)
 	nav.cell_size = Vector2(Data.NAV, Data.NAV)
 	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	nav.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
@@ -1234,13 +1506,15 @@ func local_died() -> void:
 		return
 	me.downed = false
 	me.dead = true
+	if ute.seat_of(me.peer) >= 0:
+		rpc_id(1, "req_seat", -1)
 	me.hp = 0.0
 	hud.close_panels()
 	if options.death == "lose":
 		var drop := me.items.duplicate()
 		rpc_id(1, "req_bag", Vector3(me.global_position.x, maxf(0.0, me.global_position.y), me.global_position.z), drop)
 		me.items = Data.RESPAWN_ITEMS.duplicate()
-		me.mags = {"pistol": 12, "shotgun": 0, "zapper": 0}
+		me.mags = Player.FULL_MAGS.duplicate()
 		me.equip("pistol")
 	hud.show_death(options.death == "lose")
 	get_tree().create_timer(5.0, false).timeout.connect(_respawn)
@@ -1255,7 +1529,7 @@ func _respawn() -> void:
 		me.bed = ""
 	me.global_position = at
 	me.velocity = Vector3.ZERO
-	me.hp = 100.0
+	me.hp = me.max_hp()
 	me.stamina = 100.0
 	me.hunger = maxf(me.hunger, 60.0)
 	me.thirst = maxf(me.thirst, 60.0)
@@ -1267,6 +1541,7 @@ func _respawn() -> void:
 func req_revive(id: int) -> void:
 	if is_host() and players.has(id) and players[id].downed:
 		rpc_id(id, "revived", players[_from()].pname if players.has(_from()) else "A friend")
+		rpc_id(_from(), "gain_xp", 15, false)
 
 @rpc("authority", "call_local", "reliable")
 func revived(by: String) -> void:
@@ -1445,5 +1720,350 @@ func ui_open() -> bool:
 func progress(id: String) -> void:
 	if not done_goals.has(id):
 		done_goals[id] = true
+		if me:
+			me.gain(15)
 		if hud:
 			hud.refresh_goals()
+
+# === things you build that do something =================================
+
+func _piece_tick(delta: float) -> void:
+	_piece_t += delta
+	var slow := _piece_t > 1.0
+	var hours := _piece_t * (Data.HOUR_NIGHT if Data.is_night(clock) else Data.HOUR_DAY)
+	if slow:
+		_piece_t = 0.0
+	for p in pieces.values():
+		match p.kind:
+			"tank":
+				if slow and p.num < Data.TANK_HOLDS:
+					var rain := weather.rain_at(SkyRig.seconds(day, clock), p.global_position)
+					_grow_num(p, minf(Data.TANK_HOLDS, p.num + hours * (Data.TANK_HOUR + rain * 5.0)))
+			"garden":
+				if slow and p.num < 1.0:
+					_grow_num(p, minf(1.0, p.num + hours / Data.GARDEN_HOURS))
+			"turret":
+				_turret(p, delta)
+
+## Tell the others only when it shows: a whole bottle, or a tenth grown.
+func _grow_num(p: Piece, v: float) -> void:
+	var step := 1.0 if p.kind == "tank" else 0.1
+	if floorf(v / step) != floorf(p.num / step):
+		_all("piece_num", [p.pid, v])
+	else:
+		p.num = v
+
+@rpc("authority", "reliable")
+func piece_num(pid: String, v: float) -> void:
+	if pieces.has(pid):
+		pieces[pid].set_num(v)
+
+func _turret(p: Piece, delta: float) -> void:
+	p.wait -= delta
+	if p.wait > 0.0 or p.num < 1.0:
+		return
+	p.wait = 0.25
+	var from: Vector3 = p.global_position + Vector3.UP * 1.12
+	var best: Zombie = null
+	var reach: float = Data.TURRET.range
+	for z in zombies.values():
+		var d: float = z.global_position.distance_to(p.global_position)
+		if d < reach and clear_line(from, z.global_position + Vector3.UP * z.eyes() * 0.75):
+			reach = d
+			best = z
+	if best == null:
+		return
+	p.wait = 1.0 / Data.TURRET.rate
+	var at := best.global_position + Vector3.UP * best.eyes() * 0.75
+	_all("fx_turret", [p.pid, at, p.num - 1.0])
+	_hit_zombie(best, Data.TURRET.dmg, at, "turret", from, p.owner_id)
+	if p.wait_noise < Time.get_ticks_msec():
+		p.wait_noise = Time.get_ticks_msec() + 3000
+		req_noise(p.global_position, 30.0)
+
+@rpc("authority", "reliable")
+func fx_turret(pid: String, at: Vector3, left: float) -> void:
+	var p: Piece = pieces.get(pid)
+	if p == null:
+		return
+	p.set_num(left)
+	var from := p.turn_to(at)
+	Game.play_at(self, "turret", from, -3.0, 60.0)
+	_line(from, at, 0.008, LP.glow(Color("ffdf9a"), 2.0), 0.05)
+
+@rpc("any_peer", "call_local", "reliable")
+func req_turret(pid: String, n: int) -> void:
+	if is_host() and pieces.has(pid) and pieces[pid].kind == "turret":
+		pieces[pid].owner_id = _from()
+		_all("piece_num", [pid, minf(Data.TURRET.holds, pieces[pid].num + clampi(n, 0, Data.TURRET.load))])
+
+@rpc("any_peer", "call_local", "reliable")
+func req_tank(pid: String) -> void:
+	if is_host() and pieces.has(pid) and pieces[pid].kind == "tank" and pieces[pid].num >= 1.0:
+		_all("piece_num", [pid, pieces[pid].num - 1.0])
+		rpc_id(_from(), "give", {"water": 1}, "tank")
+
+@rpc("any_peer", "call_local", "reliable")
+func req_garden(pid: String) -> void:
+	if is_host() and pieces.has(pid) and pieces[pid].kind == "garden" and pieces[pid].num >= 1.0:
+		_all("piece_num", [pid, 0.0])
+		rpc_id(_from(), "give", {"veg": 3}, "harvest")
+
+## n above 0 puts in, below 0 takes out. What goes in has already left the player's bag.
+@rpc("any_peer", "call_local", "reliable")
+func req_chest(pid: String, id: String, n: int) -> void:
+	if not is_host() or not Data.ITEMS.has(id):
+		return
+	var p: Piece = pieces.get(pid)
+	if p == null or p.kind != "chest":
+		if n > 0:
+			rpc_id(_from(), "give", {id: n}, "refund")
+		return
+	var have: int = p.store.get(id, 0)
+	n = clampi(n, -have, 999)
+	if n == 0:
+		return
+	_all("chest_state", [pid, id, have + n])
+	if n < 0:
+		rpc_id(_from(), "give", {id: -n}, "chest")
+
+@rpc("authority", "reliable")
+func chest_state(pid: String, id: String, n: int) -> void:
+	if pieces.has(pid):
+		if n > 0:
+			pieces[pid].store[id] = n
+		else:
+			pieces[pid].store.erase(id)
+
+## Barbed wire under this spot, if any.
+func wire_at(pos: Vector3) -> Piece:
+	if pos.y > 1.2:
+		return null
+	var p: Piece = pieces.get("o:%d:0:%d:0" % [floori(pos.x / Data.CELL), floori(pos.z / Data.CELL)])
+	return p if p and p.kind == "wire" else null
+
+@rpc("any_peer", "call_local", "reliable")
+func req_ram(pid: String, dmg: float) -> void:
+	if is_host():
+		damage_piece(pid, clampf(dmg, 0.0, 260.0))
+
+# === fire bottles, goo ===================================================
+
+@rpc("any_peer", "call_local", "reliable")
+func req_throw(from: Vector3, vel: Vector3) -> void:
+	if is_host() and vel.is_finite() and vel.length() < 40.0:
+		_all("throw", ["bottle", from, vel, _from()])
+
+@rpc("authority", "reliable")
+func throw(kind: String, from: Vector3, vel: Vector3, who: int) -> void:
+	var l := Lob.new()
+	l.setup(self, kind, from, vel, who)
+	add_child(l)
+	Game.play_at(self, "swing" if kind == "bottle" else "spit", from, -3.0, 35.0)
+
+func spit(z: Zombie, at: Vector3) -> void:
+	zombie_swing(z)
+	var from := z.global_position + Vector3.UP * 1.65 - z.global_basis.z * 0.4
+	_all("throw", ["goo", from, Lob.aim(from, at + Vector3(randf_range(-0.6, 0.6), 0.9, randf_range(-0.6, 0.6)), 11.0), 0])
+
+func lob_landed(kind: String, at: Vector3, normal: Vector3, by: int, hit: int) -> void:
+	var spot := at + normal * 0.25
+	# it runs down to whatever is underneath
+	var g := _ray(spot, spot + Vector3.DOWN * 6.0, 1 | 8)
+	spot = g.position + Vector3.UP * 0.03 if g else Vector3(spot.x, 0.03, spot.z)
+	if kind == "bottle":
+		_all("hazard", ["fire", spot, 2.7, 7.0, by])
+		req_noise(at, 30.0)
+	else:
+		if hit:
+			hurt_player(hit, 11.0, at)
+		_all("hazard", ["goo", spot, 1.3, 5.0, 0])
+
+@rpc("authority", "reliable")
+func hazard(kind: String, pos: Vector3, r: float, secs: float, by: int) -> void:
+	var h := Hazard.new()
+	h.setup(self, kind, pos, r, secs, by)
+	add_child(h)
+	if kind == "fire":
+		Game.play_at(self, "glass", pos, -2.0, 40.0)
+		Game.play_at(self, "whoosh", pos, 2.0, 60.0)
+	else:
+		Game.play_at(self, "splat", pos, -6.0, 25.0)
+
+func hazard_tick(h: Hazard) -> void:
+	for id in players:
+		if players[id].alive() and h.covers(players[id].global_position) and ute.seat_of(id) < 0:
+			hurt_player(id, 5.0 if h.kind == "fire" else 3.0, h.global_position)
+	if h.kind != "fire":
+		return
+	for z in zombies.values():
+		if h.covers(z.global_position):
+			_hit_zombie(z, 17.0, z.global_position + Vector3.UP * 0.7, "fire", z.global_position + z.global_basis.z, h.by)
+	for p in pieces.values():
+		if p.level == 0 and not p.metal and p.kind != "floor" and h.covers(p.middle()):
+			damage_piece(p.pid, 5.0)
+
+# === the ute =============================================================
+
+@rpc("any_peer", "call_local", "reliable")
+func req_seat(i: int) -> void:
+	req_seat_for(_from(), i)
+
+func req_seat_for(who: int, i: int) -> void:
+	if not is_host():
+		return
+	var s: Array = ute.seats.duplicate()
+	if s.has(who):
+		s[s.find(who)] = 0
+	if i >= 0 and i < 4 and ute.fixed and s[i] == 0:
+		s[i] = who
+	_all("set_seats", [s])
+
+@rpc("authority", "reliable")
+func set_seats(s: Array) -> void:
+	for id in players:
+		var was: int = ute.seats.find(id)
+		var now: int = s.find(id)
+		if was != now:
+			if was >= 0 and now < 0 and players[id].mine:
+				players[id].global_position = ute.way_out(was)
+			players[id].set_seat(now)
+	if ute.seats[0] == 0 and s[0] != 0:
+		Game.play_at(self, "starter", ute.global_position, 0.0, 50.0)
+		ute.lights = Data.is_night(clock) or ute.lights
+	if s[0] == 0:
+		ute.steer = 0.0
+	ute.seats = s
+
+@rpc("any_peer", "unreliable_ordered")
+func req_ute_state(pos: Vector3, yaw: float, speed: float, steer: float, fuel: float, lights: bool) -> void:
+	if is_host() and _from() == ute.seats[0] and pos.is_finite():
+		ute_state(pos, yaw, speed, steer, fuel, lights)
+		ute_tell(pos, yaw, speed, steer, fuel, lights)
+
+func ute_tell(pos: Vector3, yaw: float, speed: float, steer: float, fuel: float, lights: bool) -> void:
+	for id in ready_peers:
+		if id != ute.seats[0]:
+			rpc_id(id, "ute_state", pos, yaw, speed, steer, fuel, lights)
+
+@rpc("authority", "unreliable_ordered")
+func ute_state(pos: Vector3, yaw: float, speed: float, steer: float, fuel: float, lights: bool) -> void:
+	ute.net_pos = pos
+	ute.net_yaw = yaw
+	ute.speed = speed
+	ute.steer = steer
+	ute.fuel = fuel
+	ute.lights = lights
+
+@rpc("any_peer", "call_local", "reliable")
+func req_fix_ute() -> void:
+	if is_host() and not ute.fixed:
+		_all("ute_fixed", [true, ute.fuel])
+		rpc_id(_from(), "gain_xp", 30, false)
+
+@rpc("any_peer", "call_local", "reliable")
+func req_fuel() -> void:
+	if is_host():
+		_all("ute_fixed", [ute.fixed, minf(100.0, ute.fuel + Data.UTE.can)])
+
+@rpc("authority", "reliable")
+func ute_fixed(on: bool, fuel: float) -> void:
+	if on and not ute.fixed:
+		Game.play_at(self, "starter", ute.global_position, 0.0, 50.0)
+		hud.toast("The ute is going! Press E at the door to drive", 5.0)
+		progress("ute")
+	else:
+		Game.play_at(self, "eat", ute.global_position, 0.0, 20.0, 0.6)
+	ute.fixed = on
+	ute.fuel = fuel
+
+@rpc("any_peer", "call_local", "reliable")
+func req_horn() -> void:
+	if is_host() and _from() == ute.seats[0]:
+		_all("horn")
+		req_noise(ute.global_position, 55.0)
+
+@rpc("authority", "reliable")
+func horn() -> void:
+	Game.play_at(self, "horn", ute.global_position + Vector3.UP, 3.0, 90.0)
+
+# === supply drops, and who hangs about where =============================
+
+func _drop_spot() -> Vector3:
+	for i in 80:
+		var a := randf() * TAU
+		var p := Vector3(cos(a), 0, sin(a)) * randf_range(35.0, 125.0)
+		if Nature.in_dam(p) or nearest_dist(p) < 30.0 or not town.is_clear(Vector2(p.x, p.z), 0.0):
+			continue
+		var open := true
+		for x in range(-2, 3):
+			for y in range(-2, 3):
+				open = open and not nav.is_point_solid(_nav_id(p + Vector3(x, 0, y) * 1.5))
+		for h in harvest:
+			open = open and h.node.position.distance_to(p) > 3.5
+		if open:
+			return p
+	return Vector3(30, 0, -1.5)
+
+func call_drop(pos: Vector3) -> void:
+	_all("drop_in", [_next_drop, pos, 0.0])
+	_next_drop += 1
+	_all("announce", ["SUPPLY DROP", "Follow the orange smoke, or look for it on the map (M)", "plane"])
+	# the noise brings company
+	for z in zombies.values():
+		if z.target_id == 0 and z.global_position.distance_to(pos) < 70.0 and randf() < 0.6:
+			z.wander_to(pos + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
+
+@rpc("authority", "reliable")
+func drop_in(id: int, pos: Vector3, age: float) -> void:
+	var s := SupplyDrop.new()
+	s.setup(id, pos, age)
+	add_child(s)
+	drops[id] = {"node": s, "taken": []}
+
+@rpc("any_peer", "call_local", "reliable")
+func req_drop(id: int) -> void:
+	var who := _from()
+	if not is_host() or not drops.has(id) or who in drops[id].taken or not drops[id].node.landed():
+		return
+	_all("drop_taken", [id, who])
+	rpc_id(who, "give", _roll_loot("drop"), "drop")
+	rpc_id(who, "gain_xp", 25, false)
+
+## Everyone gets a share of their own.
+@rpc("authority", "reliable")
+func drop_taken(id: int, who: int) -> void:
+	if drops.has(id):
+		drops[id].taken.append(who)
+		if players.keys().all(func(p): return p in drops[id].taken):
+			drop_gone(id)
+
+@rpc("authority", "reliable")
+func drop_gone(id: int) -> void:
+	if drops.has(id):
+		drops[id].node.queue_free()
+		drops.erase(id)
+
+func _roll_loot(kind: String) -> Dictionary:
+	var got := {}
+	for row in Data.LOOT[kind]:
+		if randf() * 100.0 < row[3]:
+			got[row[0]] = randi_range(row[1], row[2])
+	if got.is_empty():
+		got["cloth"] = 1
+	return got
+
+func _wake_haunts() -> void:
+	for i in Outskirts.HAUNTS.size():
+		var h: Dictionary = Outskirts.HAUNTS[i]
+		if _visited.has(i) or nearest_dist(h.at) > 48.0 or nearest_dist(h.at) < 18.0:
+			continue
+		_visited[i] = true
+		for type in h.who:
+			if zombies.size() >= MAX_ZOMBIES:
+				return
+			for k in 12:
+				var p: Vector3 = h.at + Vector3(randf_range(-13, 13), 0.1, randf_range(-13, 13))
+				if not nav.is_point_solid(_nav_id(p)) and nearest_dist(p) > 16.0:
+					spawn_zombie(type, p, false)
+					break

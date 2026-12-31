@@ -18,6 +18,14 @@ static func make(id: String) -> Node3D:
 		"zapper":
 			_zapper(lp, root)
 			muzzle = Vector3(0, 0.05, -0.52)
+		"bat":
+			_bat(lp)
+			muzzle = Vector3(0, 0.6, 0)
+		"rifle":
+			_rifle(lp)
+			muzzle = Vector3(0, 0.072, -0.86)
+		"molotov":
+			_bottle(lp, root)
 	root.add_child(lp.node())
 	var m := Marker3D.new()
 	m.name = "Muzzle"
@@ -60,6 +68,95 @@ static func _hatchet(lp: LP) -> void:
 		lp.tri(Vector3(0.0022 * s, 0.35, -0.130), Vector3(0.0075 * s, 0.40, -0.10), Vector3(0.0100 * s, 0.335, -0.085), Color("43120f"))
 	lp.mat = LP.RUST
 	lp.box(Vector3(0, 0.413, 0.0), Vector3(0.008, 0.008, 0.026), Color("7d7f7f"))
+
+## Willow blade, taped handle, and a few nails through the end.
+static func _bat(lp: LP) -> void:
+	var willow := Color("c9a76c")
+	lp.mat = LP.CLOTH
+	var grip := [[-0.17, 0.004, 0.004], [-0.168, 0.019, 0.019]]
+	for i in 14:
+		grip.append([-0.155 + i * 0.022, 0.0175, 0.0175])
+		grip.append([-0.146 + i * 0.022, 0.0190, 0.0190])
+	grip.append([0.17, 0.016, 0.016])
+	lp.tube(Transform3D(), grip, 14, 44, Color("2f4a72"))
+	lp.mat = LP.WOOD
+	lp.tube(Transform3D(), [[0.16, 0.014, 0.014], [0.20, 0.022, 0.018], [0.25, 0.048, 0.022], [0.30, 0.053, 0.026], [0.50, 0.054, 0.033], [0.64, 0.054, 0.030], [0.70, 0.050, 0.024], [0.715, 0.030, 0.012], [0.717, 0.001, 0.001]], 18, 26, willow,
+		func(p: Vector3, _u: float, _a: float) -> Color: return willow.darkened(0.18 * absf(sin(p.x * 160.0 + p.y * 3.0)) + 0.2 * smoothstep(0.55, 0.72, p.y)))
+	lp.mat = LP.CLOTH
+	for y in [0.42, 0.585]:
+		lp.tube(Transform3D(), [[y - 0.02, 0.0555, 0.0345], [y + 0.02, 0.0555, 0.0345]], 18, 1, Color("b9b4a4"))
+	lp.mat = LP.METAL
+	for i in 7:
+		var y := 0.50 + (i % 4) * 0.045
+		var s := 1.0 if i % 2 else -1.0
+		var at := Vector3(-0.03 + (i % 3) * 0.03, y, 0.028 * s)
+		lp.rod(at, at + Vector3(0.006 * s, 0.005, 0.052 * s), 0.0028, 0.0006, Color("9aa0a2"), 6)
+	lp.mat = LP.GORE
+	lp.ball(Vector3(0.0, 0.62, -0.024), Vector3(0.036, 0.055, 0.007), Color("43120f"), 10, 6)
+
+## Bolt-action with a timber stock and open sights.
+static func _rifle(lp: LP) -> void:
+	var steel := Color("34383b")
+	var wood := Color("6e4427")
+	lp.mat = LP.METAL
+	lp.rod(Vector3(0, 0.072, -0.12), Vector3(0, 0.072, -0.86), 0.0125, 0.0088, steel, 16)
+	lp.rod(Vector3(0, 0.072, -0.8595), Vector3(0, 0.072, -0.8615), 0.0045, 0.0045, Color("060607"), 10)
+	lp.rod(Vector3(0, 0.070, 0.055), Vector3(0, 0.070, -0.14), 0.0175, 0.0165, steel.lightened(0.05), 16)
+	# bolt with its bent handle
+	lp.rod(Vector3(0, 0.074, 0.105), Vector3(0, 0.074, 0.05), 0.0115, 0.0115, Color("8d9396"), 12)
+	lp.rod(Vector3(0.008, 0.074, 0.050), Vector3(0.052, 0.050, 0.060), 0.0055, 0.0050, Color("8d9396"), 8)
+	lp.ball(Vector3(0.056, 0.047, 0.061), Vector3.ONE * 0.0105, Color("8d9396"), 10, 7)
+	# sights
+	for s in [-1.0, 1.0]:
+		lp.box(Vector3(0.0065 * s, 0.099, -0.165), Vector3(0.006, 0.016, 0.006), steel)
+	lp.box(Vector3(0, 0.091, -0.165), Vector3(0.022, 0.006, 0.02), steel)
+	lp.box(Vector3(0, 0.090, -0.835), Vector3(0.004, 0.022, 0.012), steel)
+	lp.ball(Vector3(0, 0.101, -0.835), Vector3.ONE * 0.0034, Color("d8b04a"), 8, 5)
+	# scope on two rings
+	lp.tube(Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.118, 0)), [[-0.155, 0.0215, 0.0215], [-0.115, 0.0215, 0.0215], [-0.085, 0.0135, 0.0135], [0.045, 0.0135, 0.0135], [0.070, 0.0185, 0.0185], [0.105, 0.0185, 0.0185]], 18, 14, Color("1d2022"))
+	lp.rod(Vector3(0, 0.125, -0.02), Vector3(0, 0.146, -0.02), 0.009, 0.009, Color("26292b"), 10)
+	lp.rod(Vector3(0.008, 0.118, -0.02), Vector3(0.030, 0.118, -0.02), 0.009, 0.009, Color("26292b"), 10)
+	for z in [-0.065, 0.025]:
+		lp.slab(Vector3(0, 0.098, z), Vector3(0.020, 0.030, 0.016), steel, 0.002)
+	lp.mat = LP.EYE
+	lp.rod(Vector3(0, 0.118, -0.150), Vector3(0, 0.118, -0.1555), 0.0195, 0.0195, Color("33506a"), 16)
+	lp.rod(Vector3(0, 0.118, 0.100), Vector3(0, 0.118, 0.1055), 0.0165, 0.0165, Color("22303a"), 16)
+	lp.mat = LP.METAL
+	# magazine, trigger, guard
+	lp.slab(Vector3(0, 0.012, -0.055), Vector3(0.026, 0.060, 0.075), steel.darkened(0.15), 0.004)
+	var path := [Vector3(0, 0.022, 0.050), Vector3(0, -0.006, 0.044), Vector3(0, -0.012, 0.018), Vector3(0, -0.004, -0.010), Vector3(0, 0.022, -0.016)]
+	for i in path.size() - 1:
+		lp.rod(path[i], path[i + 1], 0.0042, 0.0042, steel, 7)
+	lp.rod(Vector3(0, 0.022, 0.022), Vector3(0, 0.0, 0.014), 0.0033, 0.0026, Color("9aa0a2"), 6)
+	lp.mat = LP.WOOD
+	lp.tube(Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, 0.046, 0)), [[-0.05, 0.020, 0.026], [0.10, 0.0225, 0.026], [0.30, 0.0215, 0.0235], [0.50, 0.0175, 0.0195], [0.585, 0.015, 0.016], [0.60, 0.004, 0.004]], 16, 18, wood)
+	lp.tube(Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO), [[0.045, 0.018, 0.030, 0, -0.042], [0.085, 0.017, 0.026, 0, -0.022], [0.13, 0.0165, 0.024, 0, -0.004], [0.18, 0.019, 0.032, 0, 0.012], [0.27, 0.021, 0.046, 0, 0.030], [0.43, 0.022, 0.060, 0, 0.044]], 16, 18, wood)
+	lp.mat = LP.METAL
+	lp.slab(Vector3(0, -0.044, 0.433), Vector3(0.040, 0.118, 0.008), steel, 0.003)
+	lp.tube(Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, 0.056, 0)), [[0.44, 0.024, 0.030], [0.46, 0.024, 0.030]], 16, 1, steel)
+	# sling
+	lp.mat = LP.LEATHER
+	var last := Vector3(0, 0.026, -0.44)
+	for i in range(1, 15):
+		var t := i / 14.0
+		var p := Vector3(0, 0.026, -0.44).lerp(Vector3(0, -0.085, 0.30), t) - Vector3(0, sin(t * PI) * 0.085, 0)
+		lp.box((last + p) / 2, Vector3(0.022, 0.004, last.distance_to(p) + 0.004), Color("4a3524"), Basis.looking_at(p - last, Vector3.UP))
+		last = p
+
+static func _bottle(lp: LP, root: Node3D) -> void:
+	lp.mat = LP.EYE
+	lp.tube(Transform3D(Basis(), Vector3(0, -0.10, 0)), [[0.0, 0.001, 0.001], [0.0, 0.034, 0.034], [0.01, 0.037, 0.037], [0.14, 0.037, 0.037], [0.18, 0.018, 0.018], [0.24, 0.0135, 0.0135], [0.25, 0.016, 0.016], [0.25, 0.001, 0.001]], 16, 20, Color("6b3d18"))
+	lp.mat = LP.PAPER
+	lp.tube(Transform3D(Basis(), Vector3(0, -0.10, 0)), [[0.035, 0.0378, 0.0378], [0.11, 0.0378, 0.0378]], 16, 1, Color("c9b88a"))
+	lp.mat = LP.CLOTH
+	lp.rod(Vector3(0, 0.14, 0), Vector3(0.012, 0.20, 0.008), 0.013, 0.017, Color("d6cfbb"), 8)
+	lp.rod(Vector3(0.012, 0.20, 0.008), Vector3(0.035, 0.175, 0.02), 0.013, 0.008, Color("8a7a62"), 7)
+	var f := MeshInstance3D.new()
+	var fl := LP.new(4)
+	fl.cyl(Vector3(0.012, 0.20, 0.008), Vector3(0.0, 0.30, 0.0), 0.022, 0.001, 7, Color.WHITE)
+	f.mesh = fl.mesh()
+	f.material_override = LP.glow(Color("ff9a35"), 4.0)
+	root.add_child(f)
 
 static func _pistol(lp: LP) -> void:
 	var dark := Color("2c2f32")

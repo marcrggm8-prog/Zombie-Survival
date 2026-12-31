@@ -7,6 +7,7 @@ const WALK := 4.3
 const SPRINT := 6.8
 const CROUCH := 2.2
 const EYE := 1.62
+const FULL_MAGS := {"pistol": 12, "shotgun": 0, "zapper": 0, "rifle": 5}
 
 var world: Node
 var peer := 1
@@ -20,7 +21,7 @@ var downed := false
 var dead := false
 var down_time := 0.0
 var items := {}
-var mags := {"pistol": 12, "shotgun": 0, "zapper": 0}
+var mags := FULL_MAGS.duplicate()
 var weapon := "hatchet"
 var crouching := false
 var sprinting := false
@@ -58,6 +59,15 @@ var regen_wait := 0.0
 var shake_t := 0.0
 var swing_t := 0.0
 var bed := ""
+var level := 0
+var xp := 0
+var points := 0              # skill points not spent yet
+var skills := {}             # skill -> level
+var kills := 0
+var seat := -1               # in the ute: 0 driver, 1 passenger, 2 and 3 in the tray
+var _ute_yaw := 0.0
+var _seat_ms := -9999
+var _last_in_slot := {}
 
 func setup(p_world: Node, id: int, p_name: String, is_mine: bool, colour: int) -> void:
 	world = p_world
@@ -66,7 +76,7 @@ func setup(p_world: Node, id: int, p_name: String, is_mine: bool, colour: int) -
 	mine = is_mine
 	name = "P%d" % id
 	collision_layer = 2
-	collision_mask = 1 | 8 | 4 if mine else 0
+	collision_mask = 1 | 8 | 4 | Ute.LAYER if mine else 0
 	floor_max_angle = deg_to_rad(50)
 	floor_snap_length = 0.35
 	set_meta("peer", id)
@@ -88,7 +98,7 @@ func setup(p_world: Node, id: int, p_name: String, is_mine: bool, colour: int) -
 		cam = Camera3D.new()
 		cam.fov = 76.0
 		cam.near = 0.03
-		cam.far = 420.0
+		cam.far = 520.0
 		cam.position.y = EYE
 		add_child(cam)
 		cam.current = true
@@ -144,6 +154,78 @@ func can_pay(cost: Dictionary) -> bool:
 			return false
 	return true
 
+## What a skill is worth right now, 0 when not learned.
+func skill(id: String) -> float:
+	return skills.get(id, 0) * float(Data.SKILLS[id].step)
+
+func max_hp() -> float:
+	return 100.0 + skill("tough")
+
+func gain(n: int) -> void:
+	xp += n
+	while xp >= Data.xp_for(level):
+		xp -= Data.xp_for(level)
+		level += 1
+		points += 1
+		Game.play("level", -4.0)
+		world.hud.toast("Level %d! Press Tab to pick a skill" % level, 5.0)
+
+func learn(id: String) -> void:
+	if points > 0 and skills.get(id, 0) < 3:
+		points -= 1
+		skills[id] = skills.get(id, 0) + 1
+		if id == "tough":
+			hp += Data.SKILLS.tough.step
+		Game.play("craft", -4.0)
+		world.progress("skill")
+
+## Everything that's yours, for the save file.
+func pack() -> Dictionary:
+	return {"items": items, "mags": mags, "weapon": weapon, "hp": hp, "hunger": hunger, "thirst": thirst, "pos": global_position, "yaw": look.x,
+		"bed": bed, "level": level, "xp": xp, "points": points, "skills": skills, "kills": kills}
+
+func unpack(d: Dictionary) -> void:
+	items = {}
+	for k in d.items:
+		if Data.ITEMS.has(k):
+			items[k] = d.items[k]
+	items["hatchet"] = 1
+	mags.merge(d.mags, true)
+	hunger = d.hunger
+	thirst = d.thirst
+	skills = d.skills.duplicate()
+	hp = clampf(d.hp, 30.0, max_hp())
+	bed = d.bed if world.pieces.has(d.bed) else ""
+	level = d.level
+	xp = d.xp
+	points = d.points
+	kills = d.kills
+	global_position = d.pos + Vector3.UP * 0.1
+	look = Vector2(d.yaw, 0)
+	invulnerable = 6.0
+	equip(d.weapon if count(d.weapon) > 0 else "hatchet")
+
+func set_seat(i: int) -> void:
+	seat = i
+	_seat_ms = Time.get_ticks_msec()
+	velocity = Vector3.ZERO
+	if body:
+		body.sitting = i in [0, 1]
+	if not mine:
+		return
+	shape.disabled = false
+	_ute_yaw = world.ute.yaw
+	if i >= 0:
+		if build_mode:
+			toggle_build()
+		crouching = false
+		(shape.shape as CapsuleShape3D).height = 1.75
+		shape.position.y = 0.875
+		look = Vector2(world.ute.yaw, -0.08) if i < 2 else look
+		view.visible = i != 0
+	else:
+		view.visible = true
+
 func pay(cost: Dictionary) -> void:
 	for k in cost:
 		add(k, -cost[k])
@@ -165,7 +247,7 @@ func equip(id: String) -> void:
 		h.position = Vector3(0, -0.02, 0.02)
 		h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gun.add_child(h)
-		if id == "shotgun":
+		if id in ["shotgun", "rifle"]:
 			var h2 := WeaponArt.hand(Color("d9a583"), Color("c8662e"), 0.85)
 			h2.position = Vector3(-0.015, 0.0, -0.38)
 			h2.rotation = Vector3(0.28, -0.42, 0.3)
@@ -209,7 +291,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not mine or world.ui_open() or dead:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var s := Game.mouse_sens * 0.01 * (0.6 if Input.is_action_pressed("aim") else 1.0)
+		var s := Game.mouse_sens * 0.01 * (0.25 if scoped() else (0.6 if Input.is_action_pressed("aim") else 1.0))
 		look.x = wrapf(look.x - e.relative.x * s, -PI, PI)
 		look.y = clampf(look.y - e.relative.y * s, -1.5, 1.5)
 		return
@@ -219,12 +301,25 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.is_action("slot%d" % (i + 1)):
 			if build_mode:
 				toggle_build()
-			equip(Data.WEAPONS[i])
-	if e.is_action("torch"):
+			_pick_slot(i)
+	if seat == 0:                     # hands on the wheel
+		if e.is_action("torch"):
+			world.ute.lights = not world.ute.lights
+			Game.play("click", -8.0)
+		elif e.is_action("fire"):
+			world.rpc_id(1, "req_horn")
+	if e.is_action("interact") and seat >= 0:
+		world.rpc_id(1, "req_seat", -1)
+		hold_on = ""
+	elif seat == 0 and (e.is_action("torch") or e.is_action("fire")):
+		pass
+	elif e.is_action("throw"):
+		throw_bottle()
+	elif e.is_action("torch"):
 		torch_on = not torch_on
 		torch.visible = torch_on
 		Game.play("click", -8.0)
-	elif e.is_action("build"):
+	elif e.is_action("build") and seat < 0:
 		toggle_build()
 	elif e.is_action("reload"):
 		if build_mode:
@@ -232,9 +327,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		else:
 			reload()
 	elif e.is_action("bandage"):
-		use("bandage")
+		use("medkit" if count("medkit") > 0 and (count("bandage") == 0 or hp < 40.0) else "bandage")
 	elif e.is_action("eat"):
-		use("stew" if count("stew") > 0 else "food")
+		use("stew" if count("stew") > 0 else ("veg" if count("veg") > 0 else "food"))
 	elif e.is_action("drink"):
 		use("water")
 	elif e.is_action("wheel_up") or e.is_action("wheel_down"):
@@ -243,8 +338,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			build_i = posmod(build_i + d, Data.PIECE_ORDER.size())
 		else:
 			var i := Data.WEAPONS.find(weapon)
-			for k in 4:
-				i = posmod(i + d, 4)
+			for k in Data.WEAPONS.size():
+				i = posmod(i + d, Data.WEAPONS.size())
 				if count(Data.WEAPONS[i]) > 0:
 					equip(Data.WEAPONS[i])
 					break
@@ -255,6 +350,35 @@ func _unhandled_input(e: InputEvent) -> void:
 			world.rpc_id(1, "req_dismantle", look_at_info.pid)
 	elif build_mode and e.is_action("fire"):
 		try_place()
+
+## The same number again swaps to the other weapon kept there.
+func _pick_slot(i: int) -> void:
+	var have: Array = Data.SLOTS[i].filter(func(w): return count(w) > 0)
+	if have.is_empty():
+		return
+	var at := have.find(weapon)
+	var pick: String = have[(at + 1) % have.size()] if at >= 0 else _last_in_slot.get(i, have[0])
+	if not pick in have:
+		pick = have[0]
+	_last_in_slot[i] = pick
+	if pick != weapon:
+		equip(pick)
+
+func scoped() -> bool:
+	return Data.WEAPON[weapon].has("zoom") and Input.is_action_pressed("aim") and alive() and not build_mode and reload_t <= 0.0 and seat != 0 and not world.ui_open()
+
+func throw_bottle() -> void:
+	if build_mode or seat == 0 or cooldown > 0.0:
+		return
+	if count("molotov") <= 0:
+		world.hud.toast("No fire bottles. Make them from cloth and a fuel can (Tab)")
+		return
+	add("molotov", -1)
+	cooldown = 0.6
+	swing_t = 1.0
+	world.rpc("fx_swing", peer)
+	world.rpc_id(1, "req_throw", cam.global_position + aim_dir() * 0.5, aim_dir() * 15.0 + Vector3.UP * 2.6 + Vector3(velocity.x, 0, velocity.z) * 0.5)
+	world.progress("fire")
 
 func toggle_build() -> void:
 	build_mode = not build_mode
@@ -268,14 +392,14 @@ func use(id: String) -> bool:
 		world.hud.toast("No %s left" % String(Data.ITEMS[id].name).to_lower())
 		return false
 	var u: Dictionary = Data.ITEMS[id].use
-	if u.has("hp") and u.size() == 1 and hp >= 100.0:
+	if u.has("hp") and u.size() == 1 and hp >= max_hp() - 0.5:
 		world.hud.toast("You're already healthy")
 		return false
 	add(id, -1)
-	hp = minf(100.0, hp + u.get("hp", 0))
+	hp = minf(max_hp(), hp + u.get("hp", 0) * (1.0 + skill("medic")))
 	hunger = minf(100.0, hunger + u.get("hunger", 0))
 	thirst = minf(100.0, thirst + u.get("thirst", 0))
-	Game.play("eat" if not id == "bandage" else "cloth", -4.0)
+	Game.play("eat" if not id in ["bandage", "medkit"] else "cloth", -4.0)
 	return true
 
 func craft(r: Dictionary) -> bool:
@@ -302,7 +426,7 @@ func reload() -> void:
 	if count(w.ammo) <= 0:
 		world.hud.toast("Out of %s. Press Tab to craft more" % String(Data.ITEMS[w.ammo].name).to_lower())
 		return
-	reload_t = w.reload
+	reload_t = w.reload / (1.0 + skill("hands"))
 	Game.play("reload", -4.0)
 
 func _finish_reload() -> void:
@@ -312,6 +436,14 @@ func _finish_reload() -> void:
 	add(w.ammo, -n)
 
 func _physics_process(delta: float) -> void:
+	if not mine and seat >= 0:
+		global_position = world.ute.seat_pos(seat)
+		look = Vector2(lerp_angle(look.x, net_look.x, minf(1.0, delta * 14.0)), lerpf(look.y, net_look.y, minf(1.0, delta * 14.0)))
+		rotation.y = world.ute.yaw if seat < 2 else look.x
+		torch.rotation.x = look.y
+		if alive():
+			body.animate(delta, 0.0, false, look.y, false)
+		return
 	if not mine:
 		var before := global_position
 		global_position = global_position.lerp(net_pos, minf(1.0, delta * 14.0)) if global_position.distance_to(net_pos) < 5.0 else net_pos
@@ -331,6 +463,9 @@ func _physics_process(delta: float) -> void:
 		if down_time <= 0.0:
 			world.local_died()
 	var frozen: bool = world.ui_open() or not alive()
+	if seat >= 0:
+		_ride(delta, frozen)
+		return
 	var wish := Vector2.ZERO
 	if not frozen:
 		wish = Input.get_vector("left", "right", "forward", "back")
@@ -341,8 +476,10 @@ func _physics_process(delta: float) -> void:
 		shape.position.y = 0.6 if crouching else 0.875
 	sprinting = Input.is_action_pressed("sprint") and wish.y < -0.3 and not crouching and stamina > 1.0 and not frozen and not Input.is_action_pressed("aim")
 	var starving := hunger <= 0.0 or thirst <= 0.0
-	stamina = clampf(stamina + delta * (-14.0 if sprinting else (9.0 if starving else 18.0)), 0.0, 100.0)
-	var sp := CROUCH if crouching else (SPRINT if sprinting else WALK)
+	stamina = clampf(stamina + delta * (-14.0 / (1.0 + skill("fit")) if sprinting else (9.0 if starving else 18.0)), 0.0, 100.0)
+	var sp := CROUCH if crouching else (SPRINT * (1.0 + 0.18 * skill("fit")) if sprinting else WALK)
+	if world.wire_at(global_position):
+		sp *= 0.45
 	sp *= 1.0 - 0.45 * world.water_depth(global_position)
 	var dir := (transform.basis * Vector3(wish.x, 0, wish.y)) * sp
 	var grip := 11.0 if is_on_floor() else 2.5
@@ -363,7 +500,22 @@ func _physics_process(delta: float) -> void:
 		if step_acc > 2.3:
 			step_acc = 0.0
 			Game.play("step", -16.0 if crouching else (-7.0 if sprinting else -11.0))
-	# weapons
+	_work_gun(delta, frozen)
+
+## In the ute: carried along, and looking around turns with it.
+func _ride(delta: float, frozen: bool) -> void:
+	global_position = world.ute.seat_pos(seat)
+	look.x = wrapf(look.x + wrapf(world.ute.yaw - _ute_yaw, -PI, PI), -PI, PI)
+	_ute_yaw = world.ute.yaw
+	rotation.y = look.x
+	velocity = Vector3.ZERO
+	sprinting = false
+	shown_speed = 0.0
+	stamina = minf(100.0, stamina + delta * 18.0)
+	if seat != 0:
+		_work_gun(delta, frozen)
+
+func _work_gun(delta: float, frozen: bool) -> void:
 	cooldown -= delta
 	if reload_t > 0.0:
 		reload_t -= delta
@@ -379,13 +531,14 @@ func _needs(delta: float) -> void:
 	if dead:
 		return
 	var normal: bool = world.options.needs == "normal"
-	hunger = maxf(0.0, hunger - delta * (100.0 / 720.0 if normal else 100.0 / 1800.0))
-	thirst = maxf(0.0, thirst - delta * (100.0 / 540.0 if normal else 100.0 / 1500.0))
+	var slow := 1.0 - 0.4 * skill("medic")
+	hunger = maxf(0.0, hunger - slow * delta * (100.0 / 720.0 if normal else 100.0 / 1800.0))
+	thirst = maxf(0.0, thirst - slow * delta * (100.0 / 540.0 if normal else 100.0 / 1500.0))
 	if downed:
 		return
 	regen_wait -= delta
 	if hunger > 25.0 and thirst > 25.0 and regen_wait <= 0.0:
-		hp = minf(100.0, hp + delta * 1.2)
+		hp = minf(max_hp(), hp + delta * 1.2)
 	# light: an empty bar only slows you down. normal: it hurts.
 	if normal and (hunger <= 0.0 or thirst <= 0.0):
 		hp -= delta * 0.8
@@ -413,7 +566,7 @@ func aim_dir(spread_deg := 0.0) -> Vector3:
 
 func fire() -> void:
 	var w: Dictionary = Data.WEAPON[weapon]
-	cooldown = 1.0 / w.rate
+	cooldown = 1.0 / w.rate / (1.0 + skill("hands") * (0.6 if w.has("melee") else 0.0))
 	if w.has("melee"):
 		if stamina < 6.0:
 			cooldown = 0.2
@@ -433,29 +586,37 @@ func fire() -> void:
 		return
 	mags[weapon] -= 1
 	kick = minf(1.6, kick + 1.0)
-	look.y = minf(1.5, look.y + deg_to_rad(w.kick) * (0.5 if Input.is_action_pressed("aim") else 1.0))
-	var spread: float = w.spread * (0.45 if Input.is_action_pressed("aim") else 1.0) * (0.8 if crouching else 1.0) + shown_speed * 0.12
+	look.y = minf(1.5, look.y + deg_to_rad(w.kick) * (1.0 - skill("steady")) * (0.5 if Input.is_action_pressed("aim") else 1.0))
+	var spread: float = w.spread * (1.0 - skill("steady")) * (0.45 if Input.is_action_pressed("aim") else 1.0) * (0.8 if crouching else 1.0) + shown_speed * 0.12
 	var from := cam.global_position
 	var muzzle: Vector3 = (gun.get_node("Muzzle") as Node3D).global_position
 	var hits := {}
 	var walls := {}
 	var ends := PackedVector3Array()
+	var shots := []
 	for i in w.pellets:
-		var hit: Dictionary = world.shoot_ray(from, aim_dir(spread), w.range, self)
-		ends.append(hit.pos)
+		var dir := aim_dir(spread)
+		shots.append(world.shoot_ray(from, dir, w.range, self))
+		# a rifle round goes on through
+		for k in 2:
+			if not w.has("pierce") or not shots[-1].has("zid"):
+				break
+			shots.append(world.shoot_ray(shots[-1].pos + dir * 0.85, dir, w.range * 0.6, self))
+		ends.append(shots[-1].pos)
+	for hit in shots:
 		if hit.has("glass"):
 			world.rpc_id(1, "req_glass", hit.glass, hit.glass_pos)
 		if hit.has("wid"):
 			walls[hit.wid] = [walls.get(hit.wid, [0.0])[0] + w.wall, hit.pos]
 		if hit.has("zid"):
 			var h: Dictionary = hits.get(hit.zid, {"dmg": 0.0, "head": false, "pos": hit.pos})
-			h.dmg += w.dmg * (w.head if hit.head else 1.0)
+			h.dmg += w.dmg * (w.head * (1.0 + 0.5 * skill("steady")) if hit.head else 1.0)
 			h.head = h.head or hit.head
 			hits[hit.zid] = h
 	world.fx_shot(peer, weapon, muzzle, ends)
 	world.rpc("fx_shot", peer, weapon, muzzle, ends)
 	for z in hits:
-		world.rpc_id(1, "req_hit", z, hits[z].dmg, hits[z].pos, weapon)
+		world.rpc_id(1, "req_hit", z, hits[z].dmg, hits[z].pos, weapon, hits[z].head)
 		world.hud.hit_marker(hits[z].head)
 	for i in walls:
 		if walls[i][0] > 0.0:
@@ -463,18 +624,22 @@ func fire() -> void:
 	world.rpc_id(1, "req_noise", global_position, w.noise)
 
 func _melee_hit() -> void:
-	if not alive() or weapon != "hatchet":
+	var w: Dictionary = Data.WEAPON[weapon]
+	if not alive() or not w.has("melee"):
 		return
-	var w: Dictionary = Data.WEAPON.hatchet
 	# a small fan of rays, so you don't have to aim perfectly
 	for off in [0.0, 0.16, -0.16, 0.3, -0.3]:
 		var d := aim_dir().rotated(Vector3.UP, off)
 		var hit: Dictionary = world.shoot_ray(cam.global_position, d, w.range, self)
 		if hit.has("zid"):
-			world.rpc_id(1, "req_hit", hit.zid, w.dmg * (1.6 if hit.head else 1.0), hit.pos, weapon)
+			world.rpc_id(1, "req_hit", hit.zid, w.dmg * (1.6 if hit.head else 1.0), hit.pos, weapon, hit.head)
 			world.hud.hit_marker(hit.head)
 			return
 		if hit.has("hid"):
+			if weapon == "bat":
+				Game.play("bat", -6.0)
+				world.hud.toast("The hatchet is the tool for that (1)")
+				return
 			world.rpc_id(1, "req_harvest", hit.hid, hit.pos)
 			return
 		if hit.has("glass") and off == 0.0:
@@ -503,8 +668,13 @@ func _process(delta: float) -> void:
 	cam.rotation = Vector3(look.y, 0, (0.35 if downed else 0.0) + sin(bob) * 0.004 * amt)
 	if shake_t > 0.0:
 		cam.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.03 * shake_t
-	var aiming: bool = Input.is_action_pressed("aim") and alive() and not build_mode and not world.ui_open() and weapon != "hatchet"
-	cam.fov = lerpf(cam.fov, 52.0 if aiming else (81.0 if sprinting else 76.0), minf(1.0, delta * 10.0))
+	var aiming: bool = Input.is_action_pressed("aim") and alive() and not build_mode and not world.ui_open() and seat != 0 and not Data.WEAPON[weapon].has("melee")
+	var zoom: float = Data.WEAPON[weapon].get("zoom", 52.0)
+	if gun and seat != 0:
+		gun.visible = not (scoped() and cam.fov < 45.0)      # you see the scope instead
+	if seat >= 0:                     # smoother than waiting for the next physics step
+		global_position = world.ute.seat_pos(seat)
+	cam.fov = lerpf(cam.fov, zoom if aiming and reload_t <= 0.0 else (81.0 if sprinting else 76.0), minf(1.0, delta * 10.0))
 	_pose_gun(minf(1.0, delta * 12.0), aiming)
 	_scan(delta)
 	if build_mode:
@@ -515,16 +685,18 @@ func _pose_gun(k: float, aiming := false) -> void:
 		return
 	var p := Vector3(0.2, -0.2, -0.42)
 	var r := Vector3.ZERO
-	if weapon == "hatchet":
+	if weapon in ["hatchet", "bat"]:
 		p = Vector3(0.28, -0.26, -0.45)
 		r = Vector3(-0.35, 0.25, -0.15)
 		var s := sin(swing_t * PI)
 		p += Vector3(-0.22, 0.02, -0.16) * s
 		r += Vector3(-1.0, 0.5, 0.5) * s
-	elif weapon == "shotgun":
+	elif weapon in ["shotgun", "rifle"]:
 		p = Vector3(0.17, -0.19, -0.3)
+	if swing_t > 0.0 and not Data.WEAPON[weapon].has("melee"):      # throwing a bottle
+		p += Vector3(-0.05, -0.22, 0.05) * sin(swing_t * PI)
 	if aiming:
-		p = {"pistol": Vector3(0, -0.098, -0.4), "shotgun": Vector3(0, -0.135, -0.3), "zapper": Vector3(0, -0.2, -0.36)}.get(weapon, p)
+		p = {"pistol": Vector3(0, -0.098, -0.4), "shotgun": Vector3(0, -0.135, -0.3), "zapper": Vector3(0, -0.2, -0.36), "rifle": Vector3(0, -0.135, -0.3)}.get(weapon, p)
 	if sprinting:
 		r += Vector3(-0.45, 0.5, 0.0)
 		p += Vector3(0, -0.04, 0)
@@ -543,7 +715,7 @@ func _pose_gun(k: float, aiming := false) -> void:
 ## What am I looking at, and what does E do with it?
 func _scan(delta: float) -> void:
 	look_at_info = {}
-	if not alive() or world.ui_open():
+	if not alive() or world.ui_open() or seat >= 0 or Time.get_ticks_msec() - _seat_ms < 350:
 		hold_t = 0.0
 		return
 	var info: Dictionary = world.look_ray(cam.global_position, aim_dir(), self)

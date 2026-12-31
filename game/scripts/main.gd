@@ -22,6 +22,10 @@ func _ready() -> void:
 
 func to_menu(message: String) -> void:
 	get_tree().paused = false
+	if world and world.save_now():
+		message = "Game saved." if message == "" else message
+	Game.save_slot = 0
+	Game.loading = {}
 	Game.leave()
 	if world:
 		world.name = "OldWorld"
@@ -113,6 +117,8 @@ func _home() -> void:
 	_clear()
 	page.add_child(UiKit.label("ZOMBIE SURVIVAL", 68, UiKit.ACCENT))
 	page.add_child(UiKit.label("Concept demo. Scavenge, build, and hold out until morning.", 21, UiKit.DIM))
+	if SaveGame.any():
+		_btn("Continue", _saves)
 	_btn("Play solo", func(): _setup(true))
 	_btn("Host a game", func(): _setup(false))
 	_btn("Join a game", _join)
@@ -120,6 +126,44 @@ func _home() -> void:
 	_btn("Graphics", _graphics)
 	_btn("Quit", func(): get_tree().quit())
 	_status()
+
+## Pick up a saved game, alone or with friends.
+func _saves() -> void:
+	_clear()
+	_title("Continue")
+	for i in range(1, SaveGame.SLOTS + 1):
+		var d := SaveGame.read(i)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		var l := UiKit.label("%d.  %s" % [i, SaveGame.describe(d)], 21, UiKit.TEXT if d else UiKit.DIM)
+		l.custom_minimum_size = Vector2(440, 50)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(l)
+		if d:
+			h.add_child(UiKit.button("Play solo", func(): _resume(i, true)))
+			h.add_child(UiKit.button("Host for friends", func(): _resume(i, false)))
+		page.add_child(h)
+	page.add_child(UiKit.label("Friends get their things back too, if they join with the same name.", 17, UiKit.DIM))
+	_name_row()
+	_btn("Back", _home)
+	_status()
+
+func _resume(slot: int, solo: bool) -> void:
+	var d := SaveGame.read(slot)
+	if d.is_empty() or not _open(solo):
+		return
+	Game.save_slot = slot
+	Game.loading = d
+	Game.options = d.options.duplicate()
+	_loading("Back to day %d..." % d.day)
+
+func _open(solo: bool) -> bool:
+	if solo:
+		Game.start_solo()
+	elif Game.start_host() != OK:
+		status.text = "Could not start hosting. Is another copy already hosting on this PC?"
+		return false
+	return true
 
 func _setup(solo: bool) -> void:
 	_clear()
@@ -130,17 +174,24 @@ func _setup(solo: bool) -> void:
 	page.add_child(UiKit.label("Hunger and thirst", 22))
 	page.add_child(UiKit.choice([["light", "Light"], ["normal", "Normal"]], Game.options.needs, func(v): Game.options.needs = v))
 	page.add_child(UiKit.label("Light only slows you down when empty. Normal drains faster and can kill you.", 17, UiKit.DIM))
+	page.add_child(UiKit.label("Save it in", 22))
+	var slot := [maxi(1, SaveGame.free_slot())]
+	var used := UiKit.label("", 17, UiKit.DIM)
+	var tell := func():
+		var d := SaveGame.read(slot[0])
+		used.text = "This slot is empty. The game saves by itself every minute." if d.is_empty() else "This replaces the game in that slot:  %s" % SaveGame.describe(d)
+		used.add_theme_color_override("font_color", UiKit.DIM if d.is_empty() else Color("ffb27a"))
+	page.add_child(UiKit.choice([["1", "Slot 1"], ["2", "Slot 2"], ["3", "Slot 3"]], str(slot[0]), func(v): slot[0] = int(v); tell.call()))
+	page.add_child(used)
+	tell.call()
 	if not solo:
 		_name_row()
 		page.add_child(UiKit.label("Up to 4 players. Friends on your home network will see your game,\nor can type this address: %s" % Game.lan_ip(), 19))
 	_btn("Start", func():
-		if solo:
-			Game.start_solo()
-		else:
-			var err := Game.start_host()
-			if err != OK:
-				status.text = "Could not start hosting. Is another copy already hosting on this PC?"
-				return
+		if not _open(solo):
+			return
+		Game.save_slot = slot[0]
+		Game.loading = {}
 		_loading("Building the town..."))
 	_btn("Back", _home)
 	_status()

@@ -9,6 +9,10 @@ const GOALS := [
 	["build", "Build a shelter: press B, place 5 pieces"],
 	["bench", "Build a workbench for the shotgun and Zapper"],
 	["night", "Survive the first night"],
+	["skill", "Level up and pick a skill: press Tab"],
+	["ute", "Get the ute by the servo going again"],
+	["drop", "Reach a supply drop: every second morning"],
+	["fire", "Throw a fire bottle: Q (made from cloth and fuel)"],
 ]
 
 var world: World
@@ -30,10 +34,18 @@ var banner_s: Label
 var flash: TextureRect
 var build_bar: PanelContainer
 var build_l: Label
-var build_row: HBoxContainer
+var build_row: HFlowContainer
 var craft_panel: PanelContainer
 var inv_box: VBoxContainer
 var rec_box: VBoxContainer
+var skill_box: VBoxContainer
+var chest_panel: PanelContainer
+var chest_box: VBoxContainer
+var bag_box: VBoxContainer
+var chest_id := ""
+var compass: Control
+var map: Control
+var level_l: Label
 var pause_panel: PanelContainer
 var gfx_panel: PanelContainer
 var death: ColorRect
@@ -44,6 +56,7 @@ var _marker := 0.0
 var _marker_head := false
 var _t := 0.0
 var _craft_key := ""
+var _drive_t := 0.0
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -73,6 +86,13 @@ func _ready() -> void:
 	cross.draw.connect(_draw_cross)
 	root.add_child(cross)
 
+	compass = Control.new()
+	compass.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	compass.position.y = 16
+	compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	compass.draw.connect(_draw_compass)
+	root.add_child(compass)
+
 	var tl := _corner(Control.PRESET_TOP_LEFT, Vector2(28, 22))
 	clock_l = UiKit.label("", 30, UiKit.TEXT, true)
 	sub_l = UiKit.label("", 18, UiKit.ACCENT, true)
@@ -86,6 +106,8 @@ func _ready() -> void:
 	refresh_goals()
 
 	var bl := _corner(Control.PRESET_BOTTOM_LEFT, Vector2(28, -24))
+	level_l = UiKit.label("", 17, UiKit.ACCENT, true)
+	bl.add_child(level_l)
 	for b in [["hp", "Health", Color("c4513f")], ["stamina", "Stamina", Color("c9b458")], ["hunger", "Food", Color("c98142")], ["thirst", "Water", Color("5a9fc4")]]:
 		var h := HBoxContainer.new()
 		var l := UiKit.label(b[1], 17, UiKit.TEXT, true)
@@ -160,9 +182,10 @@ func _ready() -> void:
 	root.add_child(build_bar)
 	var bv := VBoxContainer.new()
 	build_bar.add_child(bv)
-	build_row = HBoxContainer.new()
-	build_row.add_theme_constant_override("separation", 16)
-	build_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	build_row = HFlowContainer.new()
+	build_row.add_theme_constant_override("h_separation", 18)
+	build_row.custom_minimum_size.x = 820
+	build_row.alignment = FlowContainer.ALIGNMENT_CENTER
 	bv.add_child(build_row)
 	for k in Data.PIECE_ORDER:
 		build_row.add_child(UiKit.label(String(Data.PIECES[k].name).split(" (")[0].split(" /")[0], 16))
@@ -170,7 +193,14 @@ func _ready() -> void:
 	build_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(build_l)
 
+	map = Control.new()
+	map.set_anchors_preset(Control.PRESET_CENTER)
+	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map.visible = false
+	map.draw.connect(_draw_map)
+	root.add_child(map)
 	_make_craft()
+	_make_chest()
 	_make_pause()
 	death = ColorRect.new()
 	death.color = Color(0.03, 0.0, 0.0, 0.82)
@@ -202,10 +232,15 @@ func _draw_cross() -> void:
 	var p := world.me
 	if p == null or not p.alive():
 		return
+	if p.scoped() and p.cam.fov < 45.0:
+		_draw_scope()
+		return
+	if p.seat == 0:
+		return
 	var gap := 4.0 + p.shown_speed * 1.1 + p.kick * 9.0
 	if p.weapon == "shotgun":
 		gap += 10.0
-	if Input.is_action_pressed("aim") or p.weapon == "hatchet" or p.build_mode:
+	if Input.is_action_pressed("aim") or Data.WEAPON[p.weapon].has("melee") or p.build_mode:
 		cross.draw_circle(Vector2.ZERO, 2.5, Color(0, 0, 0, 0.6))
 		cross.draw_circle(Vector2.ZERO, 1.6, Color(1, 1, 1, 0.9))
 	else:
@@ -217,6 +252,126 @@ func _draw_cross() -> void:
 		c.a = _marker * 4.0
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			cross.draw_line(d * 7, d * 14, c, 2.5)
+
+func _draw_scope() -> void:
+	var r := 360.0
+	cross.draw_arc(Vector2.ZERO, r + 1000.0, 0, TAU, 96, Color(0.01, 0.01, 0.012), 2000.0)
+	for i in 6:
+		cross.draw_arc(Vector2.ZERO, r - 3.0 - i * 5.0, 0, TAU, 96, Color(0, 0, 0, 0.5 - i * 0.08), 6.0, true)
+	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		cross.draw_line(d * 4.0, d * r, Color(0, 0, 0, 0.85), 1.5)
+		if d != Vector2.UP:
+			cross.draw_line(d * 130.0, d * r, Color(0, 0, 0, 0.95), 5.0)
+	for i in range(1, 4):
+		cross.draw_circle(Vector2(0, i * 30.0), 2.2, Color(0, 0, 0, 0.9))
+	if _marker > 0.0:
+		cross.draw_circle(Vector2.ZERO, 5.0, Color("ffb14a") if _marker_head else Color.WHITE)
+
+# --- compass and map ----------------------------------------------------
+
+## What is worth walking to: [position, colour, letter]
+func _marks() -> Array:
+	var out := []
+	for id in world.drops:
+		out.append([world.drops[id].node.land, Color("ff9a35"), "Drop"])
+	if world.ute.fixed and world.me.seat < 0:
+		out.append([world.ute.global_position, Color("9fc6e0"), "Ute"])
+	if world.pieces.has(world.me.bed):
+		out.append([world.pieces[world.me.bed].global_position, Color("9fd68a"), "Bed"])
+	for id in world.players:
+		if id != world.me.peer and not world.players[id].dead:
+			out.append([world.players[id].global_position, Color("ff7a5a") if world.players[id].downed else Color("ffe08a"), world.players[id].pname])
+	return out
+
+func _draw_compass() -> void:
+	if world.me == null:
+		return
+	var font := root.theme.default_font if root.theme.default_font else ThemeDB.fallback_font
+	var half := 230.0
+	var see := deg_to_rad(75.0)
+	compass.draw_rect(Rect2(-half - 10, 0, half * 2 + 20, 30), Color(0, 0, 0, 0.35))
+	var face := -world.me.look.x                  # clockwise from north
+	for i in 24:
+		var a := wrapf(i * TAU / 24.0 - face, -PI, PI)
+		if absf(a) > see:
+			continue
+		var x := a / see * half
+		var fade := 1.0 - absf(a) / see * 0.75
+		if i % 6 == 0:
+			var t: String = ["N", "E", "S", "W"][i / 6]
+			compass.draw_string(font, Vector2(x - 20, 23), t, HORIZONTAL_ALIGNMENT_CENTER, 40, 20, Color(UiKit.ACCENT if i == 0 else UiKit.TEXT, fade))
+		else:
+			compass.draw_line(Vector2(x, 10), Vector2(x, 20 if i % 3 else 24), Color(1, 1, 1, 0.55 * fade), 1.5)
+	compass.draw_colored_polygon([Vector2(-5, -2), Vector2(5, -2), Vector2(0, 5)], UiKit.ACCENT)
+	for m in _marks():
+		var to: Vector3 = m[0] - world.me.global_position
+		var a := wrapf(atan2(to.x, -to.z) - face, -PI, PI)
+		var x := clampf(a / see, -1.0, 1.0) * half
+		compass.draw_circle(Vector2(x, 34), 5.5, Color(0, 0, 0, 0.6))
+		compass.draw_circle(Vector2(x, 34), 4.0, m[1])
+		compass.draw_string_outline(font, Vector2(x - 60, 56), "%s %dm" % [m[2], int(Vector2(to.x, to.z).length())], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, 5, Color(0, 0, 0, 0.7))
+		compass.draw_string(font, Vector2(x - 60, 56), "%s %dm" % [m[2], int(Vector2(to.x, to.z).length())], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, m[1])
+
+const MAP_SIZE := 390.0        # half the sheet, pixels
+
+func _on_map(p: Vector3) -> Vector2:
+	return Vector2(p.x, p.z) * (MAP_SIZE - 14.0) / Data.MAP_HALF
+
+func _draw_map() -> void:
+	var font := ThemeDB.fallback_font
+	var ink := Color("3d3226")
+	var k := (MAP_SIZE - 14.0) / Data.MAP_HALF
+	map.draw_rect(Rect2(-MAP_SIZE - 6, -MAP_SIZE - 2, MAP_SIZE * 2 + 16, MAP_SIZE * 2 + 16), Color(0, 0, 0, 0.45))
+	map.draw_rect(Rect2(-MAP_SIZE, -MAP_SIZE, MAP_SIZE * 2, MAP_SIZE * 2), Color("d9c9a0"))
+	# folds and stains of a map that has been in a glovebox for years
+	for i in 14:
+		var c := Vector2(sin(i * 12.99) * 0.8, cos(i * 78.2) * 0.8) * MAP_SIZE
+		map.draw_circle(c, 40.0 + 22.0 * (i % 4), Color(0.45, 0.32, 0.15, 0.045))
+	for i in [-1, 1]:
+		map.draw_line(Vector2(i * MAP_SIZE / 3, -MAP_SIZE), Vector2(i * MAP_SIZE / 3, MAP_SIZE), Color(0.35, 0.25, 0.12, 0.25), 2.0)
+	map.draw_line(Vector2(-MAP_SIZE, 0), Vector2(MAP_SIZE, 0), Color(0.35, 0.25, 0.12, 0.25), 2.0)
+	map.draw_rect(Rect2(-MAP_SIZE + 14, -MAP_SIZE + 14, MAP_SIZE * 2 - 28, MAP_SIZE * 2 - 28), ink, false, 2.0)
+	# land: corn, oval, dam, then roads and buildings
+	map.draw_rect(Rect2(Outskirts.CORN.position * k, Outskirts.CORN.size * k), Color("b7a24a"))
+	for i in 10:
+		var x: float = (Outskirts.CORN.position.x + 2.5 + i * 4.5) * k
+		map.draw_line(Vector2(x, Outskirts.CORN.position.y * k), Vector2(x, Outskirts.CORN.end.y * k), Color("8f7d35"), 1.0)
+	map.draw_set_transform(_on_map(Outskirts.OVAL), 0.0, Vector2(1.0, 0.8))
+	map.draw_circle(Vector2.ZERO, 24.0 * k, Color("a9b678"))
+	map.draw_arc(Vector2.ZERO, 24.0 * k, 0, TAU, 48, ink, 1.5, true)
+	map.draw_set_transform(Vector2.ZERO)
+	map.draw_circle(_on_map(Nature.DAM), Nature.DAM_R * k, Color("7fa3a8"))
+	map.draw_arc(_on_map(Nature.DAM), Nature.DAM_R * k, 0, TAU, 32, ink, 1.0, true)
+	var edge := MAP_SIZE - 15.0
+	for w in [[9.0, ink], [6.5, Color("efe5c4")]]:
+		map.draw_line(Vector2(-edge, 0), Vector2(edge, 0), w[1], w[0])
+		map.draw_line(Vector2(0, -edge), Vector2(0, edge), w[1], w[0] * 0.8)
+	for h in world.town.houses:
+		var q := Rect2(_on_map(h.position), Vector2(h.W, h.D) * k)
+		if h.fallen:
+			map.draw_rect(q, ink, false, 1.5)
+		else:
+			map.draw_rect(q, Color("7a4a35") if h.home else Color("5b5346"))
+			map.draw_rect(q, ink, false, 1.0)
+	for p in world.pieces.values():
+		if p.kind == "floor" or p.pid.begins_with("w"):
+			map.draw_circle(_on_map(p.global_position), 2.0, Color("4d7a3a"))
+	for pl in Outskirts.PLACES:
+		map.draw_string(font, Vector2(pl[1], pl[2]) * k + Vector2(-80, 5), pl[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 14, ink)
+	for i in 4:                                    # compass rose
+		var d: Vector2 = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][i]
+		var c := Vector2(MAP_SIZE - 62, -MAP_SIZE + 66)
+		map.draw_colored_polygon([c + d * 24, c + d.orthogonal() * 5, c - d.orthogonal() * 5], ink if i == 0 else Color("8a7a5c"))
+	map.draw_string(font, Vector2(MAP_SIZE - 82, -MAP_SIZE + 38), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, ink)
+	for m in _marks():
+		var c := _on_map(m[0])
+		map.draw_circle(c, 7.0, ink)
+		map.draw_circle(c, 5.0, m[1])
+		map.draw_string(font, c + Vector2(-60, -10), m[2], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color("8c2f1c"))
+	var me := _on_map(world.me.global_position)
+	var f := Vector2(-sin(world.me.look.x), -cos(world.me.look.x))
+	map.draw_colored_polygon([me + f * 13, me - f * 8 + f.orthogonal() * 8, me - f * 4, me - f * 8 - f.orthogonal() * 8], Color("b8321f"))
+	map.draw_string(font, Vector2(-MAP_SIZE + 28, MAP_SIZE - 26), "M puts the map away", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("6b5a42"))
 
 func hit_marker(head: bool) -> void:
 	_marker = 0.25
@@ -278,25 +433,124 @@ func _make_craft() -> void:
 	craft_panel.visible = false
 	root.add_child(craft_panel)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 48)
+	h.add_theme_constant_override("separation", 36)
 	craft_panel.add_child(h)
-	inv_box = VBoxContainer.new()
-	inv_box.custom_minimum_size = Vector2(400, 520)
-	rec_box = VBoxContainer.new()
-	rec_box.custom_minimum_size = Vector2(560, 520)
-	h.add_child(inv_box)
-	h.add_child(rec_box)
+	inv_box = _column(h, 350)
+	rec_box = _column(h, 470)
+	skill_box = _column(h, 340)
+
+## A list that scrolls when it gets long.
+func _column(into: Control, wide: float) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(wide, 600)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	into.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	return v
+
+func _fill_skills() -> void:
+	var p := world.me
+	skill_box.add_child(UiKit.label("Skills", 28, UiKit.ACCENT))
+	skill_box.add_child(UiKit.label("Level %d   %d of %d XP" % [p.level, p.xp, Data.xp_for(p.level)], 18))
+	skill_box.add_child(UiKit.label("%d point%s to spend" % [p.points, "" if p.points == 1 else "s"] if p.points else "Zombies, searching and building give XP", 16, UiKit.ACCENT if p.points else UiKit.DIM))
+	for id in Data.SKILLS:
+		var h := HBoxContainer.new()
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var n: int = p.skills.get(id, 0)
+		v.add_child(UiKit.label("%s   %d/3" % [Data.SKILLS[id].name, n], 20, UiKit.ACCENT if n else UiKit.TEXT))
+		var t := UiKit.label(Data.SKILLS[id].text, 15, UiKit.DIM)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.custom_minimum_size.x = 230
+		v.add_child(t)
+		h.add_child(v)
+		var b := UiKit.button("Learn", func(): p.learn(id))
+		b.disabled = p.points <= 0 or n >= 3
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(b)
+		skill_box.add_child(h)
+	skill_box.add_child(UiKit.label("%d zombies down" % p.kills, 16, UiKit.DIM))
+
+# --- storage chest ------------------------------------------------------
+
+func _make_chest() -> void:
+	chest_panel = PanelContainer.new()
+	chest_panel.set_anchors_preset(Control.PRESET_CENTER)
+	chest_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	chest_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	chest_panel.visible = false
+	root.add_child(chest_panel)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 48)
+	chest_panel.add_child(h)
+	chest_box = _column(h, 430)
+	bag_box = _column(h, 430)
+
+func open_chest(pid: String) -> void:
+	chest_id = pid
+	_craft_key = ""
+	chest_panel.visible = true
+	_fill_chest()
+	_mouse()
+
+func _fill_chest() -> void:
+	var c: Piece = world.pieces.get(chest_id)
+	if c == null or c.global_position.distance_to(world.me.global_position) > 5.0:
+		close_panels()
+		return
+	var p := world.me
+	var key := str(c.store) + str(p.items)
+	if key == _craft_key:
+		return
+	_craft_key = key
+	for side in [[chest_box, c.store, "In the chest", "Take", -1], [bag_box, p.items, "Your bag", "Put", 1]]:
+		var box: VBoxContainer = side[0]
+		for n in box.get_children():
+			n.queue_free()
+		box.add_child(UiKit.label(side[2], 28, UiKit.ACCENT))
+		if side[1].is_empty():
+			box.add_child(UiKit.label("Empty", 18, UiKit.DIM))
+		for id in Data.ITEMS:
+			var n: int = side[1].get(id, 0)
+			if n <= 0 or (side[4] == 1 and id == "hatchet"):
+				continue
+			var h := HBoxContainer.new()
+			var l := UiKit.label("%s  x%d" % [Data.ITEMS[id].name, n])
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(l)
+			var some := mini(n, Data.ITEMS[id].drop)
+			if some < n:
+				h.add_child(UiKit.button("%s %d" % [side[3], some], func(): _move(id, some * side[4])))
+			h.add_child(UiKit.button("%s all" % side[3] if n > 1 else side[3], func(): _move(id, n * side[4])))
+			box.add_child(h)
+
+func _move(id: String, n: int) -> void:
+	if n > 0:
+		n = mini(n, world.me.count(id))
+		if n == 0:
+			return
+		world.me.add(id, -n)
+	elif Data.ITEMS[id].has("weapon"):
+		n = -1
+		if world.me.count(id) > 0:
+			toast("You already have one")
+			return
+	world.rpc_id(1, "req_chest", chest_id, id, n)
 
 func _fill_craft() -> void:
 	var p := world.me
 	var near := {"workbench": world.piece_kind_near(p.global_position, "workbench", 4.0), "campfire": world.piece_kind_near(p.global_position, "campfire", 4.0)}
-	var key := str(p.items) + str(near)
+	var key := str(p.items) + str(near) + str([p.level, p.xp, p.points, p.skills])
 	if key == _craft_key:
 		return
 	_craft_key = key
-	for b in [inv_box, rec_box]:
+	for b in [inv_box, rec_box, skill_box]:
 		for c in b.get_children():
 			c.queue_free()
+	_fill_skills()
 	inv_box.add_child(UiKit.label("Your bag", 28, UiKit.ACCENT))
 	for id in Data.ITEMS:
 		var n: int = p.count(id)
@@ -331,7 +585,7 @@ func _fill_craft() -> void:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(b)
 		rec_box.add_child(h)
-	rec_box.add_child(UiKit.label("Walls, traps, workbench and campfire are in build mode (B).", 16, UiKit.DIM))
+	rec_box.add_child(UiKit.label("Walls, traps, turrets, chests and the rest\nare in build mode (B).", 16, UiKit.DIM))
 
 # --- pause panel --------------------------------------------------------
 
@@ -351,6 +605,8 @@ func _make_pause() -> void:
 	v.add_child(UiKit.label("Zombie Survival", 30, UiKit.ACCENT))
 	if not Game.solo and multiplayer.is_server():
 		v.add_child(UiKit.label("Friends join at  %s" % Game.lan_ip(), 20))
+	if Game.save_slot:
+		v.add_child(UiKit.label("Saves by itself every minute\nand when you leave (slot %d)" % Game.save_slot, 16, UiKit.DIM))
 	v.add_child(UiKit.button("Keep playing", func(): _toggle_pause(), true))
 	v.add_child(UiKit.settings_box())
 	v.add_child(UiKit.button("Graphics", _show_graphics, true))
@@ -382,15 +638,18 @@ func _toggle_pause() -> void:
 	pause_panel.visible = not pause_panel.visible
 	_hide_graphics()
 	craft_panel.visible = false
+	chest_panel.visible = false
+	map.visible = false
 	_mouse()
 
 func panel_open() -> bool:
-	return pause_panel.visible or craft_panel.visible or gfx_panel != null and gfx_panel.visible
+	return pause_panel.visible or craft_panel.visible or chest_panel.visible or gfx_panel != null and gfx_panel.visible
 
 func close_panels() -> void:
 	_hide_graphics()
 	pause_panel.visible = false
 	craft_panel.visible = false
+	chest_panel.visible = false
 	_mouse()
 
 func _mouse() -> void:
@@ -403,13 +662,23 @@ func _input(e: InputEvent) -> void:
 	if not e.is_pressed() or e.is_echo() or world.me == null:
 		return
 	if e.is_action("menu") or e.is_action("help"):
-		if craft_panel.visible:
+		if craft_panel.visible or chest_panel.visible:
 			close_panels()
+		elif map.visible:
+			map.visible = false
 		else:
 			_toggle_pause()
 		get_viewport().set_input_as_handled()
+	elif chest_panel.visible and (e.is_action("craft") or e.is_action("interact")):
+		close_panels()
+		get_viewport().set_input_as_handled()
+	elif e.is_action("map") and not panel_open():
+		map.visible = not map.visible
+		Game.play("cloth", -10.0)
+		get_viewport().set_input_as_handled()
 	elif e.is_action("craft") and not pause_panel.visible and not (gfx_panel and gfx_panel.visible) and world.me.alive():
 		craft_panel.visible = not craft_panel.visible
+		map.visible = false
 		_craft_key = ""
 		_mouse()
 		get_viewport().set_input_as_handled()
@@ -443,6 +712,17 @@ func _process(delta: float) -> void:
 		prompt_l.text = "You're down! A friend can hold E to help you up. %d" % ceili(p.down_time)
 	if craft_panel.visible:
 		_fill_craft()
+	if chest_panel.visible:
+		_fill_chest()
+	if map.visible:
+		map.queue_redraw()
+	compass.queue_redraw()
+	if p.seat == 0 and not panel_open():
+		prompt_l.text = "" if _drive_t > 8.0 else "W S drive    A D steer    Space brake\nF lights    Click horn    E get out"
+		_drive_t += delta
+	elif p.seat < 0:
+		_drive_t = 0.0
+	banner_t.get_parent().visible = not map.visible
 	_t -= delta
 	if _t > 0.0:
 		return
@@ -451,7 +731,9 @@ func _process(delta: float) -> void:
 	clock_l.text = "Day %d   %02d:%02d" % [world.day, mins / 60, mins % 60]
 	var night := Data.is_night(world.clock)
 	sub_l.text = ("Horde night" if Data.is_horde_night(world.day if world.clock > 12 else world.day) else "Night") if night else ("Horde tonight at 20:00" if Data.is_horde_night(world.day) else "Quiet night ahead")
+	bars.hp.max_value = p.max_hp()
 	bars.hp.value = p.hp
+	level_l.text = "Level %d%s" % [p.level, "   Tab: skill point to spend" if p.points else ""]
 	bars.stamina.value = p.stamina
 	bars.hunger.value = p.hunger
 	bars.thirst.value = p.thirst
@@ -459,7 +741,14 @@ func _process(delta: float) -> void:
 	gun_l.text = Data.ITEMS[p.weapon].name + ("  reloading" if p.reload_t > 0.0 else "")
 	ammo_l.text = "" if w.has("melee") else "%d / %d" % [p.mags[p.weapon], p.count(w.ammo)]
 	ammo_l.visible = not w.has("melee")
-	quick_l.text = "Wood %d   Scrap %d   Cloth %d   Electronics %d\n5 Bandage %d   6 Food %d   7 Water %d" % [p.count("wood"), p.count("scrap"), p.count("cloth"), p.count("parts"), p.count("bandage"), p.count("food") + p.count("stew"), p.count("water")]
+	quick_l.text = "Wood %d   Scrap %d   Cloth %d   Electronics %d\n5 Bandage %d   6 Food %d   7 Water %d" % [p.count("wood"), p.count("scrap"), p.count("cloth"), p.count("parts"), p.count("bandage"), p.count("food") + p.count("stew") + p.count("veg"), p.count("water")]
+	if p.count("molotov") > 0:
+		quick_l.text += "   Q Fire bottle %d" % p.count("molotov")
+	if p.seat == 0:
+		gun_l.text = "The ute"
+		ammo_l.text = "%d km/h" % int(absf(world.ute.speed) * 3.6)
+		ammo_l.visible = true
+		quick_l.text = "Fuel %d%%%s" % [ceili(world.ute.fuel), "   Out of fuel! Pour a can in at the back" if world.ute.fuel <= 0.0 else ""]
 	build_bar.visible = p.build_mode
 	if p.build_mode:
 		for i in build_row.get_child_count():

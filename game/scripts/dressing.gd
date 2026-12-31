@@ -22,6 +22,9 @@ func build(p_town: TownMap) -> void:
 	_outbreak()
 	_landmarks()
 	_street_lamps()
+
+## Called once the outskirts have added their share.
+func finish() -> void:
 	for k in _areas:
 		add_child(_areas[k].node())
 	_areas.clear()
@@ -746,7 +749,7 @@ func _street() -> void:
 	_paint_words(ib + Vector3(0, 0.72, 0.385), 0, "ICE", 110, Color("2f6c96"))
 	_solid(ib, Vector3(1.3, 1.2, 0.75))
 	# paper and tins along the gutters
-	for i in range(-9, 10):
+	for i in range(-15, 16):
 		var g := _at(Vector3(i * 9, 0, 5)).rng
 		_litter(Vector3(i * 9.0 + g.randf_range(-3, 3), 0.02, 4.8 * (1 if i % 2 else -1)), 1.5, 4)
 	_litter(Vector3(16, 0.02, -8.5), 4.0, 16)
@@ -956,8 +959,8 @@ func _landmarks() -> void:
 	add_child(red)
 	_lamps.append({"light": red, "bulb": _bulb(red.position, 0.16, Color("ff3a24")), "base": 2.0, "faulty": 3, "seed": 1.0})
 	# something is still burning out past the hills
-	_smoke_column(Vector3(-128, 6, -86), 1.0)
-	_smoke_column(Vector3(96, 8, -146), 1.25)
+	_smoke_column(Vector3(-186, 8, -96), 1.1)
+	_smoke_column(Vector3(96, 10, -205), 1.35)
 	# billboard on the way in
 	var bb := Vector3(-72, 0, -9.0)
 	k = _kit(bb, 62)
@@ -993,7 +996,7 @@ func _bulb(p: Vector3, r: float, col: Color) -> MeshInstance3D:
 	return m
 
 func _street_lamps() -> void:
-	for i in range(-4, 5):
+	for i in range(-6, 7):
 		var x := i * 24.0 + 6
 		var k := _kit(Vector3(x, 0, 7.4))
 		k.rod(LP.METAL, Vector3(0, 5.6, -0.1), Vector3(0, 6.2, -1.6), 0.035, Color("858b8a"))
@@ -1001,7 +1004,7 @@ func _street_lamps() -> void:
 		# posters and staples on the pole
 		if i in [-1, 0, 1]:
 			_poster(Vector3(x, 1.65, 7.4 - 0.18), 180, ["MISSING", "WARNING", "MISSING"][i + 1], ["Have you seen\nmy brother?", "Do not approach\nthe sick", "Please call\nhome, Tess"][i + 1])
-		if i in [-3, 2, 4]:
+		if i in [-5, -3, 2, 4, 6]:
 			continue                 # dead ones
 		var l := SpotLight3D.new()
 		l.light_color = Color("ffc07a")
