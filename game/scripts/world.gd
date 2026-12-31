@@ -2056,7 +2056,7 @@ func _roll_loot(kind: String) -> Dictionary:
 func _wake_haunts() -> void:
 	for i in Outskirts.HAUNTS.size():
 		var h: Dictionary = Outskirts.HAUNTS[i]
-		if _visited.has(i) or nearest_dist(h.at) > 48.0 or nearest_dist(h.at) < 18.0:
+		if _visited.has(i) or nearest_dist(h.at) > (78.0 if h.at.length() > 90.0 else 48.0) or nearest_dist(h.at) < 18.0:
 			continue
 		_visited[i] = true
 		for type in h.who:

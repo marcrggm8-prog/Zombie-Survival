@@ -303,14 +303,17 @@ func _draw_compass() -> void:
 		else:
 			compass.draw_line(Vector2(x, 10), Vector2(x, 20 if i % 3 else 24), Color(1, 1, 1, 0.55 * fade), 1.5)
 	compass.draw_colored_polygon([Vector2(-5, -2), Vector2(5, -2), Vector2(0, 5)], UiKit.ACCENT)
+	var used := []
 	for m in _marks():
 		var to: Vector3 = m[0] - world.me.global_position
 		var a := wrapf(atan2(to.x, -to.z) - face, -PI, PI)
 		var x := clampf(a / see, -1.0, 1.0) * half
 		compass.draw_circle(Vector2(x, 34), 5.5, Color(0, 0, 0, 0.6))
 		compass.draw_circle(Vector2(x, 34), 4.0, m[1])
-		compass.draw_string_outline(font, Vector2(x - 60, 56), "%s %dm" % [m[2], int(Vector2(to.x, to.z).length())], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, 5, Color(0, 0, 0, 0.7))
-		compass.draw_string(font, Vector2(x - 60, 56), "%s %dm" % [m[2], int(Vector2(to.x, to.z).length())], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, m[1])
+		var row := used.filter(func(u): return absf(u - x) < 95.0).size()       # labels that would touch go underneath
+		used.append(x)
+		compass.draw_string_outline(font, Vector2(x - 60, 56 + row * 17), "%s %dm" % [m[2], int(Vector2(to.x, to.z).length())], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, 5, Color(0, 0, 0, 0.7))
+		compass.draw_string(font, Vector2(x - 60, 56 + row * 17), "%s %dm" % [m[2], int(Vector2(to.x, to.z).length())], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, m[1])
 
 const MAP_SIZE := 390.0        # half the sheet, pixels
 
@@ -356,13 +359,26 @@ func _draw_map() -> void:
 	for p in world.pieces.values():
 		if p.kind == "floor" or p.pid.begins_with("w"):
 			map.draw_circle(_on_map(p.global_position), 2.0, Color("4d7a3a"))
+	var crash := _on_map(Outskirts.HELI)
+	for d in [Vector2(1, 1), Vector2(1, -1)]:
+		map.draw_line(crash - d * 8, crash + d * 8, Color("8c2f1c"), 3.0, true)
+	for c in [Vector2(-8, 3), Vector2(8, 3), Vector2(0, -7)]:
+		var t: Vector2 = _on_map(Outskirts.CAMP) + c
+		map.draw_colored_polygon([t + Vector2(0, -7), t + Vector2(8, 5), t + Vector2(-8, 5)], Color("5c6243"))
+	for i in 3:
+		map.draw_circle(Vector2(76 + i * 6, -46) * k, 7.0, ink)
+		map.draw_circle(Vector2(76 + i * 6, -46) * k, 5.5, Color("c9bfa8"))
+	for i in 4:
+		map.draw_rect(Rect2(_on_map(Vector3(-128 + i * 7.0, 0, 20.0 + 7.0 * (i % 2))), Vector2(12, 6)), Color("f1ead2"))
+		map.draw_rect(Rect2(_on_map(Vector3(-128 + i * 7.0, 0, 20.0 + 7.0 * (i % 2))), Vector2(12, 6)), ink, false, 1.0)
 	for pl in Outskirts.PLACES:
+		map.draw_string_outline(font, Vector2(pl[1], pl[2]) * k + Vector2(-80, 5), pl[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 14, 5, Color("d9c9a0"))
 		map.draw_string(font, Vector2(pl[1], pl[2]) * k + Vector2(-80, 5), pl[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 14, ink)
 	for i in 4:                                    # compass rose
 		var d: Vector2 = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][i]
-		var c := Vector2(MAP_SIZE - 62, -MAP_SIZE + 66)
+		var c := Vector2(110, -MAP_SIZE + 66)
 		map.draw_colored_polygon([c + d * 24, c + d.orthogonal() * 5, c - d.orthogonal() * 5], ink if i == 0 else Color("8a7a5c"))
-	map.draw_string(font, Vector2(MAP_SIZE - 82, -MAP_SIZE + 38), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, ink)
+	map.draw_string(font, Vector2(90, -MAP_SIZE + 38), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, ink)
 	for m in _marks():
 		var c := _on_map(m[0])
 		map.draw_circle(c, 7.0, ink)
@@ -453,7 +469,7 @@ func _column(into: Control, wide: float) -> VBoxContainer:
 func _fill_skills() -> void:
 	var p := world.me
 	skill_box.add_child(UiKit.label("Skills", 28, UiKit.ACCENT))
-	skill_box.add_child(UiKit.label("Level %d   %d of %d XP" % [p.level, p.xp, Data.xp_for(p.level)], 18))
+	skill_box.add_child(UiKit.label("Level %d   %d of %d XP" % [p.level + 1, p.xp, Data.xp_for(p.level)], 18))
 	skill_box.add_child(UiKit.label("%d point%s to spend" % [p.points, "" if p.points == 1 else "s"] if p.points else "Zombies, searching and building give XP", 16, UiKit.ACCENT if p.points else UiKit.DIM))
 	for id in Data.SKILLS:
 		var h := HBoxContainer.new()
@@ -733,7 +749,7 @@ func _process(delta: float) -> void:
 	sub_l.text = ("Horde night" if Data.is_horde_night(world.day if world.clock > 12 else world.day) else "Night") if night else ("Horde tonight at 20:00" if Data.is_horde_night(world.day) else "Quiet night ahead")
 	bars.hp.max_value = p.max_hp()
 	bars.hp.value = p.hp
-	level_l.text = "Level %d%s" % [p.level, "   Tab: skill point to spend" if p.points else ""]
+	level_l.text = "Level %d%s" % [p.level + 1, "   Tab: skill point to spend" if p.points else ""]
 	bars.stamina.value = p.stamina
 	bars.hunger.value = p.hunger
 	bars.thirst.value = p.thirst

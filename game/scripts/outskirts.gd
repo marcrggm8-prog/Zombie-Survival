@@ -10,8 +10,8 @@ const OVAL := Vector3(-114, 0, 110)
 const CORN := Rect2(98, 100, 46, 42)
 
 ## Names for the paper map.
-const PLACES := [["YOUR BLOCK", 16, 23], ["Servo", -30, -18], ["Store", 16, -18], ["Police", 42, -19.5], ["Clinic", 64.5, -21], ["Mechanic", -60, -24], ["School", -6, -70],
-	["Farm", 40, 68], ["Dam", 82, 74], ["Silos", 82, -45], ["Hardware", 114, -21], ["Caravan park", -124, 28], ["Footy oval", -114, 110], ["Corn field", 121, 121], ["Crash site", 116, -116], ["Army camp", -118, -116]]
+const PLACES := [["YOUR BLOCK", 16, 40], ["Servo", -30, -29], ["Store", 16, -29], ["Police", 42, -29], ["Clinic", 64.5, -32], ["Mechanic", -60, -35], ["School", -6, -80],
+	["Farm", 38, 60], ["Dam", 82, 74], ["Silos", 82, -55], ["Hardware", 114, -32], ["Caravan park", -121, 44], ["Footy oval", -114, 110], ["Corn field", 121, 121], ["Crash site", 116, -126], ["Army camp", -118, -128]]
 
 ## Who hangs about where. They turn up when someone comes near, once a day.
 const HAUNTS := [
@@ -392,7 +392,10 @@ func _oval() -> void:
 	bk.slab(LP.PLASTIC, Vector3(0, 0.22, 0), Vector3(0.7, 0.42, 0.42), Color("2f6c96"), 0.03); bk.slab(LP.PLASTIC, Vector3(0.1, 0.46, 0.05), Vector3(0.72, 0.07, 0.44), white, 0.02, Basis(Vector3.UP, 0.4))
 	var ball := d._kit(OVAL + Vector3(2.0, 0.09, 3.0))
 	ball.ball(LP.LEATHER, Vector3.ZERO, Vector3(0.145, 0.09, 0.09), Color("a33a28"), 12)
-	d._paint_words(Vector3(-99, 2.62, 129.48), 180, "PINEBROOK MAGPIES", 80, Color("f4ecd8"))
+	var sb := d._kit(Vector3(-99, 2.25, 129.30))
+	sb.box(LP.PAINT, Vector3.ZERO, Vector3(5.4, 0.52, 0.05), Color("1d2230"))
+	sb.box(LP.PAINT, Vector3(0, 0, -0.01), Vector3(5.24, 0.38, 0.05), Color("26304a"))
+	d._paint_words(Vector3(-99, 2.25, 129.255), 180, "PINEBROOK MAGPIES", 80, Color("f4ecd8"))
 	d._litter_inside(-99, 136.5, 10, 7, 16)
 	d._counter(-96.4, 135.0, -90, 2.4)
 

@@ -190,6 +190,10 @@ func _ready() -> void:
 		["servo_front", 1, 8.5, Vector3(-19.5, 0.1, -4.5), Vector3(-32, 1.6, -14)], ["store_in", 1, 9.5, Vector3(17.5, 0.1, -13.2), Vector3(16, 0.9, -20)], ["police_in", 1, 9.5, Vector3(41.0, 0.1, -16.0), Vector3(37, 0.9, -22)],
 		["class", 1, 9.5, Vector3(-14.2, 0.1, -67.6), Vector3(-7.5, 1.1, -73.5)], ["silos", 1, 17.8, Vector3(55, 0.1, -27), Vector3(84, 9, -46)], ["mast", 1, 9.0, Vector3(-52, 0.1, -36), Vector3(-72, 9, -64)],
 		["billboard", 1, 9.0, Vector3(-61, 0.1, -3.6), Vector3(-72, 2.6, -9)], ["help", 1, 18.5, Vector3(12, 0.1, 5.5), Vector3(2, 0.6, -14)], ["night_street", 1, 22.0, Vector3(3.5, 0.1, 5.5), Vector3(-26, 2.5, -8)],
+		["clinic", 1, 9.5, Vector3(60, 0.1, -3.5), Vector3(66, 1.8, -16)], ["clinic_in", 1, 9.5, Vector3(63.5, 0.1, -16.6), Vector3(60, 1.0, -25)], ["hardware", 1, 9.0, Vector3(103, 0.1, -4.0), Vector3(118, 1.6, -18)],
+		["timber", 1, 9.0, Vector3(120.5, 0.1, -8.5), Vector3(128, 1.2, -21)], ["caravans", 1, 16.8, Vector3(-109, 0.1, 14), Vector3(-130, 1.3, 30)], ["oval", 1, 17.2, Vector3(-86, 0.1, 96), Vector3(-114, 2.0, 118)], ["club", 1, 9.5, Vector3(-101, 0.1, 124), Vector3(-97, 1.8, 134)],
+		["corn", 1, 18.2, Vector3(101, 0.1, 94), Vector3(122, 1.2, 118)], ["corn_in", 1, 18.4, Vector3(121, 0.1, 118), Vector3(124, 1.4, 124)], ["heli", 1, 17.6, Vector3(104, 0.1, -107), Vector3(118, 1.6, -118)],
+		["camp", 1, 17.0, Vector3(-103, 0.1, -103), Vector3(-120, 2.0, -118)], ["tower", 1, 17.0, Vector3(-108, 0.1, -106), Vector3(-126, 4.5, -124)], ["ute_ours", 1, 9.0, Vector3(-11.5, 0.1, -6.8), Vector3(-16.8, 0.5, -11.2)],
 		["fire", 1, 22.0, Vector3(6.6, 0.1, -5.6), Vector3(3.0, 1.0, -11)], ["shed", 1, 9.5, Vector3(-57.5, 0.1, -19.6), Vector3(-65, 1.0, -26)]]:
 		if not want(k[0]):
 			continue
@@ -224,6 +228,114 @@ func _ready() -> void:
 			w.town.nature.water._view.get_texture().get_image().save_png(out + "/mirror.png")
 	w.me.view.visible = true
 	w.hud.visible = true
+	# the new things in use
+	w.clock = 10.0
+	w._was_night = false
+	if want("drive"):
+		clear()
+		w.ute.fixed = true
+		w.ute.place(Vector3(20, 0.05, -1.8), PI / 2)
+		w.set_seats([1, 0, 0, 0])
+		for i in 3:
+			pose("walker", Vector3(6 - i * 3.0, 0, -2.5 + i * 1.5), 60 + i)
+		w.ute.speed = 11.0
+		w.ute.set_physics_process(false)
+		await frames(10)
+		await snap("drive")
+		w.set_seats([0, 0, 0, 0])
+		w.ute.speed = 0.0
+	if want("newcomers"):
+		clear()
+		w.clock = 16.6
+		look(Vector3(10, 0.1, 2.4), Vector3(4, 1.0, 1.6))
+		var n := [["crawler", Vector3(6.6, 0, 0.9)], ["bloater", Vector3(5.2, 0, 3.6)], ["riot", Vector3(5.0, 0, 1.9)], ["spitter", Vector3(4.4, 0, 0.0)], ["bloater", Vector3(1.0, 0, -0.8)], ["riot", Vector3(0.0, 0, 3.0)]]
+		for i in n.size():
+			pose(n[i][0], n[i][1], 40 + i)
+		w.me.items.bat = 1
+		w.me.equip("bat")
+		await frames(10)
+		await snap("newcomers")
+	if want("mate_ute"):
+		clear()
+		w.clock = 19.2
+		w._add_player(57, "Mate")
+		w._add_player(58, "Shotgun rider")
+		for id in [57, 58]:
+			w.players[id].apply_net(Vector3(20, 0, -1.8), Vector2(1.2, 0), 1 if id == 57 else 2, 0, 80)
+		w.ute.set_physics_process(false)
+		w.ute.place(Vector3(20, 0.02, -1.8), PI / 2 - 0.2)
+		w.set_seats([57, 0, 0, 58])
+		w.ute.lights = true
+		look(Vector3(14.0, 0.1, 2.6), Vector3(19, 1.0, -1.8))
+		w.me.equip("bat")
+		await frames(12)
+		await snap("mate_ute")
+		w.set_seats([0, 0, 0, 0])
+		w._peer_left(57)
+		w._peer_left(58)
+	if want("drop"):
+		clear()
+		w.clock = 10.0
+		look(Vector3(30, 0.1, 44), Vector3(24, 3, 54))
+		w.drop_in(1, Vector3(24, 0, 54), 99.0)
+		w.drop_in(2, Vector3(12, 0, 62), 9.0)
+		w.me.equip("rifle")
+		await frames(16)
+		await snap("drop")
+	if want("map"):
+		w.ute.fixed = true
+		w.hud.map.visible = true
+		await frames(5)
+		await snap("map")
+		w.hud.map.visible = false
+	if want("scope"):
+		clear()
+		look(Vector3(0, 0.1, 3), Vector3(-40, 1.5, 0))
+		pose("riot", Vector3(-28, 0, 1.2), 70)
+		pose("walker", Vector3(-31, 0, 2.6), 71)
+		w.me.items.rifle = 1
+		w.me.mags.rifle = 5
+		w.me.equip("rifle")
+		Input.action_press("aim")
+		await frames(26)
+		await snap("scope")
+		Input.action_release("aim")
+	if want("burn"):
+		clear()
+		w.clock = 21.5
+		w._was_night = true
+		look(Vector3(2, 0.1, 3), Vector3(-10, 1.0, -1))
+		w.hazard("fire", Vector3(-6, 0.03, 0.4), 2.7, 60.0, 0)
+		w.hazard("goo", Vector3(-3, 0.03, 3.2), 1.3, 60.0, 0)
+		var kinds := ["walker", "bloater", "spitter", "crawler", "riot"]
+		for i in 5:
+			pose(kinds[i], [Vector3(-6.5, 0, 0.2), Vector3(-9, 0, -1.8), Vector3(-10, 0, 2.6), Vector3(-2.6, 0, 1.2), Vector3(-8, 0, 3.4)][i], 80 + i)
+		w.me.items.molotov = 2
+		w.me.items.shotgun = 1
+		w.me.equip("shotgun")
+		await frames(40, 30)
+		await snap("burn")
+	if want("yard_new"):
+		clear()
+		w.clock = 21.0
+		w._was_night = true
+		var cx := 4
+		for k in ["turret", "garden", "tank", "chest", "wire", "wire", "flood"]:
+			w.add_piece(k, [4, 6, 8, 9, 3, 4, 7][w.pieces.size() % 7] if false else cx, 0, 11 if k != "wire" else 10, 0 if k != "chest" else 1, false, true)
+			cx += 1
+		for p in w.pieces.values():
+			p.set_num({"garden": 1.0, "turret": 40.0}.get(p.kind, 0.0))
+		look(Vector3(16.5, 0.1, 29.0), Vector3(22, 0.8, 35))
+		await frames(14)
+		await snap("yard_new")
+	if want("chest"):
+		w.add_piece("chest", 3, 0, 13, 0, false, true)
+		look(Vector3(10.5, 0.1, 43), Vector3(10.5, 0.4, 40.5))
+		w.pieces["o:3:0:13:0"].store = {"wood": 40, "scrap": 22, "ammo_9mm": 60, "food": 3}
+		w.hud.open_chest("o:3:0:13:0")
+		await frames(5)
+		await snap("chest")
+		w.hud.close_panels()
 	# sky and weather: [name, day, clock, look from, look at, rain]
 	for k in [["sky_morning", 1, 7.2, Vector3(0, 0.1, 20), Vector3(60, 14, 10), -1.0], ["sky_noon", 1, 11.0, Vector3(5, 0.1, 5.5), Vector3(-30, 14, -20), -1.0],
 		["sky_sunset", 1, 19.7, Vector3(3, 0.1, 5.5), Vector3(-30, 8, 12), -1.0], ["sky_stars", 1, 23.5, Vector3(0, 0.1, 40), Vector3(-5, 30, 75), -1.0],

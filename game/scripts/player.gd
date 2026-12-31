@@ -168,7 +168,7 @@ func gain(n: int) -> void:
 		level += 1
 		points += 1
 		Game.play("level", -4.0)
-		world.hud.toast("Level %d! Press Tab to pick a skill" % level, 5.0)
+		world.hud.toast("Level %d! Press Tab to pick a skill" % (level + 1), 5.0)
 
 func learn(id: String) -> void:
 	if points > 0 and skills.get(id, 0) < 3:
@@ -662,6 +662,8 @@ func _process(delta: float) -> void:
 	var eye_y := 1.05 if crouching else EYE
 	if downed:
 		eye_y = 0.45
+	elif seat in [0, 1]:
+		eye_y += 0.10
 	bob += delta * shown_speed * 1.9
 	var amt := clampf(shown_speed / 6.0, 0.0, 1.0) * float(is_on_floor())
 	cam.position.y = lerpf(cam.position.y, eye_y + sin(bob * 2.0) * 0.025 * amt, minf(1.0, delta * 14.0))

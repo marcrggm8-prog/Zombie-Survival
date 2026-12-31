@@ -462,6 +462,9 @@ func _save_and_load(p: Player) -> void:
 	p.items = {"hatchet": 1, "pistol": 1, "wood": 33}
 	p.global_position = Vector3(20, 0.1, 40)
 	var was := [w.day, w.pieces.size(), p.level, p.skills.duplicate(), w.ute.global_position, w.town.walls.map(func(x): return x.hp), w.town.houses.map(func(x): return x.fallen)]
+	w.notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	ok(not SaveGame.read(2).is_empty(), "closing the window saves the game")
+	SaveGame.erase(2)
 	main.to_menu("")
 	await wait(0.3)
 	ok(not SaveGame.read(2).is_empty(), "leaving saves the game: %s" % SaveGame.describe(SaveGame.read(2)))

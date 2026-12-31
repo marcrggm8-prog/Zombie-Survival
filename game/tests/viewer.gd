@@ -82,6 +82,45 @@ func _stage(shot: String, s: Node3D, cam: Camera3D) -> void:
 				h.animate(0.3 + i, 2.0, true)
 				i += 1
 			_aim(cam, Vector3(0, 1.5, 4.8), Vector3(0, 1.05, 0), 50)
+		"specials":
+			var i := 0
+			for k in [["crawler", 0], ["spitter", 0], ["bloater", 0], ["riot", 0], ["bloater", 1], ["spitter", 1], ["crawler", 1]]:
+				var h := Humanoid.create(true, k[0], k[1])
+				h.position = Vector3((i - 3) * 1.05, 0, 0.9 if k[0] == "crawler" else 0.0)
+				h.rotation.y = PI + (0.5 if k[0] == "crawler" else 0.0) * (1 if i < 3 else -1)
+				h.scale = Vector3.ONE * Data.ZOMBIES[k[0]].scale
+				s.add_child(h)
+				h.animate(0.3 + i, 2.0, true)
+				i += 1
+			_aim(cam, Vector3(0, 1.6, 5.4), Vector3(0, 0.95, 0), 48)
+		"special_faces":
+			for i in 4:
+				var k: Array = [["spitter", 0], ["bloater", 0], ["riot", 0], ["bloater", 1]][i]
+				var h := Humanoid.create(true, k[0], k[1])
+				h.position = Vector3((i - 1.5) * 0.85, 0, 0)
+				h.rotation.y = PI + (i - 1.5) * 0.2
+				s.add_child(h)
+				h.animate(0.3, 0.0, false)
+			_aim(cam, Vector3(0, 1.5, 2.6), Vector3(0, 1.3, 0), 48)
+		"pieces":
+			var i := 0
+			for k in ["chest", "wire", "turret", "tank", "garden", "flood"]:
+				var p := Piece.new()
+				p.setup(k, 0, 0, 0, 0, false)
+				s.add_child(p)
+				p.set_num({"garden": 1.0, "turret": 5.0}.get(k, 0.0))
+				p.position = Vector3((i % 3 - 1) * 3.0, 0, 0.6 - (i / 3) * 3.0)
+				i += 1
+			_aim(cam, Vector3(0, 3.4, 6.8), Vector3(0, 0.75, -0.9), 50)
+		"arms":
+			var i := 0
+			for id in ["bat", "rifle", "molotov"]:
+				var g := WeaponArt.make(id)
+				g.position = [Vector3(-0.42, 1.0, 0), Vector3(0.10, 1.32, 0), Vector3(0.2, 1.05, 0)][i]
+				g.rotation.y = -PI / 2 + 0.35 if id == "rifle" else 0.5
+				s.add_child(g)
+				i += 1
+			_aim(cam, Vector3(0.0, 1.3, 1.25), Vector3(0.05, 1.2, 0), 46)
 		"friends":
 			for i in 4:
 				var h := Humanoid.create(false, "human", i)

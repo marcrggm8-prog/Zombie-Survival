@@ -361,6 +361,9 @@ static func _torso(o: Dictionary, variant: int) -> ImporterMesh:
 		lp.box(Vector3(0, 0.089, -0.120 * b), Vector3(0.045, 0.036, 0.008), Color("b8ab84"))
 	var body := [[0.06, 0.158 * b, 0.112 * b, 0, -belly * 0.4], [0.16, 0.150 * b, 0.112 * b, 0, -belly], [0.28, 0.158 * b, 0.118 * b, 0, -belly * 0.7], [0.40, 0.188 * b, 0.130 * b, 0, -0.008], [0.485, 0.205 * b, 0.118 * b],
 		[0.545, 0.150 * b, 0.088 * b, 0, 0.004], [0.580, 0.082 * minf(b, 1.2), 0.070 * minf(b, 1.2), 0, 0.006], [0.592, 0.062 * minf(b, 1.25), 0.062 * minf(b, 1.25), 0, 0.006]]
+	if o.has("gut"):          # swollen all round, tight as a drum
+		body = [[0.02, 0.165 * b, 0.125 * b, 0, -belly * 0.5], [0.09, 0.205 * b, 0.175 * b, 0, -belly * 0.75], [0.18, 0.222 * b, 0.200 * b, 0, -belly * 0.8], [0.28, 0.215 * b, 0.185 * b, 0, -belly * 0.6], [0.40, 0.205 * b, 0.150 * b, 0, -belly * 0.25], [0.485, 0.212 * b, 0.128 * b],
+			[0.545, 0.180 * b, 0.105 * b, 0, 0.004], [0.580, 0.110 * b, 0.080 * b, 0, 0.006], [0.592, 0.062 * 1.25, 0.062 * 1.25, 0, 0.006]]
 	var ribs := func(p: Vector3, _u: float, a: float) -> Vector3:
 		var f := smoothstep(0.17, 0.24, p.y) * smoothstep(0.44, 0.38, p.y) * absf(cos(a * 1.0))
 		return p * Vector3(0.965, 1, 0.965) + Vector3(p.x, 0, p.z).normalized() * sin(p.y * 190.0) * 0.0035 * f
@@ -370,20 +373,28 @@ static func _torso(o: Dictionary, variant: int) -> ImporterMesh:
 	lp.tube(I, body, 20, 20, skin, bruise if z else Callable(), ribs)
 	if o.get("sac", false):
 		# a swollen throat full of goo
-		lp.ball(Vector3(0, 0.592, -0.075), Vector3(0.085, 0.075, 0.075), Color("a9c04a"), 16, 11)
+		lp.ball(Vector3(0, 0.575, -0.060), Vector3(0.080, 0.068, 0.070), Color("8a9150"), 16, 11)
 		lp.mat = LP.EYE
 		for i in 9:
 			var a := i * 2.4
-			lp.ball(Vector3(cos(a) * 0.055, 0.590 + sin(a * 1.3) * 0.045, -0.118 - 0.018 * cos(a)), Vector3.ONE * (0.012 + 0.006 * (i % 3)), Color("c3dc5a"), 8, 6)
+			lp.ball(Vector3(cos(a) * 0.055, 0.572 + sin(a * 1.3) * 0.042, -0.108 - 0.016 * cos(a)), Vector3.ONE * (0.009 + 0.005 * (i % 3)), Color("a9b552"), 8, 6)
 		lp.mat = LP.SKIN
 	if o.has("gut"):
 		# boils ready to burst
 		lp.mat = LP.EYE
-		for i in 16:
+		for i in 26:
 			var a := i * 2.399
-			var y := 0.12 + 0.30 * fposmod(i * 0.37, 1.0)
-			var q := Vector3(cos(a) * 0.155 * b, y, sin(a) * 0.115 * b - belly * (1.0 if y < 0.34 else 0.4))
-			lp.ball(q * Vector3(1.04, 1, 1.04), Vector3.ONE * (0.018 + 0.011 * (i % 3)), Color("b4c654") if i % 2 else Color("a86a4a"), 9, 6)
+			var y := 0.10 + 0.40 * fposmod(i * 0.37, 1.0)
+			var k := 1
+			while body[k][0] < y:
+				k += 1
+			var t: float = (y - body[k - 1][0]) / (body[k][0] - body[k - 1][0])
+			var rx: float = lerpf(body[k - 1][1], body[k][1], t)
+			var rz: float = lerpf(body[k - 1][2], body[k][2], t)
+			var oz: float = lerpf(body[k - 1][4] if body[k - 1].size() > 4 else 0.0, body[k][4] if body[k].size() > 4 else 0.0, t)
+			var big := 0.015 + 0.009 * (i % 3)
+			lp.ball(Vector3(cos(a) * rx * 1.05, y, sin(a) * rz * 1.05 + oz), Vector3.ONE * big, Color("8f7a55").lerp(o.skin, 0.4), 9, 6)
+			lp.ball(Vector3(cos(a) * (rx * 1.05 + big * 0.55), y, sin(a) * (rz * 1.05 + big * 0.55) + oz), Vector3.ONE * big * 0.6, Color("b3b45c"), 8, 5)
 		lp.mat = LP.SKIN
 	# neck
 	lp.tube(I, [[0.55, 0.066 * minf(b, 1.25), 0.064 * minf(b, 1.25), 0, 0.006], [0.60, 0.054 * minf(b, 1.3), 0.057 * minf(b, 1.3), 0, 0.002], [0.70, 0.050 * minf(b, 1.3), 0.055 * minf(b, 1.3), 0, -0.012]], 14, 7, skin,
@@ -468,15 +479,13 @@ static func _helmet() -> ImporterMesh:
 		var cr := PackedColorArray()
 		for i in 15:
 			var a := lerpf(-1.25, 1.25, i / 14.0)
-			row.append(c + Vector3(sin(a) * 0.122, 0.062 - j * 0.027, -cos(a) * 0.140 + 0.002))
+			row.append(c + Vector3(sin(a) * 0.122, 0.092 - j * 0.031, -cos(a) * 0.140 + 0.002))
 			cr.append(Color("33424c").darkened(0.25 * absf(sin(i * 1.7 + j))))
 		rows.append(row)
 		cols.append(cr)
 	lp.sheet(rows, cols, false)
 	lp.mat = LP.PAINT
 	lp.box(c + Vector3(0, 0.092, -0.115), Vector3(0.09, 0.022, 0.012), Color("d8d8d2"), Basis(Vector3.RIGHT, 0.5))
-	lp.mat = LP.GORE
-	lp.box(c + Vector3(0.05, 0.0, -0.135), Vector3(0.05, 0.06, 0.004), BLOOD, Basis(Vector3.UP, -0.4) * Basis(Vector3.BACK, 0.4))
 	return lp.mesh_with_lods()
 
 static func _extras(lp: LP, o: Dictionary, b: float, fat: float) -> void:
