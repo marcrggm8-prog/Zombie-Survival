@@ -1,6 +1,6 @@
 # Playable concept demo (Godot 4.7)
 
-First-person co-op zombie survival in one small town, for 1 to 4 players. See [HOW_TO_PLAY.md](HOW_TO_PLAY.md).
+First-person co-op zombie survival in one small town and the country around it, for 1 to 4 players. See [HOW_TO_PLAY.md](HOW_TO_PLAY.md).
 
 ## Open it in Godot
 Get the free [Godot 4.7](https://godotengine.org/download) (standard version, no install needed), choose **Import**, and pick `game/project.godot`. Press F5 to play.
@@ -15,6 +15,7 @@ The **Build Windows demo** workflow (Actions tab) makes one for every change. Op
 | `scripts/world.gd` | The running game: host rules, networking, spawning, building, loot, sky |
 | `scripts/player.gd`, `scripts/zombie.gd` | The player, and zombie behaviour |
 | `scripts/town_map.gd` | The town, built in code from a fixed seed |
+| `scripts/outskirts.gd` | The places further out: clinic, hardware yard, caravan park, oval, corn, crash site, army camp, and who waits there |
 | `scripts/lowpoly.gd` | The model maker: every shape in the game is built with it, and it lists the materials |
 | `scripts/body_art.gd`, `humanoid.gd` | Zombies and friends: faces, hair, hats, clothes and hands, and how they move |
 | `scripts/weapon_art.gd`, `piece.gd` | Weapons and gloved hands, and player-built pieces |
@@ -26,6 +27,9 @@ The **Build Windows demo** workflow (Actions tab) makes one for every change. Op
 | `shaders/surface.gdshaderinc` | One material shader for everything else: paint, wood, metal, tin, rust, concrete... |
 | `scripts/house.gd`, `town_wall.gd`, `debris.gd` | Breakable town buildings |
 | `scripts/car_art.gd`, `hose.gd` | Wrecked cars in separate parts, and the petrol pump hoses |
+| `scripts/ute.gd` | The car you can fix and drive |
+| `scripts/lob.gd`, `hazard.gd`, `supply_drop.gd` | Fire bottles and spitter goo, burning or stinging ground, and supply drops |
+| `scripts/save_game.gd` | The three save slots. What goes in them is `state()` in `world.gd` and `pack()` in `player.gd` |
 | `scripts/hud.gd`, `main.gd`, `ui_kit.gd` | On-screen display and menus |
 | `tests/viewer.tscn`, `tests/shots.tscn` | Pictures of single models, and of set scenes in town |
 | `tools/make_sounds.py` | Makes all the sounds |

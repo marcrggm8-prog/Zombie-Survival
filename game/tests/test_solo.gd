@@ -18,7 +18,11 @@ func clear_zombies() -> void:
 	for id in w.zombies.keys():
 		w.z_gone(id)
 
+func recipe(id: String) -> Dictionary:
+	return Data.RECIPES.filter(func(r): return r.out == id)[0]
+
 func _ready() -> void:
+	SaveGame.folder = "user://test_"
 	main = load("res://scenes/main.tscn").instantiate()
 	main.name = "Main"
 	get_tree().root.add_child.call_deferred(main)
@@ -75,12 +79,12 @@ func _ready() -> void:
 
 	# crafting
 	p.items = {"cloth": 10, "scrap": 60, "wood": 200, "parts": 10, "hatchet": 1, "pistol": 1, "food": 1, "water": 2}
-	ok(p.craft(Data.RECIPES[0]) and p.count("bandage") == 1, "craft a bandage")
-	ok(not p.craft(Data.RECIPES[4]), "shotgun needs a workbench")
+	ok(p.craft(recipe("bandage")) and p.count("bandage") == 1, "craft a bandage")
+	ok(not p.craft(recipe("shotgun")), "shotgun needs a workbench")
 	w.rpc_id(1, "req_place", "workbench", 4, 0, 6, 0)
 	p.global_position = Vector3(13.5, 0.1, 21.5)
-	ok(p.craft(Data.RECIPES[4]) and p.count("shotgun") == 1, "craft the shotgun at a workbench")
-	ok(p.craft(Data.RECIPES[5]) and p.craft(Data.RECIPES[6]), "craft the Zapper and cells")
+	ok(p.craft(recipe("shotgun")) and p.count("shotgun") == 1, "craft the shotgun at a workbench")
+	ok(p.craft(recipe("zapper")) and p.craft(recipe("cells")), "craft the Zapper and cells")
 
 	# building rules
 	for e in [[5, 8, 0], [5, 9, 0], [5, 8, 1], [6, 8, 1]]:
@@ -181,6 +185,9 @@ func _ready() -> void:
 
 	await _breakables(p)
 	await _outdoors(p)
+	await _new_zombies(p)
+	await _new_builds(p)
+	await _ute_and_drops(p)
 
 	# hunger
 	p.hunger = 50.0
@@ -203,7 +210,7 @@ func _ready() -> void:
 	w.take_hit(500.0, Vector3.ZERO)
 	ok(p.dead and w.bags.size() == 1 and p.count("wood") == 0, "dying drops everything in a bag")
 	await wait(5.6)
-	ok(p.alive() and p.hp == 100.0 and p.count("pistol") == 1, "player respawns with basics")
+	ok(p.alive() and p.hp == p.max_hp() and p.count("pistol") == 1, "player respawns with basics")
 	w.rpc_id(1, "req_take_bag", w.bags.keys()[0])
 	ok(p.count("wood") == 40 and p.count("shotgun") == 1, "bag can be picked up again")
 	w.options.death = "respawn"
@@ -232,11 +239,249 @@ func _ready() -> void:
 	ok(lit > 3 and w.town.dressing._lamps.all(func(l): return not l.light.visible or l.faulty == 4), "street lamps come on after dark (%d) and go off by day" % lit)
 	w.clock = noon
 
+	await _save_and_load(p)
 	main.to_menu("")
 	await wait(0.3)
 	ok(main.world == null and main.page != null, "back to the menu")
 	print("RESULT: %s (%d failed)" % ["OK" if fails == 0 else "FAILED", fails])
 	get_tree().quit(1 if fails else 0)
+
+## Crawler, spitter, bloater, riot armour, and the weapons for them.
+func _new_zombies(p: Player) -> void:
+	p.invulnerable = 9999.0
+	p.global_position = Vector3(16, 0.1, 20)
+	p.look = Vector2.ZERO
+	p.points = 0
+	p.items.merge({"bat": 1, "rifle": 1, "rifle_ammo": 10, "molotov": 3, "ammo_9mm": 60}, true)
+	p.mags.rifle = 5
+	var kinds := {}
+	var was := w.clock
+	w.clock = 22.0
+	for i in 3000:
+		w.day = 1 + (i / 2) % 6
+		kinds[w._roll_type(i % 2 == 0)] = true
+	w.day = 1
+	w.clock = was
+	ok(kinds.size() == Data.ZOMBIES.size(), "every kind of zombie turns up: %s" % [kinds.keys()])
+	# riot: body shots mostly bounce, the helmet comes off, then a headshot drops it
+	var z := w.spawn_zombie("riot", Vector3(16, 0.1, 14), false)
+	w._hit_zombie(z, 30.0, z.global_position, "pistol", p.global_position, 1, false)
+	ok(z.hp > 115.0, "the riot vest stops most of a bullet")
+	w._hit_zombie(z, 90.0, z.global_position, "pistol", p.global_position, 1, true)
+	ok(z.hp > 115.0 and z.helmet <= 0.0 and z.body.hat == null, "the first headshot knocks the helmet off")
+	var had := p.xp + p.level * 1000
+	w._hit_zombie(z, 200.0, z.global_position, "pistol", p.global_position, 1, true)
+	ok(not w.zombies.has(z.zid) and p.xp + p.level * 1000 > had, "the next one drops it, and gives XP")
+	# bloater takes its friends along
+	z = w.spawn_zombie("bloater", Vector3(16, 0.1, 6), false)
+	var z2 := w.spawn_zombie("walker", Vector3(17.5, 0.1, 6), false)
+	w._hit_zombie(z, 999.0, z.global_position, "rifle", p.global_position, 1)
+	ok(z2.hp < 40.0, "a bloater bursts over the ones near it")
+	clear_zombies()
+	# spitter keeps its distance and its goo stings
+	z = w.spawn_zombie("spitter", Vector3(16, 0.1, 9), false)
+	z.target_id = 1
+	z.spit_cd = 0.0
+	p.invulnerable = 0.0
+	p.hp = 100.0
+	await wait(3.0)
+	ok(p.hp < 100.0 and z.global_position.distance_to(p.global_position) > 5.0, "a spitter hits from range (%d hp left, %.1f m away)" % [p.hp, z.global_position.distance_to(p.global_position)])
+	clear_zombies()
+	await wait(6.0)
+	p.hp = 100.0
+	p.invulnerable = 9999.0
+	# a crawler is low, and can still bite
+	z = w.spawn_zombie("crawler", Vector3(16, 0.1, 16), false)
+	z.speed_mul = 0.0
+	await wait(0.2)
+	var hit := w.shoot_ray(p.eye(), (z.global_position + Vector3.UP * 0.3 - p.eye()).normalized(), 20.0, p)
+	ok(hit.get("zid", -1) == z.zid, "a crawler can be shot")
+	hit = w.shoot_ray(p.eye(), (z.global_position + Vector3.UP * 1.2 - p.eye()).normalized(), 20.0, p)
+	ok(not hit.has("zid"), "but only if you aim low")
+	z.speed_mul = 1.0
+	z.target_id = 1
+	p.invulnerable = 0.0
+	await wait(5.0)
+	ok(p.hp < 100.0, "and it bites")
+	p.invulnerable = 9999.0
+	clear_zombies()
+	# the rifle goes through a line of them
+	p.global_position = Vector3(16, 0.1, 20)
+	p.look = Vector2(0, -0.05)
+	p.equip("rifle")
+	await wait(0.2)
+	var row := []
+	for i in 3:
+		row.append(w.spawn_zombie("walker", Vector3(16, 0.1, 15 - i * 1.5), false))
+		row[i].speed_mul = 0.0
+	await wait(0.1)
+	Input.action_press("aim")
+	p.fire()
+	Input.action_release("aim")
+	ok(row.filter(func(q): return w.zombies.has(q.zid)).size() <= 1, "one rifle round goes through a line")
+	clear_zombies()
+	# the number key swaps hatchet and bat
+	p._pick_slot(0)
+	var one := p.weapon
+	p._pick_slot(0)
+	ok(one != p.weapon and p.weapon in ["bat", "hatchet"], "1 swaps between hatchet and bat")
+	p.equip("bat")
+	z = w.spawn_zombie("walker", Vector3(16, 0.1, 18.4), false)
+	z.speed_mul = 0.0
+	p.look = Vector2(0, -0.25)
+	await wait(0.1)
+	p.cooldown = 0.0
+	p.fire()
+	await wait(0.4)
+	ok(z.hp < 30.0, "the bat hits hard (%d hp left)" % z.hp)
+	clear_zombies()
+	# fire bottle
+	z = w.spawn_zombie("walker", Vector3(16, 0.1, 10), false)
+	z.speed_mul = 0.0
+	p.look = Vector2(0, -0.08)
+	p.cooldown = 0.0
+	p.throw_bottle()
+	await wait(5.0)
+	ok(p.count("molotov") == 2 and not w.zombies.has(z.zid), "a fire bottle burns what it lands on")
+	clear_zombies()
+	await wait(4.5)
+
+## Chest, turret, wire, rain tank, garden and floodlight.
+func _new_builds(p: Player) -> void:
+	p.global_position = Vector3(16, 0.1, 40)
+	var spot := {}
+	var cx := 3
+	for k in ["chest", "turret", "wire", "tank", "garden", "flood"]:
+		for tries in 12:
+			cx += 1
+			if w.why_not(k, cx, 0, 12, 0) == "":
+				w.rpc_id(1, "req_place", k, cx, 0, 12, 0)
+				spot[k] = Piece.slot_id(k, cx, 0, 12, 0)
+				break
+	ok(spot.size() == 6 and spot.values().all(func(id): return w.pieces.has(id)), "all six new pieces can be built")
+	p.items = {"hatchet": 1, "pistol": 1, "ammo_9mm": 60, "wood": 30, "water": 0}
+	w.hud.chest_id = spot.chest
+	w.hud._move("wood", 20)
+	ok(p.count("wood") == 10 and w.pieces[spot.chest].store == {"wood": 20}, "things go into the chest")
+	w.hud._move("wood", -5)
+	ok(p.count("wood") == 15 and w.pieces[spot.chest].store.wood == 15, "and come out again")
+	w.interact({"act": "turret", "id": spot.turret})
+	ok(p.count("ammo_9mm") == 45 and w.pieces[spot.turret].num == 15.0, "the turret takes pistol rounds")
+	var tp: Vector3 = w.pieces[spot.turret].global_position
+	var z := w.spawn_zombie("walker", tp + Vector3(0, 0.1, 8), false)
+	z.speed_mul = 0.0
+	await wait(3.0)
+	ok(not w.zombies.has(z.zid) and w.pieces[spot.turret].num < 15.0, "and shoots zombies by itself (%d rounds left)" % w.pieces[spot.turret].num)
+	clear_zombies()
+	z = w.spawn_zombie("walker", w.pieces[spot.wire].global_position + Vector3(0, 0.1, 0), false)
+	w.pieces[spot.turret].num = 0.0
+	z.speed_mul = 0.0
+	await wait(2.0)
+	ok(z.hp < 80.0, "barbed wire hurts")
+	clear_zombies()
+	w.pieces[spot.tank].num = 2.6
+	w.pieces[spot.garden].num = 0.99
+	w._piece_t = 0.0
+	w.clock = 12.0
+	await wait(22.0)
+	ok(w.pieces[spot.garden].num >= 1.0, "the garden grows")
+	w.interact({"act": "garden", "id": spot.garden})
+	w.interact({"act": "tank", "id": spot.tank})
+	ok(p.count("veg") >= 3 and p.count("water") == 1 and w.pieces[spot.garden].num == 0.0, "pick the veggies, fill a bottle")
+	var bags := w.bags.size()
+	w._break_piece(spot.chest)
+	ok(w.bags.size() == bags + 1, "a broken chest leaves its things in a bag")
+	w.take_bag_away(w.bags.keys()[-1]) if w.has_method("take_bag_away") else w.rpc_id(1, "req_take_bag", w.bags.keys()[-1])
+	# skills
+	p.points = 2
+	p.learn("tough")
+	p.learn("fit")
+	p.learn("scav")
+	ok(p.max_hp() == 120.0 and p.points == 0 and p.skill("scav") == 0.0, "skill points buy skills, and run out")
+
+func _ute_and_drops(p: Player) -> void:
+	for i in Outskirts.PLACES.size():
+		var pl: Array = Outskirts.PLACES[i]
+		ok(absf(pl[1]) < Data.MAP_HALF and absf(pl[2]) < Data.MAP_HALF, "%s is on the map" % pl[0]) if i == 0 else null
+	p.items = {"hatchet": 1, "pistol": 1, "parts": 2, "scrap": 6, "fuel": 1}
+	p.global_position = Ute.PARKED + Vector3(0, 0.1, 2.6)
+	var info := w.look_ray(Ute.PARKED + Vector3(0, 1.0, 2.6), Vector3(0, -0.08, -1), p)
+	ok(info.get("act", "") == "fix", "the ute can be fixed: %s" % [info.get("text", "")])
+	w.rpc_id(1, "req_seat", 0)
+	ok(w.ute.seats[0] == 0, "but not driven before that")
+	w.interact({"act": "fix"})
+	w.interact({"act": "fuel"})
+	ok(w.ute.fixed and w.ute.fuel > 70.0 and p.count("parts") == 0 and p.count("fuel") == 0, "fixed and filled up")
+	w.interact({"act": "seat", "id": 0})
+	ok(p.seat == 0, "in the driver's seat")
+	w.ute.place(Vector3(-20, 0.1, -1.8), -PI / 2)      # on the road, facing east
+	var z := w.spawn_zombie("walker", Vector3(-2, 0.1, -1.8), false)
+	z.speed_mul = 0.0
+	Input.action_press("forward")
+	await wait(3.5)
+	Input.action_release("forward")
+	ok(w.ute.global_position.x > 5.0 and p.global_position.distance_to(w.ute.global_position) < 2.0, "it drives, with the driver in it (to x %.0f)" % w.ute.global_position.x)
+	ok(not w.zombies.has(z.zid), "and runs over zombies")
+	Input.action_press("jump")
+	await wait(2.0)
+	Input.action_release("jump")
+	ok(absf(w.ute.speed) < 0.5, "Space stops it")
+	w.rpc_id(1, "req_seat", -1)
+	await wait(0.5)
+	ok(p.seat == -1 and p.is_on_floor() and p.global_position.distance_to(w.ute.global_position) > 1.2, "out again, standing beside it")
+	clear_zombies()
+	# supply drop
+	var at := w._drop_spot()
+	w.call_drop(at)
+	p.global_position = at + Vector3(2, 0.1, 0)
+	var id: int = w.drops.keys()[0]
+	w.rpc_id(1, "req_drop", id)
+	var early := p.count("shells")
+	await wait(15.5)
+	w.rpc_id(1, "req_drop", id)
+	ok(early == 0 and p.count("shells") > 0 and w.drops.is_empty(), "a supply drop floats down and can be opened once")
+	# company at the far places
+	w._visited.clear()
+	p.global_position = Vector3(-60, 0.1, 100)
+	w._wake_haunts()
+	ok(w.zombies.size() >= 4, "someone is waiting at the footy oval (%d)" % w.zombies.size())
+	clear_zombies()
+	p.items = {"hatchet": 1, "pistol": 1, "food": 2, "water": 1}
+
+## Save, go to the menu, come back: everything is where it was.
+func _save_and_load(p: Player) -> void:
+	SaveGame.erase(2)
+	Game.save_slot = 2
+	var chest := ""
+	for x in range(-2, 20):
+		if w.why_not("chest", x, 0, 14, 0) == "":
+			w.rpc_id(1, "req_place", "chest", x, 0, 14, 0)
+			chest = "o:%d:0:14:0" % x
+			break
+	w.pieces[chest].store = {"parts": 7}
+	p.items = {"hatchet": 1, "pistol": 1, "wood": 33}
+	p.global_position = Vector3(20, 0.1, 40)
+	var was := [w.day, w.pieces.size(), p.level, p.skills.duplicate(), w.ute.global_position, w.town.walls.map(func(x): return x.hp), w.town.houses.map(func(x): return x.fallen)]
+	w.notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	ok(not SaveGame.read(2).is_empty(), "closing the window saves the game")
+	SaveGame.erase(2)
+	main.to_menu("")
+	await wait(0.3)
+	ok(not SaveGame.read(2).is_empty(), "leaving saves the game: %s" % SaveGame.describe(SaveGame.read(2)))
+	main._resume(2, true)
+	for i in 20:
+		await wait(0.2)
+		if main.world and main.world.me:
+			break
+	w = main.world
+	p = w.me
+	ok([w.day, w.pieces.size(), p.level, p.skills] == [was[0], was[1], was[2], was[3]], "day, buildings, level and skills are back")
+	ok(p.count("wood") == 33 and p.global_position.distance_to(Vector3(20, 0.1, 40)) < 1.0, "so are your things and place")
+	ok(w.pieces[chest].store.get("parts", 0) == 7, "and what the chest held")
+	ok(w.ute.fixed and w.ute.global_position.distance_to(was[4]) < 0.5, "the ute is where you left it")
+	ok(w.town.walls.map(func(x): return x.hp) == was[5] and w.town.houses.map(func(x): return x.fallen) == was[6], "broken walls and roofs stay broken")
+	SaveGame.erase(2)
+	Game.save_slot = 0
 
 ## Town walls, windows and roofs break; wrecks lose their parts.
 func _breakables(p: Player) -> void:
@@ -263,7 +508,7 @@ func _breakables(p: Player) -> void:
 			w.damage_wall(x.wid, 999.0, x.centre())
 	ok(h.fallen, "the roof comes down when the walls are gone")
 
-	ok(w.town.houses.filter(func(x): return x.boards).size() == 4, "each shop sign hangs on its own building")
+	ok(w.town.houses.filter(func(x): return x.boards).size() == 6, "each shop sign hangs on its own building")
 
 	# a brute goes through a wall to get to you
 	var target: TownWall = w.town.walls.filter(func(x): return x.type == "wall" and not x.inner and not x.house.fallen)[0]

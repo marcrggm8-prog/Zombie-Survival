@@ -49,6 +49,8 @@ func _host() -> void:
 	for id in w.zombies.keys():
 		w.z_gone(id)
 	w._spawn_t = 9999.0
+	for i in Outskirts.HAUNTS.size():
+		w._visited[i] = true
 	w.me.invulnerable = 9999.0
 	# things that exist before the friend joins
 	w.rpc_id(1, "req_place", "wall", 5, 0, 8, 0)
@@ -57,13 +59,29 @@ func _host() -> void:
 	w.rpc_id(1, "req_loot", 3)
 	w.damage_wall(4, 999.0, Vector3.ZERO)
 	w.damage_wall(9, 60.0, Vector3.ZERO)
+	w.rpc_id(1, "req_place", "chest", 7, 0, 12, 0)
+	w.rpc_id(1, "req_chest", "o:7:0:12:0", "wood", 9)
+	w.rpc_id(1, "req_fix_ute")
+	w.rpc_id(1, "req_fuel")
+	w.saved["join"] = {"items": {"wood": 77, "hatchet": 1, "pistol": 1, "ammo_9mm": 30}, "mags": {"pistol": 12}, "weapon": "pistol", "hp": 90.0, "hunger": 80.0, "thirst": 80.0,
+		"pos": Vector3(9, 0.1, 21), "yaw": 0.0, "bed": "", "level": 3, "xp": 5, "points": 1, "skills": {"fit": 2}, "kills": 4}
+	w.call_drop(Vector3(24, 0, 36))
 	w.clock = 15.0
 	ok(await until(func(): return w.players.size() == 2 and w.ready_peers.size() == 1, 30.0), "friend joined")
 	var f: Player = w.players.values().filter(func(p): return not p.mine)[0]
 	ok(f.pname == "join", "friend's name arrived")
 	ok(await until(func(): return f.global_position.distance_to(Vector3(20, 0, 30)) < 1.0, 10.0), "friend's movement shows on host")
-	ok(await until(func(): return w.pieces.has("w:6:0:8:0"), 8.0), "friend's wall appears on host")
+	ok(await until(func(): return w.ute.seats[0] == f.peer, 8.0), "friend gets behind the wheel")
+	var ux := w.ute.global_position.x
+	ok(await until(func(): return w.ute.global_position.x > ux + 4.0, 8.0) and f.global_position.distance_to(w.ute.global_position) < 2.5, "friend's driving shows on host")
+	w.rpc_id(1, "req_seat", 1)
+	ok(w.me.seat == 1 and w.ute.seats == [f.peer, 1, 0, 0], "host rides along")
+	w.rpc_id(1, "req_seat", -1)
+	ok(await until(func(): return w.ute.seats[0] == 0, 8.0), "friend gets out")
+	ok(await until(func(): return w.pieces["o:7:0:12:0"].store.get("wood", 0) == 4, 8.0), "friend takes wood from the shared chest")
+	ok(await until(func(): return w.pieces.has("w:6:0:8:0"), 12.0), "friend's wall appears on host")
 	ok(await until(func(): return w.town.walls[12].hp < TownWall.HP, 8.0), "friend can damage a town wall")
+	ok(await until(func(): return w.saved["join"].items.get("wood", 0) < 90 and w.saved["join"].level >= 3, 14.0), "friend's things are kept for the save")
 	var z := w.spawn_zombie("walker", Vector3(20, 0.1, 25), false)
 	z.speed_mul = 0.0
 	ok(await until(func(): return not w.zombies.has(z.zid), 12.0), "friend can kill a zombie")
@@ -87,13 +105,32 @@ func _join() -> void:
 	w = main.world
 	ok(w.options.death == "lose" and w.options.needs == "normal", "host's setup options arrived")
 	ok(absf(w.clock - 15.0) < 1.5, "clock matches host")
-	ok(w.pieces.size() == 2 and w.pieces["w:5:0:9:0"].is_open, "buildings and open door arrived")
+	ok(w.pieces.size() == 3 and w.pieces["w:5:0:9:0"].is_open, "buildings and open door arrived")
 	ok(w.containers[3].open, "searched container arrived")
 	ok(w.town.walls[4].broken() and w.town.walls[9].hp == TownWall.HP - 60.0, "broken town walls arrived")
 	ok(w.players.size() == 2, "can see the host")
+	ok(w.pieces["o:7:0:12:0"].store == {"wood": 9}, "what's in the chest arrived")
+	ok(w.ute.fixed and w.ute.fuel > 70.0, "the fixed ute arrived")
+	ok(w.drops.size() == 1, "the supply drop arrived")
+	ok(await until(func(): return w.me.count("wood") == 77, 3.0) and w.me.level == 3 and w.me.skill("fit") > 0.0, "your things from last time are back")
 	await wait(0.5)
 	w.me.global_position = Vector3(20, 0.1, 30)
 	await wait(1.0)
+	w.rpc_id(1, "req_seat", 0)
+	ok(await until(func(): return w.me.seat == 0, 4.0), "in the ute")
+	w.ute.place(Vector3(-20, 0.1, -1.8), -PI / 2)
+	Input.action_press("forward")
+	await wait(3.0)
+	Input.action_release("forward")
+	ok(w.ute.global_position.x > -14.0, "driving it")
+	await until(func(): return w.players[1].seat == 1, 6.0)
+	await wait(0.5)
+	w.rpc_id(1, "req_seat", -1)
+	ok(await until(func(): return w.me.seat == -1, 4.0), "and out")
+	w.me.global_position = Vector3(20, 0.1, 30)
+	var wd := w.me.count("wood")
+	w.rpc_id(1, "req_chest", "o:7:0:12:0", "wood", -5)
+	ok(await until(func(): return w.me.count("wood") == wd + 5, 4.0) and w.pieces["o:7:0:12:0"].store.wood == 4, "wood from the chest")
 	w.rpc_id(1, "req_place", "wall", 6, 0, 8, 0)
 	ok(await until(func(): return w.pieces.has("w:6:0:8:0"), 4.0), "own wall confirmed by host")
 	w.rpc_id(1, "req_wall", 12, 40.0, Vector3.ZERO)
@@ -101,7 +138,7 @@ func _join() -> void:
 	w.rpc_id(1, "req_loot", 5)
 	await wait(0.5)
 	ok(w.me.count("scrap") + w.me.count("wood") + w.me.count("cloth") + w.me.count("food") + w.me.count("water") + w.me.count("ammo_9mm") + w.me.count("parts") + w.me.count("bandage") > n, "loot goes to the one who searched")
-	ok(await until(func(): return w.zombies.size() == 1, 8.0), "zombie appears for friend")
+	ok(await until(func(): return w.zombies.size() == 1, 20.0), "zombie appears for friend")
 	await wait(0.4)
 	w.me.equip("pistol")
 	var z: Zombie = w.zombies.values()[0]

@@ -55,6 +55,9 @@ func press(text: String) -> void:
 func _ready() -> void:
 	# only the controls are under test, so skip drawing the 3D view
 	get_viewport().disable_3d = true
+	SaveGame.folder = "user://test_"
+	for i in 3:
+		SaveGame.erase(i + 1)
 	main = load("res://scenes/main.tscn").instantiate()
 	main.name = "Main"
 	get_tree().root.add_child.call_deferred(main)
@@ -70,6 +73,7 @@ func _ready() -> void:
 	await press("Lose items")
 	ok(Game.options.death == "lose", "death option picked with the mouse")
 	await press("Normal")
+	await press("Slot 2")
 	await press("Start")
 	for i in 60:
 		await wait(0.2)
@@ -104,6 +108,13 @@ func _ready() -> void:
 	var ammo: int = w.me.mags.pistol
 	await click(Vector2(400, 300))
 	ok(w.me.mags.pistol < ammo, "left click fires the pistol")
+	await tap(KEY_M)
+	ok(w.hud.map.visible, "M opens the map")
+	await tap(KEY_M)
+	ok(not w.hud.map.visible, "and puts it away")
+	w.me.items.molotov = 1
+	await tap(KEY_Q)
+	ok(w.me.count("molotov") == 0, "Q throws a fire bottle")
 	await tap(KEY_R)
 	await wait(2.0)
 	ok(w.me.mags.pistol == 12, "R reloads")
@@ -114,6 +125,10 @@ func _ready() -> void:
 	var n := w.me.count("bandage")
 	await press("Craft")
 	ok(w.me.count("bandage") == n + 1, "Craft button works")
+	w.me.points = 1
+	await wait(0.3)
+	await press("Learn")
+	ok(w.me.skills.get("tough", 0) == 1, "a skill can be learned")
 	await tap(KEY_TAB)
 	ok(not w.hud.craft_panel.visible, "Tab closes crafting")
 	await tap(KEY_B)
@@ -125,6 +140,28 @@ func _ready() -> void:
 	await click(Vector2(400, 300))
 	ok(w.pieces.size() == 1 and w.me.count("wood") == 17, "click places a wall and spends 3 wood")
 	await tap(KEY_B)
+	w.rpc_id(1, "req_place", "chest", 6, 0, 11, 0)
+	w.hud.open_chest("o:6:0:11:0")
+	w.me.global_position = Vector3(19, 0.1, 35.5)
+	await wait(0.3)
+	await press("Put all")
+	ok(not w.pieces["o:6:0:11:0"].store.is_empty(), "things can be put in a chest with the mouse")
+	await tap(KEY_E)
+	ok(not w.hud.chest_panel.visible, "E closes the chest")
+	# the ute, with real keys
+	w.ute.fixed = true
+	w.rpc_id(1, "req_seat", 0)
+	await wait(0.5)
+	key(KEY_W, true)
+	await wait(1.0)
+	key(KEY_W, false)
+	ok(w.ute.speed > 1.0, "W drives the ute")
+	key(KEY_SPACE, true)
+	await wait(1.5)
+	key(KEY_SPACE, false)
+	await tap(KEY_E)
+	await wait(0.4)
+	ok(w.me.seat == -1, "E gets out")
 	await tap(KEY_ESCAPE)
 	ok(get_tree().paused and w.hud.pause_panel.visible, "Esc pauses a solo game")
 	await press("Graphics")
@@ -142,5 +179,16 @@ func _ready() -> void:
 	await press("Leave to main menu")
 	await wait(1.0)
 	ok(main.world == null and find_button(main, "Play solo") != null, "back at the main menu")
+	await press("Continue")
+	await press("Play solo")
+	for i in 60:
+		await wait(0.2)
+		if main.world and main.world.me:
+			break
+	ok(main.world != null and main.world.pieces.size() == 2 and main.world.options.death == "lose", "Continue brings the game back")
+	main.to_menu("")
+	await wait(0.3)
+	for i in 3:
+		SaveGame.erase(i + 1)
 	print("RESULT: %s" % ["OK" if fails == 0 else "FAILED"])
 	get_tree().quit(1 if fails else 0)

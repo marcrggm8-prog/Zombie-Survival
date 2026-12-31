@@ -6,7 +6,8 @@ extends Node3D
 
 ## Which parts come off with each hit of the hatchet.
 const STRIP := [["bonnet", "mirror_l"], ["bumper_f", "grille"], ["door_l"], ["boot", "bumper_r"], ["door_r", "mirror_r"], ["wheel_fl", "guard_l"]]
-const COLOURS := [Color("7c8f96"), Color("9a4a34"), Color("c2b48c"), Color("50685a")]
+## The last one is the ute that still goes.
+const COLOURS := [Color("7c8f96"), Color("9a4a34"), Color("c2b48c"), Color("50685a"), Color("50685a"), Color("b8893a")]
 static var _cache := {}
 var parts := {}                # name -> MeshInstance3D
 var sizes := {}                # name -> [middle, size]
@@ -207,7 +208,7 @@ static func _build(look: int) -> Dictionary:
 	var panes := [[Vector3(-0.76, BELT, -0.79), Vector3(0.76, BELT, -0.79), Vector3(0.61, roof_y - 0.02, -0.23), Vector3(-0.61, roof_y - 0.02, -0.23)],
 		[Vector3(-0.76, BELT + 0.02, back_z), Vector3(0.76, BELT + 0.02, back_z), Vector3(0.61, roof_y - 0.02, top1), Vector3(-0.61, roof_y - 0.02, top1)]]
 	for q in panes:
-		if look == 3 and q == panes[0]:
+		if look == 3 and q == panes[0] or look == 5:
 			continue                      # this one has lost its windscreen
 		g.quad(q[0], q[1], q[2], q[3], tint, Vector3.RIGHT)
 		g.quad(q[3], q[2], q[1], q[0], tint, Vector3.RIGHT)
@@ -239,7 +240,7 @@ static func _build(look: int) -> Dictionary:
 		d.mat = LP.CAR
 		d.cyl(Vector3(0.785 * s, BELT, -0.66), Vector3(0.655 * s, roof_y - 0.05, -0.18), 0.018, 0.018, 4, dark)
 		d.cyl(Vector3(0.785 * s, BELT, z1), Vector3(0.64 * s, roof_y - 0.05, z1 - 0.04), 0.018, 0.018, 4, dark)
-		if s > 0:
+		if s > 0 and look != 5:
 			d.mat = LP.GLASS
 			var q := [Vector3(0.785 * s, BELT, -0.66), Vector3(0.785 * s, BELT, z1), Vector3(0.64 * s, roof_y - 0.05, z1 - 0.04), Vector3(0.655 * s, roof_y - 0.05, -0.18)]
 			d.quad(q[0], q[1], q[2], q[3], tint)
@@ -250,7 +251,7 @@ static func _build(look: int) -> Dictionary:
 		m.mat = LP.METAL
 		m.box(Vector3(0.93 * s, 0.99, -0.54), Vector3(0.14, 0.085, 0.012), Color("c4cccc"))
 		for w in [["f", FZ], ["r", RZ]]:
-			_wheel(_part(o, "wheel_%s%s" % [w[0], n]), Vector3(0.76 * s, 0.335, w[1]), s, (s > 0) == (w[1] > 0))
+			_wheel(_part(o, "wheel_%s%s" % [w[0], n]), Vector3(0.76 * s, 0.335, w[1]), s, look != 5 and (s > 0) == (w[1] > 0))
 	var bn := _part(o, "bonnet")
 	for i in 4:
 		var x0 := -0.70 + i * 0.35
@@ -285,7 +286,7 @@ static func _build(look: int) -> Dictionary:
 			bp.box(Vector3(0.84 * s, 0.46, f[1] - 0.12 * f[2]), Vector3(0.11, 0.17, 0.32), Color("3a3d3e"), Basis(Vector3.UP, 0.35 * s * -f[2]))
 		bp.mat = LP.PAINT
 		bp.box(Vector3(0, 0.47, f[1] + 0.075 * f[2]), Vector3(0.37, 0.13, 0.012), Color("d9d3b8"))
-		if look == 1 and f[2] < 0:
+		if look in [1, 5] and f[2] < 0:
 			# bull bar
 			bp.mat = LP.METAL
 			for x in [-0.55, 0.0, 0.55]:

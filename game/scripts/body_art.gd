@@ -29,6 +29,20 @@ const RUNNERS := [
 	{"top": "tee", "col": Color("3f6a7a"), "legs": Color("55585c"), "shorts": true, "hair": "long", "slim": 0.84, "boots": Color("b9b6ae")},
 ]
 
+const CRAWLERS := [
+	{"top": "tee", "col": Color("5b6a4c"), "legs": Color("44546b"), "leg_cloth": LP.DENIM, "hair": "long", "slim": 0.86, "dragged": true},
+	{"top": "singlet", "col": Color("9a8a6a"), "legs": Color("3b3631"), "hair": "bald", "beard": true, "slim": 0.9, "dragged": true},
+	{"top": "scrubs", "col": Color("6f7f8f"), "legs": Color("6f7f8f"), "hair": "short", "slim": 0.86, "dragged": true},
+]
+const SPITTERS := [
+	{"top": "long", "col": Color("6d6a3a"), "legs": Color("44463a"), "hair": "none", "slim": 0.92, "sac": true},
+	{"top": "gown", "col": Color("a8ab8c"), "legs": Color("8f907c"), "hair": "bald", "slim": 0.9, "sac": true},
+]
+const BLOATERS := [
+	{"top": "singlet", "col": Color("b8b49c"), "legs": Color("4a4a42"), "hair": "none", "bulk": 1.42, "gut": 0.15, "belt": true},
+	{"top": "tee", "col": Color("7a5468"), "legs": Color("56503c"), "shorts": true, "hair": "bald", "bulk": 1.42, "gut": 0.16},
+]
+
 static func outfit(zombie: bool, kind: String, variant: int) -> Dictionary:
 	var o := {}
 	if not zombie:
@@ -38,6 +52,14 @@ static func outfit(zombie: bool, kind: String, variant: int) -> Dictionary:
 		o = {"top": "hivis", "col": Color("d07a22"), "legs": Color("2f3a52"), "hair": "none", "hat": "hard" if variant % 2 else "", "beard": true, "bulk": 1.45, "belt": true, "boots": Color("8a6a40")}
 	elif kind == "screamer":
 		o = {"top": "gown", "col": Color("c4c2b6"), "legs": Color("b9b7aa"), "hair": "lank", "slim": 0.8, "barefoot": true}
+	elif kind == "crawler":
+		o = CRAWLERS[variant % 3].duplicate()
+	elif kind == "spitter":
+		o = SPITTERS[variant % 2].duplicate()
+	elif kind == "bloater":
+		o = BLOATERS[variant % 2].duplicate()
+	elif kind == "riot":
+		o = {"top": "long", "col": Color("272c38"), "legs": Color("20242e"), "hair": "short", "bulk": 1.12, "belt": true, "riot": true, "boots": Color("17181a")}
 	elif kind == "runner":
 		o = RUNNERS[variant % RUNNERS.size()].duplicate()
 	else:
@@ -49,6 +71,10 @@ static func outfit(zombie: bool, kind: String, variant: int) -> Dictionary:
 	o.kind = kind
 	o.bulk = o.get("bulk", o.get("slim", 1.0))
 	o.skin = SKIN_H[variant % 4] if not zombie else (Color("b9bcb0") if kind == "screamer" else SKIN_Z[(variant * 7 + 2) % 5])
+	if kind == "spitter":
+		o.skin = Color("9aa56a")
+	elif kind == "bloater":
+		o.skin = Color("93a27a")
 	o.hair_col = Color("1b1a1a") if kind == "screamer" else HAIR[(variant * 5 + 1) % 6]
 	return o
 
@@ -61,6 +87,8 @@ static func parts(zombie: bool, kind: String, variant: int) -> Dictionary:
 	var d := {"outfit": o}
 	d.torso = _torso(o, variant)
 	d.head = _head(o, variant)
+	if o.get("riot", false):
+		d.helmet = _helmet()
 	for s in 2:
 		d["arm%d" % s] = _arm(o, variant, s)
 		d["fore%d" % s] = _fore(o, variant, s)
@@ -322,7 +350,7 @@ static func _torso(o: Dictionary, variant: int) -> ImporterMesh:
 	var noise: FastNoiseLite = o.noise
 	var top: String = o.top
 	var brute: bool = o.kind == "brute"
-	var belly := 0.045 if brute else (0.018 if o.get("beard", false) else 0.0)
+	var belly: float = o.gut if o.has("gut") else 0.045 if brute else (0.018 if o.get("beard", false) else 0.0)
 	# hips
 	lp.mat = o.get("leg_cloth", LP.CLOTH)
 	lp.tube(I, [[-0.13, 0.05 * b, 0.05 * b], [-0.10, 0.135 * b, 0.100 * b], [0.0, 0.168 * b, 0.118 * b], [0.10, 0.155 * b, 0.110 * b]], 18, 7, o.legs)
@@ -333,6 +361,9 @@ static func _torso(o: Dictionary, variant: int) -> ImporterMesh:
 		lp.box(Vector3(0, 0.089, -0.120 * b), Vector3(0.045, 0.036, 0.008), Color("b8ab84"))
 	var body := [[0.06, 0.158 * b, 0.112 * b, 0, -belly * 0.4], [0.16, 0.150 * b, 0.112 * b, 0, -belly], [0.28, 0.158 * b, 0.118 * b, 0, -belly * 0.7], [0.40, 0.188 * b, 0.130 * b, 0, -0.008], [0.485, 0.205 * b, 0.118 * b],
 		[0.545, 0.150 * b, 0.088 * b, 0, 0.004], [0.580, 0.082 * minf(b, 1.2), 0.070 * minf(b, 1.2), 0, 0.006], [0.592, 0.062 * minf(b, 1.25), 0.062 * minf(b, 1.25), 0, 0.006]]
+	if o.has("gut"):          # swollen all round, tight as a drum
+		body = [[0.02, 0.165 * b, 0.125 * b, 0, -belly * 0.5], [0.09, 0.205 * b, 0.175 * b, 0, -belly * 0.75], [0.18, 0.222 * b, 0.200 * b, 0, -belly * 0.8], [0.28, 0.215 * b, 0.185 * b, 0, -belly * 0.6], [0.40, 0.205 * b, 0.150 * b, 0, -belly * 0.25], [0.485, 0.212 * b, 0.128 * b],
+			[0.545, 0.180 * b, 0.105 * b, 0, 0.004], [0.580, 0.110 * b, 0.080 * b, 0, 0.006], [0.592, 0.062 * 1.25, 0.062 * 1.25, 0, 0.006]]
 	var ribs := func(p: Vector3, _u: float, a: float) -> Vector3:
 		var f := smoothstep(0.17, 0.24, p.y) * smoothstep(0.44, 0.38, p.y) * absf(cos(a * 1.0))
 		return p * Vector3(0.965, 1, 0.965) + Vector3(p.x, 0, p.z).normalized() * sin(p.y * 190.0) * 0.0035 * f
@@ -340,6 +371,31 @@ static func _torso(o: Dictionary, variant: int) -> ImporterMesh:
 		return skin.lerp(Color("5b3f45"), clampf(noise.get_noise_3dv(p * 1.3) * 1.4, 0, 0.7))
 	lp.mat = LP.SKIN
 	lp.tube(I, body, 20, 20, skin, bruise if z else Callable(), ribs)
+	if o.get("sac", false):
+		# a swollen throat full of goo
+		lp.ball(Vector3(0, 0.575, -0.060), Vector3(0.080, 0.068, 0.070), Color("8a9150"), 16, 11)
+		lp.mat = LP.EYE
+		for i in 9:
+			var a := i * 2.4
+			lp.ball(Vector3(cos(a) * 0.055, 0.572 + sin(a * 1.3) * 0.042, -0.108 - 0.016 * cos(a)), Vector3.ONE * (0.009 + 0.005 * (i % 3)), Color("a9b552"), 8, 6)
+		lp.mat = LP.SKIN
+	if o.has("gut"):
+		# boils ready to burst
+		lp.mat = LP.EYE
+		for i in 26:
+			var a := i * 2.399
+			var y := 0.10 + 0.40 * fposmod(i * 0.37, 1.0)
+			var k := 1
+			while body[k][0] < y:
+				k += 1
+			var t: float = (y - body[k - 1][0]) / (body[k][0] - body[k - 1][0])
+			var rx: float = lerpf(body[k - 1][1], body[k][1], t)
+			var rz: float = lerpf(body[k - 1][2], body[k][2], t)
+			var oz: float = lerpf(body[k - 1][4] if body[k - 1].size() > 4 else 0.0, body[k][4] if body[k].size() > 4 else 0.0, t)
+			var big := 0.015 + 0.009 * (i % 3)
+			lp.ball(Vector3(cos(a) * rx * 1.05, y, sin(a) * rz * 1.05 + oz), Vector3.ONE * big, Color("8f7a55").lerp(o.skin, 0.4), 9, 6)
+			lp.ball(Vector3(cos(a) * (rx * 1.05 + big * 0.55), y, sin(a) * (rz * 1.05 + big * 0.55) + oz), Vector3.ONE * big * 0.6, Color("b3b45c"), 8, 5)
+		lp.mat = LP.SKIN
 	# neck
 	lp.tube(I, [[0.55, 0.066 * minf(b, 1.25), 0.064 * minf(b, 1.25), 0, 0.006], [0.60, 0.054 * minf(b, 1.3), 0.057 * minf(b, 1.3), 0, 0.002], [0.70, 0.050 * minf(b, 1.3), 0.055 * minf(b, 1.3), 0, -0.012]], 14, 7, skin,
 		(func(p: Vector3, _u: float, a: float) -> Color: return skin.darkened(0.16 * maxf(0.0, sin(a * 7.0)))) if z else Callable())
@@ -407,7 +463,46 @@ static func _torso(o: Dictionary, variant: int) -> ImporterMesh:
 	_extras(lp, o, b, fat)
 	return lp.mesh_with_lods()
 
+## Visor, shell and neck guard. A mesh of its own, so it can be knocked off.
+static func _helmet() -> ImporterMesh:
+	var lp := LP.new(8)
+	var c := Vector3(0, 0.140, 0.010)
+	var shell := Color("1d222c")
+	lp.mat = LP.PLASTIC
+	lp.tube(Transform3D(Basis(Vector3.RIGHT, 0.08), c), [[-0.075, 0.105, 0.118, 0, 0.012], [-0.03, 0.112, 0.128, 0, 0.006], [0.05, 0.113, 0.132], [0.11, 0.092, 0.110], [0.145, 0.05, 0.062], [0.152, 0.001, 0.001]], 24, 16, shell, Callable(), Callable(),
+		func(j: int, i: int) -> bool: return j < 9 and sin(TAU * i / 24.0) < -0.42)
+	lp.mat = LP.EYE
+	var rows := []
+	var cols := []
+	for j in 7:
+		var row := PackedVector3Array()
+		var cr := PackedColorArray()
+		for i in 15:
+			var a := lerpf(-1.25, 1.25, i / 14.0)
+			row.append(c + Vector3(sin(a) * 0.122, 0.092 - j * 0.031, -cos(a) * 0.140 + 0.002))
+			cr.append(Color("33424c").darkened(0.25 * absf(sin(i * 1.7 + j))))
+		rows.append(row)
+		cols.append(cr)
+	lp.sheet(rows, cols, false)
+	lp.mat = LP.PAINT
+	lp.box(c + Vector3(0, 0.092, -0.115), Vector3(0.09, 0.022, 0.012), Color("d8d8d2"), Basis(Vector3.RIGHT, 0.5))
+	return lp.mesh_with_lods()
+
 static func _extras(lp: LP, o: Dictionary, b: float, fat: float) -> void:
+	if o.get("riot", false):
+		var black := Color("16191f")
+		lp.mat = LP.PLASTIC
+		for s in [-1.0, 1.0]:                   # vest, front and back
+			for i in 5:
+				var y := 0.18 + i * 0.072
+				var wide: float = [0.27, 0.29, 0.32, 0.34, 0.26][i]
+				lp.slab(Vector3(0, y, 0.152 * s * b), Vector3(wide * b, 0.076, 0.045), black.lightened(0.03 * (i % 2)), 0.014)
+			lp.ball(Vector3(0.205 * s * b, 0.515, 0.0), Vector3(0.075, 0.055, 0.085), black, 12, 8)
+		lp.mat = LP.PAINT
+		lp.box(Vector3(0, 0.42, -0.177 * b), Vector3(0.20, 0.05, 0.004), Color("d8d8d2"))
+		lp.mat = LP.CLOTH
+		for i in 3:
+			lp.slab(Vector3(-0.10 + i * 0.10, 0.20, -0.185 * b), Vector3(0.075, 0.09, 0.03), Color("20242e"), 0.01)
 	var col: Color = o.col
 	var front := func(x: float, y: float, off := 0.0) -> Vector3:
 		var ry := lerpf(0.112, 0.130, smoothstep(0.16, 0.40, y)) * lerpf(1.0, 0.72, smoothstep(0.44, 0.56, y))
@@ -492,6 +587,9 @@ static func _arm(o: Dictionary, variant: int, s: int) -> ImporterMesh:
 	if top in ["tee", "scrubs", "jersey", "gown", "police"]:
 		cut = -0.17
 	_sleeve(lp, o, rings, cut, s, 1.0)
+	if o.get("riot", false):
+		lp.mat = LP.PLASTIC
+		lp.tube(I, [[-0.31, 0.056 * b, 0.060 * b], [-0.27, 0.066 * b, 0.070 * b], [-0.22, 0.060 * b, 0.064 * b]], 14, 5, Color("16191f"))
 	return lp.mesh_with_lods()
 
 ## A loose tube of cloth over a limb, frayed and holed on the dead.
@@ -602,10 +700,19 @@ static func _shin(o: Dictionary, variant: int, s: int) -> ImporterMesh:
 	var skin: Color = o.skin
 	var rings := [[-0.42, 0.034 * b, 0.040 * b], [-0.36, 0.035 * b, 0.042 * b], [-0.16, 0.049 * b, 0.060 * b, 0, 0.010], [-0.02, 0.046 * b, 0.052 * b], [0.03, 0.040 * b, 0.046 * b], [0.045, 0.012 * b, 0.012 * b]]
 	lp.mat = LP.SKIN
+	if o.get("dragged", false) and s == variant % 2:
+		# this one has lost a foot: a ragged end and a trailing trouser leg
+		lp.tube(Transform3D.IDENTITY, [[-0.17, 0.004, 0.004], [-0.15, 0.030 * b, 0.034 * b], [-0.10, 0.045 * b, 0.052 * b], [-0.02, 0.046 * b, 0.052 * b], [0.03, 0.040 * b, 0.046 * b], [0.045, 0.012 * b, 0.012 * b]], 12, 10, skin.darkened(0.08),
+			func(p: Vector3, _u: float, _a: float) -> Color: return skin.darkened(0.08).lerp(BLOOD, smoothstep(-0.09, -0.14, p.y)))
+		_sleeve(lp, o, rings, -0.20, s - 9, 1.15, o.legs, o.get("leg_cloth", LP.CLOTH))
+		return lp.mesh_with_lods()
 	lp.tube(Transform3D.IDENTITY, rings, 12, 12, skin.darkened(0.08))
 	var torn := z and s != variant % 2
 	if not o.get("shorts", false) and o.top != "gown":
 		_sleeve(lp, o, rings, -0.43 if not torn else -0.20, s - 9, 1.15, o.legs, o.get("leg_cloth", LP.CLOTH))
+	if o.get("riot", false):
+		lp.mat = LP.PLASTIC
+		lp.tube(Transform3D.IDENTITY, [[-0.34, 0.052 * b, 0.058 * b], [-0.18, 0.062 * b, 0.072 * b], [0.0, 0.066 * b, 0.072 * b], [0.045, 0.045 * b, 0.05 * b]], 14, 8, Color("16191f"))
 	# foot: rings running from heel to toe
 	var bare: bool = o.get("barefoot", false) or (z and variant % 7 == 5 and s == 0)
 	var fb := minf(b, 1.25)

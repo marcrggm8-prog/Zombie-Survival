@@ -2,6 +2,10 @@ class_name Nature
 extends Node3D
 ## Ground, farm dam, grass, shrubs, rocks and reeds.
 
+## Where the flat ground ends and the hills begin.
+const EDGE := Data.MAP_HALF + 6.0
+const GROW := 153                  # plants stop here
+const GRID := 316
 const DAM := Vector3(82, 0, 74)
 const DAM_R := 13.0
 const DAM_DEEP := 1.25
@@ -37,7 +41,7 @@ func build(p_town: TownMap) -> void:
 
 func _ground() -> void:
 	# mask: 1 where the ground may be lumpy, 0 next to roads and floors
-	const N := 112
+	const N := 162
 	const STEP := 2.0
 	var v := PackedVector3Array()
 	var c := PackedColorArray()
@@ -46,7 +50,7 @@ func _ground() -> void:
 		for ix in N + 1:
 			var x := (ix - N / 2) * STEP
 			var z := (iz - N / 2) * STEP
-			var d := maxf(absf(x), absf(z)) - 108.0
+			var d := maxf(absf(x), absf(z)) - EDGE
 			v.append(Vector3(x, _height(x, z), z))
 			var m := 1.0 if town.is_clear(Vector2(x, z), 1.2) or in_dam(Vector3(x, 0, z)) else 0.0
 			c.append(Color(m, clampf(d / 10.0, 0, 1), clampf(1.0 - (Vector2(x - DAM.x, z - DAM.z).length() - DAM_R + 1.0) / 4.0, 0, 1)))
@@ -62,7 +66,7 @@ func _height(x: float, z: float) -> float:
 		_noise = FastNoiseLite.new()
 		_noise.seed = 5
 		_noise.frequency = 0.018
-	var d := maxf(absf(x), absf(z)) - 108.0
+	var d := maxf(absf(x), absf(z)) - EDGE
 	if d <= 0.0:
 		return dam_floor(x, z)
 	var big := maxf(0.0, _noise.get_noise_2d(x * 0.55, z * 0.55) + 0.3) * minf(d, 110.0) * 0.42
@@ -71,7 +75,7 @@ func _height(x: float, z: float) -> float:
 	return d * 0.10 + big + (ridge * 7.0 + _noise.get_noise_2d(x * 5.0, z * 5.0) * 4.0) * smoothstep(8.0, 70.0, d)
 
 func _hills() -> void:
-	const N := 104
+	const N := 118
 	const STEP := 7.0
 	var v := PackedVector3Array()
 	var c := PackedColorArray()
@@ -82,12 +86,12 @@ func _hills() -> void:
 			var z := (iz - N / 2) * STEP
 			var m := maxf(absf(x), absf(z))
 			# the first ring tucks under the near ground so no gap shows
-			v.append(Vector3(x, _height(x, z) - (0.5 if m < 113.0 else 0.0), z))
-			c.append(Color(1, clampf((m - 108.0) / 10.0, 0, 1), 0))
+			v.append(Vector3(x, _height(x, z) - (0.5 if m < EDGE + 5.0 else 0.0), z))
+			c.append(Color(1, clampf((m - EDGE) / 10.0, 0, 1), 0))
 	for iz in N:
 		for ix in N:
 			var x := maxf(absf((ix - N / 2) * STEP + STEP / 2), absf((iz - N / 2) * STEP + STEP / 2))
-			if x < 104.0:
+			if x < EDGE - 4.0:
 				continue
 			var a := iz * (N + 1) + ix
 			idx.append_array([a, a + 1, a + N + 2, a, a + N + 2, a + N + 1])
@@ -160,15 +164,15 @@ func _dam() -> void:
 
 ## True for each square metre where plants may grow.
 func _map_open() -> void:
-	_open.resize(220 * 220)
+	_open.resize(GRID * GRID)
 	_open.fill(1)
 	for r in town.keep_clear:
-		for x in range(maxi(0, floori(r.position.x) + 110), mini(220, ceili(r.end.x) + 110)):
-			for z in range(maxi(0, floori(r.position.y) + 110), mini(220, ceili(r.end.y) + 110)):
-				_open[z * 220 + x] = 0
+		for x in range(maxi(0, floori(r.position.x) + GRID / 2), mini(GRID, ceili(r.end.x) + GRID / 2)):
+			for z in range(maxi(0, floori(r.position.y) + GRID / 2), mini(GRID, ceili(r.end.y) + GRID / 2)):
+				_open[z * GRID + x] = 0
 
 func _free(x: float, z: float) -> bool:
-	return _open[(floori(z) + 110) * 220 + floori(x) + 110] == 1
+	return _open[(floori(z) + GRID / 2) * GRID + floori(x) + GRID / 2] == 1
 
 func plants() -> void:
 	_map_open()
@@ -179,9 +183,9 @@ func plants() -> void:
 	patch.seed = 12
 	patch.frequency = 0.045
 	var spots := []
-	while spots.size() < 24000:
-		var x := rng.randf_range(-105, 105)
-		var z := rng.randf_range(-105, 105)
+	while spots.size() < 46000:
+		var x := rng.randf_range(-GROW, GROW)
+		var z := rng.randf_range(-GROW, GROW)
 		var n := patch.get_noise_2d(x, z)
 		if rng.randf() > 0.35 + n * 1.3 or not _free(x, z) or in_dam(Vector3(x, 0, z)):
 			continue
@@ -190,33 +194,33 @@ func plants() -> void:
 	_scatter(_tuft(1, 9, 0.42, 0.030, Color("7d7a45"), Color("c2b06c")), spots, 21.0, 70.0, plant_material(1.0))
 	# saltbush and spinifex
 	spots = []
-	while spots.size() < 520:
-		var x := rng.randf_range(-105, 105)
-		var z := rng.randf_range(-105, 105)
+	while spots.size() < 980:
+		var x := rng.randf_range(-GROW, GROW)
+		var z := rng.randf_range(-GROW, GROW)
 		if _free(x, z) and Vector2(x - DAM.x, z - DAM.z).length() > DAM_R + 1.0:
 			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.5)), Vector3(x, 0, z)))
 	_scatter(_bush(), spots, 42.0, 110.0, plant_material(0.35), true)
 	# little yellow daisies
 	spots = []
-	while spots.size() < 1500:
-		var x := rng.randf_range(-105, 105)
-		var z := rng.randf_range(-105, 105)
+	while spots.size() < 2600:
+		var x := rng.randf_range(-GROW, GROW)
+		var z := rng.randf_range(-GROW, GROW)
 		if patch.get_noise_2d(x + 500.0, z) > 0.22 and _free(x, z) and not in_dam(Vector3(x, 0, z)):
 			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), Vector3(x, 0, z)))
 	_scatter(_daisy(), spots, 42.0, 45.0, plant_material(0.8))
 	# short dry stubble that ties the tall tufts together
 	spots = []
-	while spots.size() < 15000:
-		var x := rng.randf_range(-105, 105)
-		var z := rng.randf_range(-105, 105)
+	while spots.size() < 27000:
+		var x := rng.randf_range(-GROW, GROW)
+		var z := rng.randf_range(-GROW, GROW)
 		if patch.get_noise_2d(x, z) > -0.12 and _free(x, z) and not in_dam(Vector3(x, 0, z)):
 			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), Vector3(x, 0, z)))
 	_scatter(_tuft(8, 12, 0.17, 0.022, Color("8a7c48"), Color("cdb97a")), spots, 21.0, 42.0, plant_material(0.5))
 	# fallen gum leaves, twigs and pebbles, everywhere but the roads
 	spots = []
-	while spots.size() < 9000:
-		var x := rng.randf_range(-105, 105)
-		var z := rng.randf_range(-105, 105)
+	while spots.size() < 17000:
+		var x := rng.randf_range(-GROW, GROW)
+		var z := rng.randf_range(-GROW, GROW)
 		if absf(z) < 5.9 or absf(x) < 3.6 or in_dam(Vector3(x, 0, z)) or not _outdoors(x, z):
 			continue
 		spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.5)), Vector3(x, 0.012, z)))
@@ -232,15 +236,16 @@ func plants() -> void:
 		p.y = dam_floor(p.x, p.z)
 		spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35)), p))
 	_scatter(_tuft(5, 7, 1.35, 0.028, Color("4d5f34"), Color("a89c5a")), spots, 60.0, 120.0, plant_material(0.6), true)
+	_scatter(Outskirts.corn_mesh(), town.outskirts.corn, 16.0, 120.0, plant_material(0.55), true)
 	_rocks(rng)
 	_apply()
 
 func _rocks(rng: RandomNumberGenerator) -> void:
 	for look in 3:
 		var spots := []
-		while spots.size() < 60:
-			var x := rng.randf_range(-105, 105)
-			var z := rng.randf_range(-105, 105)
+		while spots.size() < 110:
+			var x := rng.randf_range(-GROW, GROW)
+			var z := rng.randf_range(-GROW, GROW)
 			var bank := Vector2(x - DAM.x, z - DAM.z).length()
 			if not _free(x, z) or bank < DAM_R:
 				continue

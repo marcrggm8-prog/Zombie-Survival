@@ -1,7 +1,7 @@
 # How to play: Zombie Survival concept demo
 
 ## Start it (Windows)
-1. Unzip `ZombieSurvival-Windows.zip` and double-click `ZombieSurvival.exe`. Nothing to install.
+1. Unzip the zip and double-click `ZombieSurvival.exe`. Nothing to install.
 2. The first time, Windows may say "Windows protected your PC", because the demo isn't signed. Click **More info**, then **Run anyway**.
 3. Pick **Play solo**, or host a game for up to 4 players.
 
@@ -20,6 +20,11 @@ Both computers need to be on the same home network. Easy online play with friend
 
 Settings also has a switch to turn blood off.
 
+## Saving
+The game saves by itself every minute, at dawn, and when you leave or close the window. There are three slots; pick one when you start a game. **Continue** in the main menu brings a game back, alone or hosted for friends, even if it started the other way.
+
+The host's PC holds the save, including what each friend carries. Friends get their things back if they join with the same name.
+
 ## Graphics
 **Graphics** is in the main menu and on the Esc menu, so you can watch the picture change as you pick.
 
@@ -36,14 +41,17 @@ Settings also has a switch to turn blood off.
 | W A S D, mouse | Move, look |
 | Shift / Ctrl / Space | Sprint / crouch (harder to spot) / jump |
 | Left / right click | Attack or shoot / aim |
-| 1 2 3 4 or wheel | Hatchet, pistol, shotgun, Zapper |
+| 1 2 3 4 or wheel | Hatchet or bat, pistol, shotgun or rifle, Zapper. The same number again swaps between the two |
 | R | Reload |
 | E | Use. Hold it to search or to help a friend up |
 | 5 6 7 | Bandage, eat, drink |
-| Tab | Inventory and crafting |
+| Q | Throw a fire bottle |
+| Tab | Bag, crafting and skills |
+| M | Map |
 | B | Build mode: wheel picks a piece, R turns it, click places it |
 | G / X (in build mode) | Repair or upgrade to metal / take apart |
-| F | Torch |
+| F | Torch, or the lights of the ute |
+| In the ute | W A S D drive, Space brakes, click for the horn, E gets out |
 | Esc | Menu |
 
 ## A good first day
@@ -55,9 +63,36 @@ A day lasts about 7 minutes and a night about 4. A horde comes on night 1, then 
 4. Build a workbench. Next to it you can make the shotgun, and the Zapper, whose lightning jumps between zombies.
 5. Be inside by 20:00. Zombies go for the weakest way in, usually the door, so keep some wood for repairs (G).
 
-Zombies: walkers are slow, runners are fast, screamers call the others, and brutes in orange shirts smash walls.
+## The zombies
+| Kind | What to know |
+|---|---|
+| Walker | Slow. Dangerous in numbers |
+| Runner | Fast, but falls easily |
+| Crawler | Low and quiet. Watch the long grass and the corn, and aim down |
+| Screamer | Calls the others. Shoot it first |
+| Spitter (from day 2) | Hangs back and lobs goo that keeps stinging where it lands. Keep moving, or use the rifle |
+| Bloater (from day 2) | Bursts when it dies and hurts everything close, other zombies too |
+| Riot armour (from day 3) | The vest stops most bullets. The first headshot knocks the helmet off, the second drops it. Fire, the Zapper and the bat work too |
+| Brute | Orange shirt, very tough, smashes through walls |
+
+## New things to make and build
+- **Cricket bat**: hits harder than the hatchet and knocks them back. **Hunting rifle**: right-click looks through the scope, and one round goes through a line of zombies. **Fire bottles**: three from two cloth and a can of fuel.
+- **Storage chest**: everyone can use it. If it breaks, the things inside stay in a bag.
+- **Auto turret**: needs pistol ammo. Load it with E.
+- **Barbed wire** slows and cuts. It slows you as well.
+- **Rain tank** gives drinking water, much faster in the rain. **Veggie garden** is ready after most of a day. Two veggies and a water make a stew at the campfire.
+- **Floodlight** comes on by itself after dark.
+
+## Level up
+Zombies, searching, building and the TO DO list all give XP. Each level gives a point to spend on one of six skills in the Tab panel. Each skill goes up to level 3.
+
+## The ute
+The yellow ute by the servo can go again. Fix it with 2 electronics and 6 scrap. It takes a driver, a passenger and two more in the tray, who can shoot from there. Hitting zombies works. Pour in fuel cans at the back; toolboxes and camps sometimes have one.
+
+## Further out
+The map (M) shows places worth the trip: a clinic, a hardware yard, a caravan park, the footy oval, a corn field, a helicopter crash and an army camp. The better the loot, the worse the company. Every second morning a plane also drops supplies somewhere: follow the orange smoke or the compass. In co-op everyone gets their own share.
 
 The town breaks too. Windows shatter, walls can be hacked or shot through, and a house whose outer walls are mostly gone loses its roof. Brutes do the same to get at you, so a town house is not a safe place to sit out a horde. Knocked-down houses stay down for the rest of that game.
 
 ## Not in the demo yet
-Saving, driving, more maps, controller support, and easy online play.
+More than one map, controller support, and easy online play with friends elsewhere.

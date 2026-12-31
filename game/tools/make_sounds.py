@@ -99,3 +99,28 @@ for at, f in ((0, 620), (.42, 590), (.84, 560)):       # a crow, three times
     b = (high(low(saw, 3200), 500) + .5 * low(high(noise(d), 900), 3000)) * np.sin(np.pi * q / d) ** .6 * (1 + .5 * np.sin(2 * np.pi * 47 * q))
     i = int(at * R); caw[i:i + len(b)] += b
 save("crow", caw, .6)
+
+# --- version 0.4 ---
+q = t(1.2)                                                # engine: a rough four-stroke chug, looped
+f = 34
+eng = sum(np.sin(2 * np.pi * f * k * q + k) / k ** .8 for k in (1, 2, 3, 4, 6, 8)) * (1 + .5 * np.sin(2 * np.pi * f / 2 * q)) + .5 * low(noise(1.2), 700) * (1 + np.sin(2 * np.pi * f * q))
+save("engine", loop(np.tanh(eng * .7), int(R * .2)), .5, False)
+st = np.zeros(int(R * 1.9)); q = t(1.0)                    # starter: whirr, whirr, then it catches
+st[:len(q)] = np.sin(2 * np.pi * np.cumsum(170 + 45 * np.sin(2 * np.pi * 5.5 * q)) / R) * .5 * np.sign(np.sin(2 * np.pi * 5.5 * q) + 1.4) + .3 * low(noise(1.0), 1800)
+q = t(.9); fr = np.geomspace(90, 40, len(q)); st[-len(q):] += np.tanh(3 * np.sin(2 * np.pi * np.cumsum(fr) / R)) * np.exp(-q / .5) + .4 * low(noise(.9), 900) * np.exp(-q / .4)
+save("starter", st, .6)
+q = t(.75); horn = np.tanh(2 * (np.sin(2 * np.pi * 349 * q) + np.sin(2 * np.pi * 440 * q))) * np.minimum(q / .02, 1) * np.minimum((.75 - q) / .06, 1)
+save("horn", low(horn, 2600), .55)
+q = t(1.1); crackk = low(noise(1.1), 6500) * env(1.1, .0005, .035) + 1.2 * sweep(1.1, 260, 34) * env(1.1, .001, .10) + .35 * low(noise(1.1), 700) * env(1.1, .02, .30)
+save("rifle", crackk, .9)
+save("turret", low(noise(.16), 4200) * env(.16, .0008, .025) + .6 * sweep(.16, 320, 80) * env(.16, .001, .03), .7)
+save("whoosh", low(high(noise(1.3), 120), 1100) * np.minimum(t(1.3) / .08, 1) * np.exp(-t(1.3) / .45) * (1 + low(noise(1.3), 14) * 6), .8)
+sp = low(noise(.55), 1300) * env(.55, .004, .07) + .7 * sweep(.55, 420, 70) * env(.55, .002, .06)
+for at in (.09, .16, .21, .30): b = sweep(.08, 700, 220) * env(.08, .002, .02) * .5; i = int(at * R); sp[i:i + len(b)] += b
+save("splat", sp, .75)
+save("spit", voice(.45, 150, 90, .8, [(500, 1), (1500, .9)], 1.2) + .5 * low(high(noise(.45), 900), 3500) * env(.45, .1, .08), .6)
+q = t(7.5); near = np.exp(-((q - 3.4) / 1.7) ** 2); fr = 92 - 14 * np.tanh((q - 3.4) / .9)     # a cargo plane going over
+pl = sum(np.sin(2 * np.pi * np.cumsum(fr * k) / R + k) / k for k in (1, 2, 3, 5)) * (1 + .3 * np.sin(2 * np.pi * 9 * q)) + .8 * low(noise(7.5), 500)
+save("plane", pl * (near + .03) * np.minimum((7.5 - q) / 1.0, 1), .75)
+save("level", np.concatenate([np.sin(2 * np.pi * f * t(.12)) * env(.12, .004, .07) for f in (392, 494, 587, 784)]), .45)
+save("bat", low(noise(.16), 1100) * env(.16, .001, .02) + sweep(.16, 520, 240) * env(.16, .001, .03), .75)

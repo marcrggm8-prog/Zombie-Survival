@@ -27,6 +27,8 @@ var scream_cd := 0.0
 var spike_cd := 0.0
 var last_pos := Vector3.ZERO
 var speed_mul := 1.0
+var helmet := 0.0             # riot gear: what the helmet can still take
+var spit_cd := 2.0
 var _heading := Vector3.FORWARD
 # shown on other PCs
 var net_pos := Vector3.ZERO
@@ -41,6 +43,7 @@ func setup(p_world: Node, id: int, p_type: String, pos: Vector3, is_horde: bool)
 	horde = is_horde
 	stats = Data.ZOMBIES[type]
 	hp = stats.hp
+	helmet = stats.get("helmet", 0.0)
 	name = "Z%d" % id
 	position = pos
 	net_pos = pos
@@ -52,11 +55,12 @@ func setup(p_world: Node, id: int, p_type: String, pos: Vector3, is_horde: bool)
 	set_meta("zid", id)
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.34 * minf(stats.scale, 1.2)
-	cap.height = 1.8 * stats.scale
+	cap.radius = 0.34 * minf(stats.scale, 1.2) if not stats.has("tall") else stats.tall * 0.49
+	cap.height = stats.get("tall", 1.8 * stats.scale)
 	cs.shape = cap
 	cs.position.y = cap.height / 2
 	add_child(cs)
+	collision_mask |= Ute.LAYER
 	body = Humanoid.create(true, type, id % 12)
 	body.scale = Vector3.ONE * stats.scale
 	add_child(body)
@@ -71,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	groan -= delta
 	if groan <= 0.0:
 		groan = randf_range(6, 16) if state != CHASE else randf_range(3, 8)
-		Game.play_at(world, "groan%d" % randi_range(1, 3), global_position + Vector3.UP * 1.5, -4.0, 32.0, 0.7 if type == "brute" else (1.2 if type == "screamer" else 1.0))
+		Game.play_at(world, "groan%d" % randi_range(1, 3), global_position + Vector3.UP * 1.5, -4.0, 32.0, {"brute": 0.7, "bloater": 0.6, "screamer": 1.2, "spitter": 1.12, "crawler": 1.3}.get(type, 1.0))
 	if world.is_host():
 		_think(delta)
 	else:
@@ -87,6 +91,7 @@ func _think(delta: float) -> void:
 	think -= delta
 	scream_cd -= delta
 	spike_cd -= delta
+	spit_cd -= delta
 	if think <= 0.0:
 		think = 0.4 + randf() * 0.15
 		_look()
@@ -110,6 +115,14 @@ func _think(delta: float) -> void:
 			state = CHASE
 			speed = stats.speed * speed_mul
 			dir = _steer()
+			if stats.has("spit") and flat < stats.spit and world.clear_line(global_position + Vector3.UP * 1.65, goal + Vector3.UP * 1.3):
+				# keeps its distance and lobs goo
+				if flat < 10.0:
+					speed = 0.0
+					_face(to, delta)
+				if spit_cd <= 0.0 and flat > 3.0:
+					spit_cd = randf_range(2.6, 3.8)
+					world.spit(self, goal)
 			# target is up on a roof or tower: tear at whatever is close
 			if flat < 3.5 and to.y > 1.9 and cooldown <= 0.0:
 				var pid: String = world.piece_near(global_position, 2.2)
@@ -134,6 +147,15 @@ func _think(delta: float) -> void:
 	shove = shove.lerp(Vector3.ZERO, minf(1.0, delta * 6.0))
 	var want := dir * speed + shove
 	want *= 1.0 - 0.45 * world.water_depth(global_position)
+	var wire: Piece = world.wire_at(global_position)
+	if wire:
+		want *= 0.3
+		if spike_cd <= 0.0:
+			spike_cd = 0.8
+			world._hit_zombie(self, 9.0, global_position + Vector3.UP * 0.4, "spikes", global_position + global_basis.z, wire.owner_id)
+			world.damage_piece(wire.pid, 3.0)
+			if dead:
+				return
 	velocity.x = lerpf(velocity.x, want.x, minf(1.0, delta * 8.0))
 	velocity.z = lerpf(velocity.z, want.z, minf(1.0, delta * 8.0))
 	velocity.y = velocity.y - 18.0 * delta if not is_on_floor() else -1.0
@@ -195,7 +217,23 @@ func _face(d: Vector3, delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(-d.x, -d.z), minf(1.0, delta * 7.0))
 
 func _can_touch(p: Vector3) -> bool:
-	return world.clear_line(global_position + Vector3.UP * 1.2, p + Vector3.UP * 1.0)
+	return world.clear_line(global_position + Vector3.UP * minf(1.2, eyes()), p + Vector3.UP * minf(1.0, eyes() + 0.3))
+
+func eyes() -> float:
+	return 1.6 * stats.scale if not stats.has("tall") else 0.45
+
+func is_head(at: Vector3) -> bool:
+	if stats.has("tall"):        # lying down: the head is the front end
+		return (at - global_position).dot(-global_basis.z) > 0.12 and at.y - global_position.y > 0.3
+	return at.y - global_position.y > 1.5 * stats.scale
+
+func lose_helmet(fly: bool, from := Vector3.ZERO) -> void:
+	helmet = 0.0
+	if body and body.hat:
+		if fly:
+			world.debris.part(body.hat.mesh, body.hat.global_transform, Vector3(0.3, 0.25, 0.3), from, 3.0, Vector3(0, 0.15, 0))
+		body.hat.queue_free()
+		body.hat = null
 
 func _look() -> void:
 	target_id = world.pick_target(self)
@@ -205,7 +243,7 @@ func _look() -> void:
 		wander_to(global_position + Vector3(randf_range(-14, 14), 0, randf_range(-14, 14)))
 
 func wander_to(p: Vector3) -> void:
-	goal = Vector3(clampf(p.x, -98, 98), 0, clampf(p.z, -98, 98))
+	goal = Vector3(clampf(p.x, -Data.MAP_HALF + 4, Data.MAP_HALF - 4), 0, clampf(p.z, -Data.MAP_HALF + 4, Data.MAP_HALF - 4))
 	has_goal = true
 	repath = 0.0
 
