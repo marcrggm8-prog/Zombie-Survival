@@ -15,7 +15,10 @@ The **Build Windows demo** workflow (Actions tab) makes one for every change. Op
 | `scripts/world.gd` | The running game: host rules, networking, spawning, building, loot, sky |
 | `scripts/player.gd`, `scripts/zombie.gd` | The player, and zombie behaviour |
 | `scripts/town_map.gd` | The town, built in code from a fixed seed |
-| `scripts/humanoid.gd`, `weapon_art.gd`, `piece.gd`, `lowpoly.gd` | The low-poly models, all made in code |
+| `scripts/lowpoly.gd` | The model maker: every shape in the game is built with it, and it lists the materials |
+| `scripts/body_art.gd`, `humanoid.gd` | Zombies and friends: faces, hair, hats, clothes and hands, and how they move |
+| `scripts/weapon_art.gd`, `piece.gd` | Weapons and gloved hands, and player-built pieces |
+| `scripts/dressing.gd` | Everything that makes the town look lived in: furniture, yards, roadblock, landmarks, street lamps, fires, smoke, crows |
 | `scripts/gfx.gd` | Every graphics switch, the Low to Ultra presets, and saving them |
 | `scripts/sky_rig.gd`, `shaders/sky.gdshader`, `shaders/rain.gdshader` | Sun, moon, stars, clouds, weather, haze, colour styles. Weather is worked out from the game clock, so every player sees the same |
 | `scripts/motion_blur.gd` | Motion blur |
@@ -24,6 +27,7 @@ The **Build Windows demo** workflow (Actions tab) makes one for every change. Op
 | `scripts/house.gd`, `town_wall.gd`, `debris.gd` | Breakable town buildings |
 | `scripts/car_art.gd`, `hose.gd` | Wrecked cars in separate parts, and the petrol pump hoses |
 | `scripts/hud.gd`, `main.gd`, `ui_kit.gd` | On-screen display and menus |
+| `tests/viewer.tscn`, `tests/shots.tscn` | Pictures of single models, and of set scenes in town |
 | `tools/make_sounds.py` | Makes all the sounds |
 | `tools/make_textures.py` | Makes the noise, surface and star pictures in `art/`. Only needed if you change them |
 

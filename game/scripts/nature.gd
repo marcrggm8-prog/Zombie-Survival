@@ -204,6 +204,23 @@ func plants() -> void:
 		if patch.get_noise_2d(x + 500.0, z) > 0.22 and _free(x, z) and not in_dam(Vector3(x, 0, z)):
 			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), Vector3(x, 0, z)))
 	_scatter(_daisy(), spots, 42.0, 45.0, plant_material(0.8))
+	# short dry stubble that ties the tall tufts together
+	spots = []
+	while spots.size() < 15000:
+		var x := rng.randf_range(-105, 105)
+		var z := rng.randf_range(-105, 105)
+		if patch.get_noise_2d(x, z) > -0.12 and _free(x, z) and not in_dam(Vector3(x, 0, z)):
+			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), Vector3(x, 0, z)))
+	_scatter(_tuft(8, 12, 0.17, 0.022, Color("8a7c48"), Color("cdb97a")), spots, 21.0, 42.0, plant_material(0.5))
+	# fallen gum leaves, twigs and pebbles, everywhere but the roads
+	spots = []
+	while spots.size() < 9000:
+		var x := rng.randf_range(-105, 105)
+		var z := rng.randf_range(-105, 105)
+		if absf(z) < 5.9 or absf(x) < 3.6 or in_dam(Vector3(x, 0, z)) or not _outdoors(x, z):
+			continue
+		spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.5)), Vector3(x, 0.012, z)))
+	_scatter(_ground_litter(), spots, 21.0, 34.0, plant_material(0.0))
 	# reeds round the dam
 	spots = []
 	for i in 420:
@@ -319,6 +336,52 @@ static func _tuft(seed_value: int, blades: int, tall: float, wide: float, low: C
 			var col := low.lerp(high, p[1])
 			c.append(Color(col.r * k, col.g * k, col.b * k))
 			uv.append(Vector2(0, p[1] * h))
+	return _plain_mesh(v, n, c, uv)
+
+func _outdoors(x: float, z: float) -> bool:
+	for h in town.houses:
+		if Rect2(h.position.x - 0.3, h.position.z - 0.3, h.W + 0.6, h.D + 0.6).has_point(Vector2(x, z)):
+			return false
+		if h.veranda != "" and Rect2(h.position.x, h.position.z - 2.7, h.W, h.D + 5.4).has_point(Vector2(x, z)):
+			return false
+	return absf(x + 30) > 7.2 or absf(z + 9.6) > 3.2
+
+static func _ground_litter() -> ArrayMesh:
+	var r := RandomNumberGenerator.new()
+	r.seed = 21
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var add := func(pts: Array, col: Color, up: Vector3) -> void:
+		for p in pts:
+			v.append(p)
+			n.append(up)
+			c.append(col)
+			uv.append(Vector2.ZERO)
+	for i in 13:                         # leaves
+		var p := Vector3(r.randf_range(-0.7, 0.7), r.randf() * 0.02, r.randf_range(-0.7, 0.7))
+		var a := r.randf() * TAU
+		var d := Vector3(cos(a), r.randf_range(-0.1, 0.15), sin(a)) * r.randf_range(0.05, 0.085)
+		var s := Vector3(-d.z, 0, d.x) * 0.22
+		var col := Color("7a5a34").lerp([Color("a98a55"), Color("6b3d28"), Color("8b8a5a")][i % 3], r.randf())
+		add.call([p - d, p + s, p - s, p - s, p + s, p + d], col, Vector3.UP)
+	for i in 2:                          # twigs
+		var p := Vector3(r.randf_range(-0.6, 0.6), 0.012, r.randf_range(-0.6, 0.6))
+		var a := r.randf() * TAU
+		var d := Vector3(cos(a), 0.02, sin(a)) * r.randf_range(0.12, 0.24)
+		var s := Vector3(-d.z, 0, d.x).normalized() * 0.007
+		add.call([p - d - s, p + d, p - d + s], Color("5a4936"), Vector3.UP)
+	for i in 5:                          # pebbles: little five-sided domes
+		var p := Vector3(r.randf_range(-0.7, 0.7), -0.01, r.randf_range(-0.7, 0.7))
+		var s := r.randf_range(0.018, 0.045)
+		var top := p + Vector3(s * 0.2, s * 0.9, 0)
+		for k in 5:
+			var a0 := TAU * k / 5.0
+			var a1 := TAU * (k + 1) / 5.0
+			var q0 := p + Vector3(cos(a0), 0, sin(a0)) * s
+			var q1 := p + Vector3(cos(a1), 0, sin(a1)) * s
+			add.call([q0, top, q1], Color("94694b").lerp(Color("a89684"), float(i % 3) / 2.0), Vector3(cos(a0 + 0.6), 0.9, sin(a0 + 0.6)).normalized())
 	return _plain_mesh(v, n, c, uv)
 
 static func _bush() -> ArrayMesh:

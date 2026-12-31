@@ -1,0 +1,123 @@
+extends Node3D
+## Close-up pictures of models on a plain stage, much quicker than the full town.
+## godot --path game res://tests/viewer.tscn -- <output folder> [people|faces|friends|guns|...]
+
+func _ready() -> void:
+	var a := OS.get_cmdline_user_args()
+	Gfx.v = Gfx.PRESETS.high.duplicate()
+	RenderingServer.global_shader_parameter_set("gfx_detail", 1.0)
+	RenderingServer.global_shader_parameter_set("gfx_day", 1.0)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("6f7d86")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("bccbdc")
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 1.9
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.75, 2.6, 0)
+	sun.light_energy = 1.7
+	sun.light_color = Color("fff0dc")
+	sun.shadow_enabled = true
+	add_child(sun)
+	var cam := Camera3D.new()
+	add_child(cam)
+	var floor_ := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(60, 60)
+	floor_.mesh = pm
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color("8a7a66")
+	floor_.material_override = fm
+	add_child(floor_)
+	for shot in a.slice(1):
+		var stage := Node3D.new()
+		add_child(stage)
+		var t0 := Time.get_ticks_msec()
+		_stage(shot, stage, cam)
+		print(shot, " built in ", Time.get_ticks_msec() - t0, " ms")
+		for i in 3:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a[0], shot])
+		stage.queue_free()
+		await get_tree().process_frame
+	get_tree().quit()
+
+func _aim(cam: Camera3D, from: Vector3, at: Vector3, fov: float) -> void:
+	cam.position = from
+	cam.look_at(at)
+	cam.fov = fov
+
+func _stage(shot: String, s: Node3D, cam: Camera3D) -> void:
+	match shot:
+		"portrait":
+			for i in 4:
+				var h := Humanoid.create(true, ["walker", "walker", "screamer", "walker"][i], [0, 3, 0, 6][i]) if i < 4 else null
+				h.position = Vector3((i - 1.5) * 0.36, 0, 0)
+				h.rotation.y = PI + (i - 1.5) * 0.15
+				s.add_child(h)
+			_aim(cam, Vector3(0, 1.66, 1.45), Vector3(0, 1.62, 0), 45)
+		"people", "faces", "backs":
+			for i in 12:
+				var h := Humanoid.create(true, "walker", i)
+				h.position = Vector3((i % 6 - 2.5) * 0.85, 0, (i / 6) * -1.5) if shot != "faces" else Vector3((i % 6 - 2.5) * 0.42, -(i / 6) * 0.48, 0)
+				h.rotation.y = 0.0 if shot == "backs" else PI
+				s.add_child(h)
+				if shot != "faces":
+					h.animate(0.1 + i, 1.5, i % 2)
+			_aim(cam, Vector3(0, 1.5, 4.8) if shot != "faces" else Vector3(0, 1.45, 2.4), Vector3(0, 0.95, 0) if shot != "faces" else Vector3(0, 1.40, 0), 50 if shot != "faces" else 40)
+		"others":
+			var i := 0
+			for k in [["runner", 0], ["runner", 1], ["runner", 2], ["brute", 0], ["brute", 1], ["screamer", 0]]:
+				var h := Humanoid.create(true, k[0], k[1])
+				h.position = Vector3((i - 2.5) * 1.0, 0, 0)
+				h.rotation.y = PI
+				h.scale = Vector3.ONE * Data.ZOMBIES[k[0]].scale
+				s.add_child(h)
+				h.animate(0.3 + i, 2.0, true)
+				i += 1
+			_aim(cam, Vector3(0, 1.5, 4.8), Vector3(0, 1.05, 0), 50)
+		"friends":
+			for i in 4:
+				var h := Humanoid.create(false, "human", i)
+				h.position = Vector3((i - 1.5) * 0.95, 0, 0)
+				h.rotation.y = PI if i % 2 == 0 else 0.5
+				s.add_child(h)
+				h.animate(0.3, 0.0)
+				h.hold(WeaponArt.make(["pistol", "shotgun", "zapper", "hatchet"][i]))
+			_aim(cam, Vector3(0, 1.5, 3.6), Vector3(0, 1.0, 0), 50)
+		"trees":
+			for i in 5:
+				for far in 2:
+					var m := MeshInstance3D.new()
+					m.mesh = TownMap.tree_mesh(i, far == 1)
+					m.position = Vector3((i - 2) * 6.0, 0, -far * 9.0)
+					s.add_child(m)
+					print("tree ", i, " far " if far else " near ", m.mesh.get_faces().size() / 3, " triangles")
+			var t1 := Time.get_ticks_msec()
+			Humanoid.prepare()
+			print("all looks ", Time.get_ticks_msec() - t1, " ms")
+			for t in ["walker", "brute"]:
+				var h := Humanoid.create(true, t, 0)
+				var n := 0
+				for m in h.find_children("*", "MeshInstance3D", true, false):
+					n += m.mesh.get_faces().size() / 3
+				print(t, " ", n, " triangles")
+			_aim(cam, Vector3(0, 3.4, 17), Vector3(0, 3.6, 0), 55)
+		"guns":
+			var i := 0
+			for id in ["hatchet", "pistol", "shotgun", "zapper"]:
+				var g := WeaponArt.make(id)
+				g.position = Vector3(-0.25 + (i % 2) * 0.75, 1.35 - (i / 2) * 0.32, 0)
+				g.rotation.y = -PI / 2 + 0.35
+				s.add_child(g)
+				i += 1
+				var h := WeaponArt.hand(Color("d9a583"), Color("c8662e"))
+				h.position = Vector3(0, -0.02, 0.02)
+				g.add_child(h)
+			_aim(cam, Vector3(0.0, 1.3, 1.1), Vector3(0.05, 1.18, 0), 42)

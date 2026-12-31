@@ -38,6 +38,7 @@ var _flash := 0.0
 var _flash_slot := -1
 var _time := 0.0
 var _luts := []
+var _film: ColorRect
 
 # === weather and sky positions: same answer on every PC ===================
 
@@ -172,6 +173,7 @@ func _ready() -> void:
 		rain_sound.volume_db = -80.0
 		add_child(rain_sound)
 		rain_sound.play()
+	_make_film()
 	Gfx.changed.connect(_apply)
 	_apply()
 
@@ -239,7 +241,22 @@ func _drop_material(alpha: float) -> ShaderMaterial:
 	m.set_shader_parameter("alpha", alpha)
 	return m
 
+## Darker corners and a little grain, drawn over the world and under the menus.
+func _make_film() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = -1
+	_film = ColorRect.new()
+	_film.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/film.gdshader")
+	_film.material = m
+	cl.add_child(_film)
+	add_child(cl)
+
 func _apply() -> void:
+	_film.visible = Gfx.v.film > 0
+	_film.material.set_shader_parameter("grain", 1.0 if Gfx.v.film > 1 else 0.0)
 	var v: Dictionary = Gfx.v
 	var full: bool = v.sky == 1
 	sky.sky_material = sky_mat if full else plain_sky
@@ -425,7 +442,7 @@ func refresh() -> void:
 	var hor := Color("16202e").lerp(Color("bccbd4"), light).lerp(Color("d98a55"), warm * 0.6).lerp(Color("4a5258") * (0.25 + 0.75 * light), grey * 0.8)
 	var amb := Color("5a72a0").lerp(Color("bccbdc"), light).lerp(Color("cda590"), warm * 0.45)
 	env.ambient_light_color = amb
-	env.ambient_light_energy = lerpf(0.27, 0.60, light) * (1.0 - grey * 0.35)
+	env.ambient_light_energy = lerpf(0.25, 0.50, light) * (1.0 - grey * 0.35)
 	sky_mat.set_shader_parameter("ambient_col", Vector3(amb.r, amb.g, amb.b) * lerpf(0.055, 0.74, pow(light, 1.4)) * (1.0 - grey * 0.45))
 	sky_mat.set_shader_parameter("gloom", Vector3(hor.r, hor.g, hor.b) * lerpf(0.35, 0.8, light))
 	sky_mat.set_shader_parameter("gloom_amount", rain * 0.55)
@@ -438,7 +455,7 @@ func refresh() -> void:
 	env.volumetric_fog_density = lerpf(0.016, 0.008, light) + dawn * 0.012 + warm * 0.002 + rain * 0.004
 	env.volumetric_fog_emission = Color.BLACK
 	env.adjustment_saturation = lerpf(0.88, 1.0, light)
-	env.adjustment_contrast = 1.04
+	env.adjustment_contrast = 1.10
 	env.ssr_enabled = Gfx.v.wet == 1 and wet > 0.05
 	plain_sky.sky_top_color = Color("0a1120").lerp(Color("3f78b5"), light)
 	plain_sky.sky_horizon_color = hor

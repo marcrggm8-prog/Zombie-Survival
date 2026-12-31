@@ -223,6 +223,14 @@ func _ready() -> void:
 	w.clock = 5.99
 	await wait(1.5)
 	ok(w.day == 2 and not w.containers[0].open, "morning: day 2 and houses restocked")
+	var noon := w.clock
+	w.clock = 23.0
+	await wait(0.6)
+	var lit: int = w.town.dressing._lamps.filter(func(l): return l.light.visible and l.light is SpotLight3D).size()
+	w.clock = 12.0
+	await wait(0.6)
+	ok(lit > 3 and w.town.dressing._lamps.all(func(l): return not l.light.visible or l.faulty == 4), "street lamps come on after dark (%d) and go off by day" % lit)
+	w.clock = noon
 
 	main.to_menu("")
 	await wait(0.3)
@@ -320,6 +328,11 @@ func _outdoors(p: Player) -> void:
 			Gfx.apply()
 	await wait(0.2)
 	ok(fine, "every graphics preset and switch can be applied mid-game")
+	fine = true
+	for k in Humanoid.LOOKS:
+		for i in Humanoid.LOOKS[k]:
+			fine = fine and Humanoid.cache.has("%s%s%d" % [k != "human", k, i])
+	ok(fine, "every zombie and friend is sculpted before play starts")
 	Gfx.v = mine
 	Gfx.apply()
 	p.global_position = Vector3(16, 0.1, 20)

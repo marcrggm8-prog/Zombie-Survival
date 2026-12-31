@@ -92,3 +92,10 @@ for at in rng.exponential(.12, 60):
     if at < .7:
         d = np.sin(2 * np.pi * rng.uniform(2800, 7500) * t(.12)) * env(.12, .0005, .025) * rng.uniform(.1, .6); i = int(at * R); shards[i:i + len(d)] += d
 save("glass", shards + high(noise(.9), 2500) * env(.9, .001, .035) * 1.4, .7)
+
+caw = np.zeros(int(R * 1.3))
+for at, f in ((0, 620), (.42, 590), (.84, 560)):       # a crow, three times
+    d = .32; q = t(d); saw = 2 * ((q * f * (1 + .08 * np.sin(np.pi * q / d))) % 1) - 1
+    b = (high(low(saw, 3200), 500) + .5 * low(high(noise(d), 900), 3000)) * np.sin(np.pi * q / d) ** .6 * (1 + .5 * np.sin(2 * np.pi * 47 * q))
+    i = int(at * R); caw[i:i + len(b)] += b
+save("crow", caw, .6)
