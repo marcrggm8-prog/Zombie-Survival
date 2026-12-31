@@ -19,5 +19,6 @@ void fragment() {
 	// right in front of your eyes a drop would be a giant smear
 	float near = smoothstep(0.5, 1.8, -VERTEX.z);
 	ALBEDO = mix(vec3(0.16, 0.20, 0.28), vec3(0.80, 0.86, 0.92), gfx_day) + gfx_flash * 0.5;
-	ALPHA = alpha * side * ends * near;
+	// clamped: 4x smoothing samples just outside the thin quad, where this would go negative and print black
+	ALPHA = clamp(alpha * max(side, 0.0) * ends * near, 0.0, 1.0);
 }

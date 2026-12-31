@@ -14,6 +14,8 @@ var windmill: Node3D
 var walls: Array[TownWall] = []       # every breakable wall, in the same order on every PC
 var houses: Array[House] = []
 var nature: Nature
+var dressing: Dressing
+var daylight := 1.0                  # kept up to date by the world, for lamps
 var _colliders: StaticBody3D
 var ground_body: StaticBody3D         # flat, endless
 
@@ -27,6 +29,9 @@ func build() -> void:
 	_roads()
 	_buildings()
 	_props()
+	dressing = Dressing.new()
+	add_child(dressing)
+	dressing.build(self)
 	keep_clear.append(Rect2(Nature.DAM.x - Nature.DAM_R, Nature.DAM.z - Nature.DAM_R, Nature.DAM_R * 2, Nature.DAM_R * 2).grow(-2.0))
 	_trees()
 	nature = Nature.new()
@@ -64,10 +69,14 @@ func _roads() -> void:
 	for i in range(-18, 18):
 		lp.box(Vector3(i * 6 + 3, 0.0, 0), Vector3(6, 0.05, 8), asphalt)
 		if absi(i) > 1 or i == 1:
+			lp.mat = LP.ROADPAINT
 			lp.box(Vector3(i * 6 + 3, 0.02, 0), Vector3(2.4, 0.03, 0.16), Color("c9c3a8"))
+			lp.mat = LP.ASPHALT
 		if absf(i * 6 + 3) > 5:
 			lp.box(Vector3(0, 0.0, i * 6 + 3), Vector3(7, 0.05, 6), asphalt)
+			lp.mat = LP.ROADPAINT
 			lp.box(Vector3(0, 0.02, i * 6 + 3), Vector3(0.16, 0.03, 2.4), Color("c9c3a8"))
+			lp.mat = LP.ASPHALT
 		for s in [-1.0, 1.0]:
 			if absf(i * 6 + 3) > 5:
 				lp.mat = LP.CONCRETE
@@ -84,8 +93,10 @@ func _house(ox: float, oz: float, w: int, d: int, sides: Dictionary, wall: Color
 	var h := House.new()
 	h.wall_col = wall
 	h.roof_col = roof
-	h.trim_col = opts.get("trim", Color("e4ddcc"))
+	h.trim_col = opts.get("trim", Color("cfc5b0"))
 	h.skin = opts.get("skin", LP.PAINT)
+	h.home = opts.get("home", false)
+	h.lining = opts.get("lining", Color("b9b6a4"))
 	h.position = Vector3(ox, 0, oz)
 	h.W = w * 3.0
 	h.D = d * 3.0
@@ -123,41 +134,41 @@ func _buildings() -> void:
 	var tin := Color("8f9a9b")
 	# --- south side of the main road (doors face the road, at low z)
 	_house(-27, 12, 4, 3, {"n": "NDWN", "s": "NWND", "w": "WNW", "e": "WNW"}, cream, Color("9a4b35"),
-		{"veranda": "n", "home": true, "inner": [[2, 0, 1, "W"], [2, 1, 1, "D"], [2, 2, 1, "W"]]})
+		{"veranda": "n", "home": true, "lining": Color("a99a72"), "inner": [[2, 0, 1, "W"], [2, 1, 1, "D"], [2, 2, 1, "W"]]})
 	_put("kitchen", "fridge", -26.3, 20.3, 180); _put("kitchen", "cupboard", -23.4, 20.4, 180); _put("bedroom", "drawers", -15.7, 13.6, -90)
 	_bed(-17.0, 19.4); _table(-24.3, 15.6)
 	_house(-51, 12, 4, 3, {"n": "NWDN", "s": "WDWN", "w": "NWW", "e": "WNW"}, Color("8fa79a"), tin,
-		{"veranda": "n", "home": true, "inner": [[2, 0, 1, "D"], [2, 1, 1, "W"], [2, 2, 1, "W"]]})
+		{"veranda": "n", "home": true, "lining": Color("7f9480"), "inner": [[2, 0, 1, "D"], [2, 1, 1, "W"], [2, 2, 1, "W"]]})
 	_put("bedroom", "drawers", -50.4, 13.6, 90); _put("kitchen", "cupboard", -41.0, 20.4, 180); _put("tools", "toolbox", -44.2, 20.2, 180)
 	_bed(-49.6, 19.4); _table(-42, 16.5)
-	_house(33, 12, 3, 3, {"n": "NDN", "s": "WNW", "w": "WNW", "e": "WDW"}, Color("b98f7a"), Color("5f6f63"), {"veranda": "n", "home": true})
+	_house(33, 12, 3, 3, {"n": "NDN", "s": "WNW", "w": "WNW", "e": "WDW"}, Color("b98f7a"), Color("5f6f63"), {"veranda": "n", "home": true, "lining": Color("8593a0")})
 	_put("kitchen", "fridge", 41.2, 13.0, -90); _put("bedroom", "drawers", 33.6, 19.6, 90); _table(37.5, 17.5)
 	# --- north side of the main road (doors face the road, at high z)
 	# servo
-	_house(-36, -24, 4, 3, {"s": "NDNN", "n": "WWDW", "w": "WWW", "e": "WNW"}, Color("d8d4c6"), Color("a83b2c"), {"trim": Color("a83b2c"), "floor": Color("8a8a85")})
+	_house(-36, -24, 4, 3, {"s": "NDNN", "n": "WWDW", "w": "WWW", "e": "WNW"}, Color("d8d4c6"), Color("a83b2c"), {"tiles": true, "trim": Color("a83b2c"), "floor": Color("8a8a85")})
 	_put("shop", "fridge", -35.2, -22.8, 90); _put("shop", "shelf", -31.0, -20.5, 0); _put("shop", "shelf", -28.5, -20.5, 0); _put("tools", "toolbox", -25.0, -22.9, 0)
 	_canopy(-30, -9.6)
 	# general store
-	_house(9, -24, 5, 4, {"s": "NNDNN", "n": "WDWWW", "w": "WWNW", "e": "WNWW"}, Color("a86f4c"), tin, {"skin": LP.WOOD, "veranda": "s", "trim": Color("3f5b4d")})
+	_house(9, -24, 5, 4, {"s": "NNDNN", "n": "WDWWW", "w": "WWNW", "e": "WNWW"}, Color("a86f4c"), tin, {"skin": LP.WOOD, "veranda": "s", "lining": Color("c0b18e"), "trim": Color("3f5b4d")})
 	for x in [12.5, 17.0]:
 		_put("shop", "shelf", x, -17.5, 90)
 	_put("shop", "fridge", 23.1, -22.8, -90); _put("electronics", "crate", 10.2, -23.1, 0); _put("bedroom", "crate", 20.8, -15.0, 40)
 	# police station
-	_house(36, -24, 4, 3, {"s": "NDWN", "n": "WWWN", "w": "WNW", "e": "WNW"}, Color("9fb0bd"), Color("38506b"),
-		{"trim": Color("2f4a72"), "inner": [[2, 0, 1, "W"], [2, 1, 1, "D"], [2, 2, 1, "W"]]})
+	_house(36, -24, 4, 3, {"s": "NDWN", "n": "WWWN", "w": "WNW", "e": "WNW"}, Color("96543f"), Color("38506b"),
+		{"skin": LP.BRICK, "tiles": true, "trim": Color("2f4a72"), "inner": [[2, 0, 1, "W"], [2, 1, 1, "D"], [2, 2, 1, "W"]]})
 	_put("police", "locker", 47.2, -22.9, -90); _put("crate", "crate", 43.2, -23.0, 0); _table(38.4, -20.0)
 	# mechanic's shed
-	_house(-66, -30, 4, 4, {"s": "WDDW", "n": "WNNW", "w": "WWWW", "e": "WNWD"}, Color("7d8a8c"), Color("6d4a3a"), {"skin": LP.TIN, "trim": Color("4b4f50"), "floor": Color("77736b")})
+	_house(-66, -30, 4, 4, {"s": "WDDW", "n": "WNNW", "w": "WWWW", "e": "WNWD"}, Color("7d8a8c"), Color("6d4a3a"), {"skin": LP.TIN, "lining": Color.BLACK, "trim": Color("4b4f50"), "floor": Color("77736b")})
 	_put("tools", "toolbox", -65.0, -28.9, 0); _put("tools", "shelf", -62.0, -29.3, 0); _put("electronics", "crate", -55.2, -28.8, 0)
 	# farmhouse and barn in the south
 	_house(18, 63, 4, 3, {"n": "NDWN", "s": "NWDN", "w": "WNW", "e": "WNW"}, Color("c9c2b2"), Color("7e4638"),
-		{"veranda": "n", "home": true, "inner": [[2, 0, 1, "W"], [2, 1, 1, "D"], [2, 2, 1, "W"]]})
+		{"veranda": "n", "home": true, "lining": Color("a98074"), "inner": [[2, 0, 1, "W"], [2, 1, 1, "D"], [2, 2, 1, "W"]]})
 	_put("kitchen", "fridge", 18.8, 71.2, 180); _put("bedroom", "drawers", 29.3, 64.6, -90); _bed(28.0, 70.4); _table(21.4, 67)
-	_house(45, 66, 4, 5, {"n": "WDDW", "s": "WWDW", "w": "WWWWW", "e": "WWNWW"}, Color("8a3f32"), tin, {"skin": LP.WOOD, "trim": Color("d8cfba"), "floor": Color("8b6a45")})
+	_house(45, 66, 4, 5, {"n": "WDDW", "s": "WWDW", "w": "WWWWW", "e": "WWNWW"}, Color("8a3f32"), tin, {"lining": Color.BLACK, "skin": LP.WOOD, "trim": Color("d8cfba"), "floor": Color("8b6a45")})
 	_put("tools", "toolbox", 46.2, 79.9, 180); _put("crate", "crate", 55.6, 67.2, -90)
 	# school in the north
-	_house(-15, -75, 6, 3, {"s": "NNDNNW", "n": "WNWDNW", "w": "WNW", "e": "WNW"}, Color("c3a25f"), Color("4c5f55"),
-		{"inner": [[3, 0, 1, "W"], [3, 1, 1, "D"], [3, 2, 1, "W"]]})
+	_house(-15, -75, 6, 3, {"s": "NNDNNW", "n": "WNWDNW", "w": "WNW", "e": "WNW"}, Color("b27a52"), Color("4c5f55"),
+		{"skin": LP.BRICK, "tiles": true, "lining": Color("a9b5a0"), "inner": [[3, 0, 1, "W"], [3, 1, 1, "D"], [3, 2, 1, "W"]]})
 	_put("electronics", "crate", -14.0, -74.0, 0); _put("electronics", "shelf", 1.7, -73.4, -90); _put("shop", "fridge", 2.1, -67.3, -90)
 	_table(-10, -70); _table(-3, -70)
 	# your block
@@ -182,11 +193,13 @@ func _sign(pos: Vector3, text: String, col: Color, size: int) -> Label3D:
 	l.outline_modulate = Color(0.08, 0.08, 0.08)
 	l.position = pos
 	l.shaded = true
+	l.double_sided = false
 	add_child(l)
 	return l
 
 func _board(pos: Vector3, text: String, col: Color, width: float) -> void:
 	var lp := LP.new(9)
+	lp.bevel = 0.015
 	lp.box(pos, Vector3(width, 0.6, 0.08), col)
 	lp.box(pos + Vector3(0, 0, -0.01), Vector3(width + 0.12, 0.72, 0.06), Color("e4ddcc"))
 	var n := Node3D.new()
@@ -203,6 +216,7 @@ func _board(pos: Vector3, text: String, col: Color, width: float) -> void:
 
 func _sign_post(pos: Vector3, text: String, yaw: float) -> void:
 	var lp := LP.new(8)
+	lp.bevel = 0.015
 	lp.box(Vector3(0, 1.75, 0), Vector3(2.3, 1.1, 0.08), Color("35604a"))
 	for x in [-0.9, 0.9]:
 		lp.box(Vector3(x, 0.9, -0.07), Vector3(0.1, 1.9, 0.1), Color("8a8378"))
@@ -223,16 +237,39 @@ func _sign_post(pos: Vector3, text: String, yaw: float) -> void:
 func _bed(x: float, z: float) -> void:
 	var lp := LP.new(int(x * 3) + 500)
 	lp.mat = LP.WOOD
-	lp.box(Vector3(x, 0.3, z), Vector3(1.4, 0.3, 2.0), Color("6b4c33"))
+	var wood := Color("6b4c33")
+	lp.slab(Vector3(x, 0.32, z), Vector3(1.42, 0.14, 2.0), wood)
+	for e in [[0.98, 0.62], [-0.98, 0.42]]:
+		lp.slab(Vector3(x, 0.07 + e[1] * 0.75, z + e[0]), Vector3(1.46, e[1] * 1.3, 0.06), wood.lightened(0.05), 0.02)
+		for s in [-0.68, 0.68]:
+			lp.slab(Vector3(x + s, 0.07 + e[1] * 0.75, z + e[0]), Vector3(0.09, e[1] * 1.5, 0.09), wood.darkened(0.1), 0.02)
+	lp.mat = LP.STRIPES
+	lp.slab(Vector3(x, 0.47, z), Vector3(1.34, 0.20, 1.88), Color("b9b3a6"), 0.05)
 	lp.mat = LP.CLOTH
-	lp.box(Vector3(x, 0.5, z), Vector3(1.35, 0.18, 1.95), Color("b9b3a6"))
-	lp.box(Vector3(x, 0.57, z - 0.3), Vector3(1.38, 0.1, 1.35), Color("5b6f86"))
-	lp.box(Vector3(x, 0.64, z + 0.72), Vector3(0.8, 0.12, 0.35), Color("ddd6c6"))
+	# a rumpled blanket, thrown back
+	var rows := []
+	var cols := []
+	for j in 13:
+		var row := PackedVector3Array()
+		var cr := PackedColorArray()
+		for i in 15:
+			var u := i / 14.0 * 2.0 - 1.0
+			var q := j / 12.0
+			var over := maxf(0.0, absf(u) - 0.88) / 0.12
+			var y := 0.60 - over * 0.24 + sin(u * 7.0 + q * 5.0) * 0.018 + sin(q * 17.0 + u * 3.0) * 0.014 + (0.05 if j == 12 else 0.0)
+			row.append(Vector3(x + u * 0.74, y, z - 0.94 + q * 1.25 + sin(u * 4.0) * 0.05 * q))
+			cr.append(Color("5b6f86").darkened(0.10 + 0.10 * sin(u * 7.0 + q * 5.0)))
+		rows.append(row)
+		cols.append(cr)
+	lp.sheet(rows, cols, false)
+	for s in [-0.33, 0.33]:
+		lp.ball(Vector3(x + s, 0.63, z + 0.66), Vector3(0.30, 0.085, 0.20), Color("ddd6c6"), 12, 8)
 	add_child(lp.node())
 	BuildKit.add_box_shape(_colliders, Transform3D(), Vector3(x, 0.35, z), Vector3(1.4, 0.6, 2.0))
 
 func _table(x: float, z: float) -> void:
 	var lp := LP.new(int(x * 5) + 700)
+	lp.bevel = 0.012
 	lp.mat = LP.WOOD
 	lp.box(Vector3(x, 0.8, z), Vector3(1.5, 0.07, 0.9), Color("8a633f"))
 	for a in [-0.65, 0.65]:
@@ -249,6 +286,7 @@ func _table(x: float, z: float) -> void:
 
 func _canopy(x: float, z: float) -> void:
 	var lp := LP.new(61)
+	lp.bevel = 0.02
 	lp.box(Vector3(x, 0.03, z), Vector3(14, 0.06, 6), Color("8d8a82"))
 	lp.box(Vector3(x, 4.4, z), Vector3(14, 0.5, 7), Color("ddd8c8"))
 	lp.box(Vector3(x, 4.4, z), Vector3(14.1, 0.22, 7.1), Color("a83b2c"))
@@ -397,7 +435,7 @@ func _trees() -> void:
 	# scenery outside the edge
 	var meshes := []
 	for i in 5:
-		meshes.append(tree_mesh(i))
+		meshes.append(tree_mesh(i, true))
 	for m in 5:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -414,59 +452,102 @@ func _trees() -> void:
 		mi.multimesh = mm
 		add_child(mi)
 
-static func tree_mesh(look: int) -> ArrayMesh:
+## A smooth, bending limb: a string of rounds from a to b with a sideways bow.
+static func _limb(lp: LP, a: Vector3, b: Vector3, r0: float, r1: float, bow: Vector3, col: Color, sides := 9, steps := 7) -> void:
+	if _far:
+		sides = maxi(3, sides / 2)
+		steps = maxi(1, steps / 3)
+	var rows := []
+	var cols := []
+	for j in steps + 1:
+		var t := j / float(steps)
+		var p := a.lerp(b, t) + bow * sin(t * PI)
+		var dir := (b - a + bow * PI * cos(t * PI)).normalized()
+		var u := dir.cross(Vector3(0.3, 0.1, 1.0)).normalized()
+		var w := dir.cross(u)
+		var row := PackedVector3Array()
+		var cr := PackedColorArray()
+		for i in sides + 1:
+			var an := TAU * (i % sides) / sides
+			var r := lerpf(r0, r1, t) * (1.0 + 0.10 * sin(an * 3.0 + t * 5.0) + 0.06 * sin(an * 2.0 - t * 9.0))
+			row.append(p + (u * cos(an) + w * sin(an)) * r)
+			# old bark peeling off in patches to show pale new wood
+			var peel := sin(an * 2.0 + t * 7.0 + a.x * 3.0) + sin(an * 3.0 - t * 13.0) * 0.7
+			cr.append(col.lerp(Color("8a5f47"), 0.42) if peel > 0.75 else col.lightened(0.10) if peel < -0.8 else col)
+		rows.append(row)
+		cols.append(cr)
+	lp.mat = LP.BARK
+	lp.sheet(rows, cols, true, Callable(), 1.0)
+
+static var _far := false
+## far: the same tree with fewer, bigger leaves, for the distance.
+static func tree_mesh(look: int, far := false) -> ArrayMesh:
+	_far = far
 	var lp := LP.new(200 + look)
 	var r := lp.rng
-	lp.mat = LP.BARK
-	var bark := [Color("b8aa94"), Color("a5947c"), Color("c9bfae"), Color("9c8a72"), Color("8a7a66")][look] as Color
-	if look == 4:
-		# dead tree
-		var top := Vector3(0.3, 4.2, 0.1)
-		lp.cyl(Vector3.ZERO, Vector3(0.1, 2.2, 0), 0.24, 0.17, 6, bark)
-		lp.cyl(Vector3(0.1, 2.2, 0), top, 0.17, 0.06, 5, bark)
-		for i in 5:
-			var s := Vector3(0.12, 1.9 + i * 0.45, 0)
-			var d := Vector3(cos(i * 2.4), 0.8, sin(i * 2.4)) * r.randf_range(0.9, 1.5)
-			lp.cyl(s, s + d, 0.07, 0.02, 4, bark)
-		return lp.mesh()
-	var lean := Vector3(r.randf_range(-0.5, 0.5), 0, r.randf_range(-0.5, 0.5))
-	var h := r.randf_range(3.0, 4.2)
-	var a := lean * 0.4 + Vector3(0, h * 0.5, 0)
-	var b := lean + Vector3(0, h, 0)
-	lp.cyl(Vector3.ZERO, a, 0.26, 0.2, 7, bark)
-	lp.cyl(a, b, 0.2, 0.13, 7, bark.lightened(0.06))
-	var greens := [Color("6f7d4b"), Color("7c8a55"), Color("5f6f48"), Color("879060")]
+	var bark := [Color("c4b8a4"), Color("b09f88"), Color("d2c9b9"), Color("a08c74"), Color("8a7a66")][look] as Color
 	# roots flare into the ground
-	for i in 5:
-		var ra := TAU * i / 5.0 + 0.4
-		lp.cyl(Vector3(0, 0.42, 0), Vector3(cos(ra) * 0.42, -0.05, sin(ra) * 0.42), 0.13, 0.05, 4, bark)
-	for i in 5:
-		var ang := TAU * i / 5.0 + r.randf()
-		var out := Vector3(cos(ang), 0, sin(ang)) * r.randf_range(0.9, 1.7)
-		var tip := b + out + Vector3(0, r.randf_range(0.5, 1.6), 0)
-		lp.mat = LP.BARK
-		lp.cyl(b - Vector3(0, 0.3, 0), tip, 0.09, 0.04, 5, bark)
-		_leaves(lp, tip + Vector3(0, 0.25, 0), Vector3(r.randf_range(0.9, 1.3), r.randf_range(0.5, 0.75), r.randf_range(0.9, 1.3)), greens[(i + look) % 4])
-	_leaves(lp, b + Vector3(0, 1.8, 0), Vector3(1.3, 0.8, 1.3), greens[look % 4])
+	for i in 6:
+		var ra := TAU * i / 6.0 + 0.4
+		_limb(lp, Vector3(cos(ra) * 0.06, 0.65, sin(ra) * 0.06), Vector3(cos(ra) * 0.55, -0.06, sin(ra) * 0.55), 0.15, 0.04, Vector3(0, -0.12, 0), bark.darkened(0.12), 6, 4)
+	if look == 4:
+		# dead tree, bleached and bare
+		_limb(lp, Vector3.ZERO, Vector3(0.45, 5.2, 0.15), 0.25, 0.05, Vector3(-0.22, 0, 0.12), bark)
+		for i in 7:
+			var s := Vector3(0.02 + i * 0.04, 1.8 + i * 0.45, 0.05 + i * 0.02)
+			var d := Vector3(cos(i * 2.4), 0.75, sin(i * 2.4)) * r.randf_range(0.8, 1.7)
+			_limb(lp, s, s + d, 0.075, 0.018, Vector3(0, -0.14, 0), bark, 6, 5)
+			for q in 2:
+				var m := s + d * (0.55 + q * 0.3)
+				_limb(lp, m, m + Vector3(r.randf_range(-0.5, 0.5), 0.5, r.randf_range(-0.5, 0.5)), 0.025, 0.006, Vector3.ZERO, bark, 4, 2)
+		return lp.mesh()
+	var lean := Vector3(r.randf_range(-0.6, 0.6), 0, r.randf_range(-0.6, 0.6))
+	var h: float = [3.3, 4.4, 5.2, 3.7][look]
+	var b := lean + Vector3(0, h, 0)
+	_limb(lp, Vector3.ZERO, b, 0.29, 0.15, Vector3(-lean.z, 0, lean.x) * 0.5, bark, 11, 12)
+	var greens := [Color("66754a"), Color("768353"), Color("586946"), Color("838b5c")]
+	var n := 6 + look % 2
+	for i in n:
+		var ang := TAU * i / n + r.randf() * 0.7
+		var out := Vector3(cos(ang), 0, sin(ang)) * r.randf_range(1.1, 2.2)
+		var from := b - Vector3(0, r.randf_range(0.0, h * 0.28), 0)
+		from = from.lerp(Vector3(b.x * from.y / h, from.y, b.z * from.y / h), 1.0)
+		var tip := b + out + Vector3(0, r.randf_range(0.2, 2.0), 0)
+		_limb(lp, from, tip, 0.10, 0.03, Vector3(0, -0.2, 0) + out * 0.12, bark, 7, 6)
+		# sprays hang off the ends of twigs, with sky showing between them
+		for q in 2:
+			var c := tip + Vector3(r.randf_range(-0.7, 0.7), r.randf_range(-0.15, 0.6), r.randf_range(-0.7, 0.7)) * (0.35 + q)
+			_limb(lp, tip.lerp(from, 0.25), c, 0.03, 0.012, Vector3.ZERO, bark, 4, 2)
+			_leaves(lp, c, Vector3(r.randf_range(0.7, 1.05), r.randf_range(0.42, 0.62), r.randf_range(0.7, 1.05)), greens[(i + look) % 4])
+	for q in 2:
+		_leaves(lp, b + Vector3(r.randf_range(-0.5, 0.5), 1.7 + q * 0.7, r.randf_range(-0.5, 0.5)), Vector3(1.0, 0.65, 1.0), greens[(look + q) % 4])
 	return lp.mesh()
 
-## A clump: a solid heart with loose sprays of gum leaves all over it.
+## A clump of long, drooping gum leaves. Lit as if it were round, so it looks
+## soft instead of like broken glass.
 static func _leaves(lp: LP, c: Vector3, size: Vector3, col: Color) -> void:
 	lp.mat = LP.LEAF
-	lp.blob(c, size * 0.86, col.darkened(0.12), 9)
 	var r := lp.rng
-	for i in 110:
-		var d := Vector3(r.randf_range(-1, 1), r.randf_range(-0.8, 1), r.randf_range(-1, 1)).normalized()
-		var p := c + d * size * r.randf_range(0.80, 1.12)
-		var side := d.cross(Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1))).normalized() * r.randf_range(0.05, 0.10)
-		var hang := (d * 0.6 + Vector3(r.randf_range(-0.6, 0.6), -0.7, r.randf_range(-0.6, 0.6))).normalized() * r.randf_range(0.2, 0.38)
-		var k := col.lerp(Color("a7ad78"), r.randf() * 0.5) if d.y > 0.0 else col.darkened(r.randf() * 0.25)
-		lp.tri(p - side, p + hang, p + side, k)
-		lp.tri(p + side, p + hang, p - side, k)
+	var wide := 2.1 if _far else 1.0
+	for i in (30 if _far else 125):
+		var d := Vector3(r.randf_range(-1, 1), r.randf_range(-0.9, 1), r.randf_range(-1, 1)).normalized()
+		var deep := r.randf_range(0.35, 1.1)
+		var p := c + d * size * deep
+		var side := d.cross(Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1))).normalized() * r.randf_range(0.045, 0.085) * wide
+		var hang := (d * 0.6 + Vector3(r.randf_range(-0.6, 0.6), -0.8, r.randf_range(-0.6, 0.6))).normalized() * r.randf_range(0.24, 0.44) * (1.0 + (wide - 1.0) * 0.6)
+		var k := (col.lerp(Color("aeb27c"), r.randf() * 0.5) if d.y > 0.0 else col.darkened(r.randf() * 0.25)).darkened((1.0 - deep) * 0.55 if deep < 1.0 else 0.0)
+		var mid := p + hang * 0.4
+		for s in [1.0, -1.0]:
+			lp.tri(p, mid + side * s, mid - side * s, k)
+			lp.tri(mid + side * s, p + hang, mid - side * s, k)
+		var nn := (d + Vector3.UP * 0.35).normalized()
+		for q in range(lp.n.size() - 12, lp.n.size()):
+			lp.n[q] = (lp.n[q] * 0.25 + nn).normalized()
 
 ## returns [mesh, collision size]
 static func container_mesh(look: String, open: bool) -> Array:
 	var lp := LP.new(look.hash() % 1000)
+	lp.bevel = 0.012
 	var dark := Color("1c1c1b")
 	lp.mat = {"cupboard": LP.WOOD, "drawers": LP.WOOD, "shelf": LP.PAINT, "locker": LP.CAR, "toolbox": LP.CAR, "crate": LP.WOOD}.get(look, LP.PAINT)
 	match look:

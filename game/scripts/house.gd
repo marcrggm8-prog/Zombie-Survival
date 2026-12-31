@@ -13,8 +13,11 @@ var W := 0.0
 var D := 0.0
 var fallen := false
 var veranda := ""
+var home := false
+var lining := Color.BLACK              # inside wall colour; black for bare boards
 var _roof: MeshInstance3D
 var _roof_body: StaticBody3D
+var _indoors: ReflectionProbe
 
 func outer_left() -> float:
 	var n := 0
@@ -33,12 +36,12 @@ func finish(opts: Dictionary, seed_value: int) -> void:
 	lp.mat = LP.CONCRETE
 	lp.box(Vector3(W / 2, 0.02, D / 2), Vector3(W + 0.3, 0.06, D + 0.3), Color("8f8a7f"))
 	var floor_col: Color = opts.get("floor", Color("7b6148"))
-	lp.mat = LP.WOOD if not opts.has("floor") else LP.CONCRETE
+	lp.mat = LP.TILES if opts.has("tiles") else LP.WOOD if not opts.has("floor") else LP.CONCRETE
 	if lp.mat == LP.WOOD:
 		for i in int(D / 0.5):
-			lp.box(Vector3(W / 2, 0.035, 0.25 + i * 0.5), Vector3(W - 0.2, 0.07, 0.485), floor_col.darkened(lp.rng.randf() * 0.1))
+			lp.box(Vector3(W / 2, 0.035, 0.25 + i * 0.5), Vector3(W - 0.2, 0.07, 0.497), floor_col.darkened(lp.rng.randf() * 0.1))
 	else:
-		lp.box(Vector3(W / 2, 0.035, D / 2), Vector3(W - 0.2, 0.07, D - 0.2), floor_col)
+		lp.box(Vector3(W / 2, 0.035, D / 2), Vector3(W - 0.2, 0.07, D - 0.2), floor_col if lp.mat != LP.TILES else Color("a59f90"))
 	lp.mat = LP.PAINT
 	for x in [0.0, W]:
 		for z in [0.0, D]:
@@ -55,6 +58,23 @@ func finish(opts: Dictionary, seed_value: int) -> void:
 	_draw_roof(rl, opts)
 	_roof = rl.node()
 	add_child(_roof)
+	# the open sky should not light a room evenly: indoors is dim, lit by the windows
+	_indoors = ReflectionProbe.new()
+	_indoors.interior = true
+	_indoors.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	_indoors.size = Vector3(W, 3.06, D)
+	_indoors.position = Vector3(W / 2, 1.52, D / 2)
+	_indoors.blend_distance = 0.02
+	_indoors.cull_mask = 0
+	_indoors.intensity = 0.25
+	add_child(_indoors)
+	set_daylight(1.0)
+
+## How much of the day gets in. 0 is full night.
+func set_daylight(light: float) -> void:
+	if _indoors:
+		_indoors.ambient_color = Color("5b6f9a").lerp(Color("c9b79c"), light)
+		_indoors.ambient_color_energy = lerpf(0.08, 0.50, light)
 
 func _deck(lp: LP) -> void:
 	var s := veranda == "s"
@@ -201,6 +221,8 @@ func drop_roof() -> void:
 	fallen = true
 	_roof_body.queue_free()
 	_roof.queue_free()
+	_indoors.queue_free()
+	_indoors = null
 	for b in boards:
 		b.queue_free()
 	var lp := LP.new(77)

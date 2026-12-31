@@ -7,14 +7,19 @@ var main: Node
 var out := ""
 var only := []
 
-func frames(n: int) -> void:
+func frames(n: int, drawn := 3) -> void:
+	# drawing is slow without a graphics card: only draw the last few
 	for i in n:
+		RenderingServer.render_loop_enabled = i >= n - drawn
+		var t0 := Time.get_ticks_msec()
 		await get_tree().process_frame
+		if Time.get_ticks_msec() - t0 > 4000:
+			print("slow frame ", Time.get_ticks_msec() - t0, " ms")
 
 func snap(shot: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, shot])
-	print("saved ", shot)
+	print("saved ", shot, " at ", Time.get_ticks_msec() / 1000, " s")
 
 func want(s: String) -> bool:
 	return only.is_empty() or s in only
@@ -45,13 +50,15 @@ func _ready() -> void:
 	only = Array(a.slice(1))
 	# which graphics preset to picture: set GFX=low, medium, high or ultra
 	Gfx.v = Gfx.PRESETS[OS.get_environment("GFX") if OS.has_environment("GFX") else "high"].duplicate()
+	for q in OS.get_environment("SET").split(",", false):      # single switches, such as SET=aa=0,air=1
+		Gfx.v[q.get_slice("=", 0)] = int(q.get_slice("=", 1))
 	if OS.has_environment("BLUR"):
 		Gfx.motion_blur = float(OS.get_environment("BLUR"))
 	Gfx.apply()
 	main = load("res://scenes/main.tscn").instantiate()
 	main.name = "Main"
 	get_tree().root.add_child.call_deferred(main)
-	await frames(4)
+	await frames(4, 0)
 	if want("menu"):
 		await frames(6)
 		await snap("menu")
@@ -65,14 +72,17 @@ func _ready() -> void:
 		await snap("menu_graphics")
 	Game.options = {"death": "respawn", "needs": "light"}
 	Game.start_solo()
+	print("menu ready ", Time.get_ticks_msec())
+	RenderingServer.render_loop_enabled = false
 	main._start_world()
+	print("world ready ", Time.get_ticks_msec())
 	w = main.world
 	w.set_meta("testing", true)
 	w._spawn_t = 9999.0
 	clear()
 	w.me.invulnerable = 9999.0
 	w.hud.get_child(0)
-	await frames(4)
+	await frames(4, 0)
 	w.clock = 10.0
 	if want("start"):
 		await frames(6)
@@ -174,7 +184,13 @@ func _ready() -> void:
 	for k in [["dam", 1, 17.5, Vector3(66, 0.1, 82), Vector3(88, 1.5, 68)], ["dam_edge", 1, 9.0, Vector3(82, 0.1, 59.6), Vector3(82, 0.2, 72)], ["servo", 1, 9.5, Vector3(-28.0, 0.1, -6.0), Vector3(-33.6, 1.1, -10.4)],
 		["car", 1, 9.0, Vector3(-8.6, 0.1, -1.6), Vector3(-12, 0.5, 1.8)], ["ute", 1, 9.0, Vector3(25.4, 0.1, 2.4), Vector3(22, 0.5, -1.7)], ["homes", 1, 9.0, Vector3(-18, 0.1, 4), Vector3(-23, 2.6, 14)],
 		["grass", 1, 8.0, Vector3(-30, 0.1, 36), Vector3(-60, 0.4, 62)], ["inside", 1, 9.5, Vector3(-16.5, 0.1, 16.5), Vector3(-26, 1.2, 17)], ["wreck_stripped", 1, 9.0, Vector3(-8.6, 0.1, -1.6), Vector3(-12, 0.5, 1.8)],
-		["smash", 1, 9.0, Vector3(16, 0.1, -3.0), Vector3(17, 1.6, -14)], ["collapse", 1, 9.0, Vector3(22, 0.1, 1.5), Vector3(16, 2.0, -16)]]:
+		["smash", 1, 9.0, Vector3(16, 0.1, -3.0), Vector3(17, 1.6, -14)], ["collapse", 1, 9.0, Vector3(22, 0.1, 1.5), Vector3(16, 2.0, -16)],
+		["lounge", 1, 9.5, Vector3(-22.0, 0.1, 17.6), Vector3(-26.0, 0.9, 12.6)], ["kitchen", 1, 9.5, Vector3(-39.8, 0.1, 15.0), Vector3(-42.6, 0.9, 21)], ["yard", 1, 9.0, Vector3(-30.0, 0.1, 5.6), Vector3(-19, 1.2, 14)],
+		["yard_back", 1, 15.0, Vector3(-28.5, 0.1, 27.0), Vector3(-18, 1.3, 22)], ["roadblock", 1, 17.5, Vector3(53, 0.1, 2.5), Vector3(66, 1.6, -2.5)], ["shops", 1, 16.5, Vector3(4, 0.1, 3.5), Vector3(20, 1.8, -13)],
+		["servo_front", 1, 8.5, Vector3(-19.5, 0.1, -4.5), Vector3(-32, 1.6, -14)], ["store_in", 1, 9.5, Vector3(17.5, 0.1, -13.2), Vector3(16, 0.9, -20)], ["police_in", 1, 9.5, Vector3(41.0, 0.1, -16.0), Vector3(37, 0.9, -22)],
+		["class", 1, 9.5, Vector3(-14.2, 0.1, -67.6), Vector3(-7.5, 1.1, -73.5)], ["silos", 1, 17.8, Vector3(55, 0.1, -27), Vector3(84, 9, -46)], ["mast", 1, 9.0, Vector3(-52, 0.1, -36), Vector3(-72, 9, -64)],
+		["billboard", 1, 9.0, Vector3(-61, 0.1, -3.6), Vector3(-72, 2.6, -9)], ["help", 1, 18.5, Vector3(12, 0.1, 5.5), Vector3(2, 0.6, -14)], ["night_street", 1, 22.0, Vector3(3.5, 0.1, 5.5), Vector3(-26, 2.5, -8)],
+		["fire", 1, 22.0, Vector3(6.6, 0.1, -5.6), Vector3(3.0, 1.0, -11)], ["shed", 1, 9.5, Vector3(-57.5, 0.1, -19.6), Vector3(-65, 1.0, -26)]]:
 		if not want(k[0]):
 			continue
 		clear()
@@ -185,7 +201,7 @@ func _ready() -> void:
 		w.hud.visible = false
 		w.me.view.visible = k[0] == "smash"
 		w.me.torch.visible = false
-		await frames(4)
+		await frames(4, 0)
 		if k[0] == "wreck_stripped":
 			for i in 6:
 				w.set_harvest(0, i + 1, Vector3(-10.4, 1.0, 1.0))
@@ -202,7 +218,7 @@ func _ready() -> void:
 					if t.house == ws[0].house and not t.inner and not t.broken() and not t.house.fallen:
 						w.damage_wall(t.wid, 999.0, Vector3(16, 1.4, -18))
 			await get_tree().create_timer(0.45 if k[0] == "smash" else 1.0).timeout
-		await frames(8)
+		await frames(3)
 		await snap(k[0])
 		if OS.has_environment("MIRROR") and w.town.nature.water._view:
 			w.town.nature.water._view.get_texture().get_image().save_png(out + "/mirror.png")

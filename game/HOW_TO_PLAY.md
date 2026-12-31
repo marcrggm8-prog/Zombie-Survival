@@ -26,7 +26,7 @@ Settings also has a switch to turn blood off.
 - Start with a preset. **High** suits a gaming PC. If a laptop feels slow, try **Medium**, then **Low**.
 - **Render size** gives back the most speed for the least change in looks.
 - **Motion blur** is a slider. All the way left is off.
-- Every other effect has its own switch: sky, stars, clouds, rain, haze, shadows, light shafts, bloom, colour, water, grass and more.
+- Every other effect has its own switch: sky, stars, clouds, rain, haze, shadows, light shafts, bloom, colour, water, grass, smoke and fire, film look and more.
 - **Show frame rate** puts the number on screen, so you can compare. 60 or more feels smooth.
 - Each PC keeps its own graphics settings, also in the same co-op game.
 

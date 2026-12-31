@@ -44,6 +44,7 @@ func is_host() -> bool:
 
 func _ready() -> void:
 	_make_sky()
+	Humanoid.prepare()                  # build every look now, not when the first one walks up
 	town = TownMap.new()
 	add_child(town)
 	town.build()
@@ -723,7 +724,7 @@ func _make_props() -> void:
 		var s: Dictionary = town.harvest[i]
 		var key := "%s%d" % [s.kind, s.look]
 		if not meshes.has(key):
-			meshes[key] = TownMap.tree_mesh(s.look) if s.kind == "tree" else null
+			meshes[key] = [TownMap.tree_mesh(s.look), TownMap.tree_mesh(s.look, true)] if s.kind == "tree" else null
 		var b := StaticBody3D.new()
 		b.collision_layer = 1 | 32
 		b.collision_mask = 0
@@ -733,7 +734,12 @@ func _make_props() -> void:
 		var mi: Node3D
 		if s.kind == "tree":
 			mi = MeshInstance3D.new()
-			mi.mesh = meshes[key]
+			mi.mesh = meshes[key][0]
+			mi.visibility_range_end = 38.0
+			var far := MeshInstance3D.new()
+			far.mesh = meshes[key][1]
+			far.visibility_range_begin = 38.0
+			mi.add_child(far)
 		else:
 			mi = CarArt.create(s.look)
 		b.add_child(mi)
@@ -1429,6 +1435,7 @@ func _make_sky() -> void:
 
 func _update_sky() -> void:
 	weather.set_clock(day, clock)
+	town.daylight = smoothstep(-0.12, 0.22, weather.sun_dir.y)
 
 # === small things =======================================================
 

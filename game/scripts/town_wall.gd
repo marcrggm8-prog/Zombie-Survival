@@ -95,7 +95,7 @@ func boards(damage: float) -> Array:
 		var n := maxi(1, roundi(s.y / 0.25))
 		var h := s.y / n
 		for i in n:
-			var k := r.randf_range(0.93, 1.05)
+			var k := r.randf_range(0.975, 1.02)
 			var lost := r.randf() < damage * 0.55
 			var hang := r.randf_range(-0.10, 0.10) * damage
 			if lost:
@@ -117,8 +117,18 @@ func draw() -> void:
 		return
 	var hurt := clampf(1.0 - hp / HP, 0.0, 1.0)
 	hurt = 0.0 if hurt < 0.3 else hurt
-	for b in boards(hurt):
-		lp.box(b[0], b[1], b[2], b[3])
+	if skin == LP.BRICK and hurt == 0.0:
+		for b in BuildKit.wall_boxes(type):
+			lp.box(b[0], b[1], wall_col)
+	else:
+		for b in boards(hurt):
+			lp.box(b[0], b[1], b[2], b[3])
+			# the shadow line where each board laps the next
+			if skin != LP.TIN:
+				lp.mat = LP.WOOD
+				lp.box(b[0] + b[3] * Vector3(0, -b[1].y / 2 + 0.006, 0), Vector3(b[1].x, 0.016, b[1].z + 0.030), b[2].darkened(0.5), b[3])
+				lp.mat = skin
+	_lining(lp, hurt)
 	if hurt > 0.0:
 		lp.mat = LP.WOOD
 		for x in [0.25, 1.0, 2.0, 2.75]:
@@ -131,6 +141,52 @@ func draw() -> void:
 	if type != "wall":
 		_frame(lp)
 	_mesh.mesh = lp.mesh()
+
+## What you see from indoors: wallpaper over panelling at home, plain plaster
+## elsewhere. Comes away in sheets as the wall is hurt.
+func _lining(lp: LP, hurt: float) -> void:
+	if house.lining == Color.BLACK:
+		return
+	var inside := signf((transform.affine_inverse() * (house.position + Vector3(house.W / 2, 0, house.D / 2))).z)
+	for side in ([-1.0, 1.0] if inner else [inside]):
+		var z: float = side * (BuildKit.T / 2 + 0.014)
+		for b in BuildKit.wall_boxes(type):
+			var c: Vector3 = b[0]
+			var s: Vector3 = b[1]
+			var lo := c.y - s.y / 2
+			var hi := c.y + s.y / 2
+			var n := maxi(1, roundi(s.x / 0.5))
+			for i in n:
+				if lp.rng.randf() < hurt * 0.9:
+					continue
+				var x := c.x - s.x / 2 + s.x * (i + 0.5) / n
+				var split := 0.95 if house.home else 0.0
+				if hi > split:
+					var y0 := maxf(lo, split)
+					lp.mat = LP.PAPER if house.home else LP.PAINT
+					lp.box(Vector3(x, (y0 + hi) / 2, z), Vector3(s.x / n, hi - y0, 0.012), house.lining)
+				if lo < split:
+					var y1 := minf(hi, split)
+					lp.mat = LP.PAINT
+					for q in 4:
+						var bw := s.x / n / 4
+						lp.box(Vector3(x + (q - 1.5) * bw, (lo + y1) / 2, z), Vector3(bw * 0.94, y1 - lo, 0.018), trim_col.darkened(0.12 + lp.rng.randf() * 0.05))
+			if house.home and lo < 0.95 and hi >= 0.95 and hurt == 0.0:
+				lp.box(Vector3(c.x, 0.965, side * (BuildKit.T / 2 + 0.03)), Vector3(s.x, 0.05, 0.04), trim_col)
+		if type == "window" and house.home:
+			# curtains, one side hanging off its rail
+			lp.mat = LP.METAL
+			lp.rod(Vector3(0.66, 2.27, side * 0.19), Vector3(2.34, 2.27 - (0.10 if wid % 3 == 0 else 0.0), side * 0.19), 0.012, 0.012, Color("6d6453"), 6)
+			lp.mat = LP.CLOTH
+			var cloth: Color = [Color("a9604a"), Color("6f7f8c"), Color("b09a5e"), Color("7c8a62")][int(absf(house.position.x)) % 4]
+			for e in [0.0, 1.0]:
+				var folds := 6
+				var wide := 0.30 + 0.12 * lp.rng.randf()
+				for q in folds:
+					var x: float = lerpf(0.70, 2.30 - wide, e) + wide * (q + 0.5) / folds
+					var drop := 1.36 - (0.1 if wid % 3 == 0 and e > 0.5 else 0.0) - lp.rng.randf() * 0.03
+					lp.slab(Vector3(x, 2.25 - drop / 2, side * (0.19 + 0.018 * (q % 2))), Vector3(wide / folds * 1.25, drop, 0.03), cloth.darkened(0.10 * (q % 2)), 0.012, Basis(Vector3.BACK, lp.rng.randf_range(-0.02, 0.02)))
+	lp.mat = LP.PAINT
 
 func _frame(lp: LP) -> void:
 	var lo := 0.0 if type == "door" else 1.0
