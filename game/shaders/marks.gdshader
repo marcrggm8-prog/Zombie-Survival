@@ -34,6 +34,22 @@ void fragment() {
 		al = max(body, spots) * 0.86;
 		col = vec3(0.085, 0.010, 0.008) * (0.6 + f * 0.7);
 		rough = 0.28;
+	} else if (what.x > 2.5) {
+		// goo: a wet blob with a thick rim, lumps, and bubbles in it
+		float edge = 0.30 + smoothstep(0.25, 0.75, n) * 0.62;
+		float lump = smoothstep(edge, edge - 0.34, r);
+		float e = 0.02;
+		float h = lump + texture(noise_tex, UV * 0.9 + what.y).r * 0.5;
+		vec2 g = vec2(h - texture(noise_tex, (UV + vec2(e, 0.0)) * 0.9 + what.y).r * 0.5 - smoothstep(edge, edge - 0.34, length(p + vec2(e * 2.0, 0.0))),
+				h - texture(noise_tex, (UV + vec2(0.0, e)) * 0.9 + what.y).r * 0.5 - smoothstep(edge, edge - 0.34, length(p + vec2(0.0, e * 2.0))));
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(g.x, 0.10, g.y)), 0.0)).xyz);
+		vec2 cell = UV * 9.0 + what.y * 5.0;
+		float pick = fract(sin(dot(floor(cell), vec2(41.3, 17.9))) * 9173.3);
+		float ring = length(fract(cell) - 0.5) - 0.28 * fract(pick + gfx_time * (0.2 + pick * 0.3));
+		col = mix(vec3(0.045, 0.085, 0.008), vec3(0.20, 0.31, 0.03), lump * (0.4 + f * 0.8));
+		col += vec3(0.10, 0.14, 0.02) * smoothstep(0.05, 0.0, abs(ring)) * step(0.6, pick) * lump;
+		al = smoothstep(edge, edge - 0.06, r) * 0.94;
+		rough = 0.12;
 	} else {
 		float edge = 0.55 + n * 0.5;
 		al = smoothstep(edge, edge * 0.25, r) * (0.55 + f * 0.45) * 0.93;

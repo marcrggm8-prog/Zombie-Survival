@@ -126,7 +126,7 @@ func draw() -> void:
 			# the shadow line where each board laps the next
 			if skin != LP.TIN:
 				lp.mat = LP.WOOD
-				lp.box(b[0] + b[3] * Vector3(0, -b[1].y / 2 + 0.006, 0), Vector3(b[1].x, 0.016, b[1].z + 0.030), b[2].darkened(0.5), b[3])
+				lp.box(b[0] + b[3] * Vector3(0, -b[1].y / 2 + 0.006, 0), Vector3(b[1].x, 0.024, b[1].z + 0.030), b[2].darkened(0.26), b[3])
 				lp.mat = skin
 	_lining(lp, hurt)
 	if hurt > 0.0:
@@ -140,7 +140,93 @@ func draw() -> void:
 			lp.box(Vector3(1.5, 0.12, z), Vector3(3.0, 0.16, 0.02), trim_col)
 	if type != "wall":
 		_frame(lp)
+	if not inner and hurt == 0.0:
+		_outside(lp)
 	_mesh.mesh = lp.mesh()
+
+## Bits and pieces screwed to the outside. They go when the wall is hurt.
+func _outside(lp: LP) -> void:
+	var inside := signf((transform.affine_inverse() * (house.position + Vector3(house.W / 2, 0, house.D / 2))).z)
+	var t := Transform3D(Basis(Vector3.UP, 0.0 if inside < 0.0 else PI), Vector3(1.5, 0, -inside * BuildKit.T / 2))      # x along the wall, +z outwards
+	var put := func(c: Vector3, s: Vector3, col: Color, m: int, e := 0.008, b := Basis.IDENTITY) -> void:
+		lp.mat = m
+		lp.slab(t * c, s, col, e, t.basis * b)
+	var bar := func(a: Vector3, b: Vector3, r: float, col: Color, m := LP.METAL) -> void:
+		lp.mat = m
+		lp.rod(t * a, t * b, r, r, col, 8)
+	# a row of brick vents near the floor, and the board under the eaves
+	put.call(Vector3(0, 2.93, 0.05), Vector3(3.0, 0.10, 0.06), trim_col, LP.PAINT)
+	for x in ([-0.9, 0.9] if type != "door" else []):
+		put.call(Vector3(x, 0.34, 0.012), Vector3(0.24, 0.13, 0.02), Color("4a4038"), LP.METAL, 0.004)
+		for i in 5:
+			put.call(Vector3(x - 0.09 + i * 0.045, 0.34, 0.026), Vector3(0.012, 0.11, 0.012), Color("8d8674"), LP.METAL, 0.002)
+	if type == "door":
+		# lamp, bell and number
+		put.call(Vector3(0.98, 1.92, 0.03), Vector3(0.10, 0.16, 0.05), Color("33373a"), LP.METAL)
+		bar.call(Vector3(0.98, 1.97, 0.05), Vector3(0.98, 2.01, 0.15), 0.010, Color("33373a"))
+		put.call(Vector3(0.98, 1.92, 0.15), Vector3(0.11, 0.15, 0.11), Color("d9cfa8"), LP.GLASS, 0.02)
+		put.call(Vector3(0.98, 2.01, 0.15), Vector3(0.15, 0.03, 0.15), Color("33373a"), LP.METAL, 0.01)
+		put.call(Vector3(0.96, 1.22, 0.03), Vector3(0.05, 0.09, 0.02), Color("d6cfbd"), LP.PLASTIC)
+		return
+	if type == "window":
+		if house.home and wid % 3 != 1:
+			# striped tin awning on two brackets
+			for i in 13:
+				var x := -0.90 + i * 0.15
+				put.call(Vector3(x, 2.24, 0.30), Vector3(0.149, 0.02, 0.66), Color("b9b4a4") if i % 2 else house.roof_col.lightened(0.08), LP.TIN, 0.003, Basis(Vector3.RIGHT, 0.55))
+				put.call(Vector3(x, 2.02, 0.585), Vector3(0.149, 0.10, 0.014), Color("b9b4a4") if i % 2 else house.roof_col.lightened(0.08), LP.TIN, 0.003)
+			for x in [-0.93, 0.93]:
+				bar.call(Vector3(x, 1.75, 0.02), Vector3(x, 2.06, 0.55), 0.012, Color("8d8d85"))
+		elif house.home:
+			# window box with what is left of the geraniums
+			put.call(Vector3(0, 0.86, 0.17), Vector3(1.30, 0.17, 0.20), Color("7a5230"), LP.WOOD, 0.01)
+			lp.mat = LP.LEAF
+			for i in 16:
+				var q := Vector3(-0.58 + i * 0.077, 0.96, 0.17 + 0.05 * sin(i * 2.1))
+				lp.ball(t * (q + Vector3(0, 0.04 + 0.03 * (i % 3), 0)), Vector3(0.055, 0.07, 0.05), Color("6f7a42").darkened(0.12 * (i % 3)), 6, 4)
+			lp.mat = LP.PAINT
+			for i in 7:
+				lp.ball(t * Vector3(-0.5 + i * 0.16, 1.07 + 0.03 * (i % 2), 0.19), Vector3.ONE * 0.026, Color("b8433a"), 6, 4)
+		return
+	match wid % 5:
+		0:                                   # meter box and the pipe up to it
+			put.call(Vector3(0.7, 1.55, 0.08), Vector3(0.42, 0.60, 0.16), Color("9aa09a"), LP.PAINT, 0.012)
+			put.call(Vector3(0.7, 1.64, 0.165), Vector3(0.20, 0.20, 0.01), Color("2a3334"), LP.GLASS, 0.004)
+			put.call(Vector3(0.84, 1.40, 0.168), Vector3(0.03, 0.06, 0.015), Color("33373a"), LP.METAL)
+			bar.call(Vector3(0.62, 0.05, 0.04), Vector3(0.62, 1.26, 0.04), 0.018, Color("b5b1a4"), LP.PLASTIC)
+			bar.call(Vector3(0.78, 1.84, 0.04), Vector3(0.78, 2.9, 0.04), 0.014, Color("33373a"), LP.RUBBER)
+		1:                                   # tap, and a hose wound on its hook
+			bar.call(Vector3(-0.7, 0.05, 0.05), Vector3(-0.7, 0.62, 0.05), 0.012, Color("b56a35"))
+			bar.call(Vector3(-0.7, 0.62, 0.05), Vector3(-0.7, 0.60, 0.14), 0.014, Color("b8a766"))
+			put.call(Vector3(-0.7, 0.68, 0.09), Vector3(0.07, 0.015, 0.02), Color("b8a766"), LP.METAL, 0.004)
+			put.call(Vector3(-0.15, 1.10, 0.05), Vector3(0.16, 0.10, 0.10), Color("33373a"), LP.METAL)
+			lp.mat = LP.RUBBER
+			for k in 4:
+				var last := Vector3.INF
+				for i in 21:
+					var a := TAU * i / 20.0
+					var q := Vector3(-0.15 + cos(a) * (0.21 + k * 0.008), 0.93 + sin(a) * (0.25 + k * 0.006), 0.045 + k * 0.024)
+					if last.is_finite():
+						lp.rod(t * last, t * q, 0.0125, 0.0125, Color("3f6a3d"), 6)
+					last = q
+		2:                                   # split air conditioner on brackets
+			for x in [-0.28, 0.28]:
+				put.call(Vector3(x, 1.96, 0.20), Vector3(0.03, 0.03, 0.40), Color("8d8d85"), LP.METAL, 0.004)
+			put.call(Vector3(0, 2.25, 0.21), Vector3(0.82, 0.54, 0.30), Color("c9c6ba"), LP.PAINT, 0.02)
+			lp.mat = LP.METAL
+			lp.rod(t * Vector3(-0.12, 2.25, 0.355), t * Vector3(-0.12, 2.25, 0.372), 0.22, 0.22, Color("2a2d2e"), 24)
+			for i in 9:
+				put.call(Vector3(-0.12, 2.06 + i * 0.048, 0.378), Vector3(0.40, 0.008, 0.008), Color("b0ada2"), LP.METAL, 0.002)
+			bar.call(Vector3(0.45, 2.05, 0.06), Vector3(0.52, 0.06, 0.04), 0.016, Color("d6cfbd"), LP.PLASTIC)
+		3:                                   # a louvred vent up high and a cable run
+			put.call(Vector3(-0.5, 2.45, 0.02), Vector3(0.42, 0.34, 0.03), trim_col, LP.PAINT)
+			for i in 6:
+				put.call(Vector3(-0.5, 2.32 + i * 0.05, 0.04), Vector3(0.34, 0.045, 0.012), trim_col.darkened(0.15), LP.PAINT, 0.003, Basis(Vector3.RIGHT, -0.6))
+			bar.call(Vector3(-1.4, 2.62, 0.03), Vector3(1.4, 2.60, 0.03), 0.008, Color("2a2d2e"), LP.RUBBER)
+		_:                                   # a patch somebody nailed over a hole
+			put.call(Vector3(0.35, 1.05, 0.03), Vector3(0.95, 0.62, 0.025), Color("8f8a78"), LP.WOOD, 0.004, Basis(Vector3.BACK, 0.06))
+			for q in [[-0.08, 0.80], [0.78, 0.80], [-0.08, 1.30], [0.78, 1.34]]:
+				put.call(Vector3(q[0], q[1], 0.045), Vector3(0.022, 0.022, 0.01), Color("4b4540"), LP.METAL, 0.003)
 
 ## What you see from indoors: wallpaper over panelling at home, plain plaster
 ## elsewhere. Comes away in sheets as the wall is hurt.

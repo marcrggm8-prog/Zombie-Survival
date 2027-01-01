@@ -53,6 +53,29 @@ func put(kind: float, at: Vector3, normal: Vector3, size: float) -> void:
 	_mm.set_instance_custom_data(_next, Color(kind, randf(), now, 0))
 	_next = (_next + 1) % _mm.instance_count
 
+## Burnt ground that stays. list: [[where, how wide], ...]
+static func burns(list: Array, what := SCORCH) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	var q := QuadMesh.new()
+	q.orientation = PlaneMesh.FACE_Y
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/marks.gdshader")
+	m.set_shader_parameter("noise_tex", preload("res://art/noise.png"))
+	q.material = m
+	mm.mesh = q
+	mm.instance_count = list.size()
+	for i in list.size():
+		var turn: float = list[i][0].x * 7.3 + i
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(list[i][1], 1, list[i][1])), list[i][0]))
+		mm.set_instance_custom_data(i, Color(what, fposmod(turn * 0.37, 1.0), 1.0e6, 0))      # made in the far future, so it never fades
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 120.0
+	return mi
+
 ## Something broke: whatever was stuck to it goes too.
 func wipe(at: Vector3, r: float) -> void:
 	for i in _mm.instance_count:

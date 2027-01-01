@@ -22,13 +22,16 @@ void fragment() {
 	float t = TIME * 0.75 + luck * 7.0;
 	float a = texture(noise_tex, vec2(UV.x * 0.42 + luck, UV.y * 0.30 + t * 0.62)).r;
 	float b = texture(noise_tex, vec2(UV.x * 0.90 - luck, UV.y * 0.55 + t * 1.05)).r;
-	float n = a * 0.65 + b * 0.35;
-	float x = (UV.x - 0.5) * 2.0 + (n - 0.5) * 1.1 * up;
-	float wide = mix(0.62, 0.05, pow(up, 0.85)) * smoothstep(-0.02, 0.16, up);
-	float body = smoothstep(wide + 0.26, wide - 0.10, abs(x));
-	float fire = clamp(body * (1.35 - up * 0.9) - (1.0 - n) * (0.25 + up * 0.95) * 0.95, 0.0, 1.0);
-	vec3 col = mix(vec3(1.0, 0.10, 0.01), vec3(1.0, 0.42, 0.06), smoothstep(0.02, 0.28, fire));
-	col = mix(col, vec3(1.0, 0.82, 0.38), smoothstep(0.25, 0.62, fire));
-	ALBEDO = col * smoothstep(0.0, 0.22, fire) * 2.6 * power;
-	ALPHA = clamp(smoothstep(0.0, 0.10, fire) * smoothstep(0.0, 0.05, up) * smoothstep(1.0, 0.86, up), 0.0, 1.0);
+	float c = texture(noise_tex, vec2(UV.x * 1.9 + luck * 3.0, UV.y * 0.80 + t * 1.6)).r;
+	float n = a * 0.5 + b * 0.3 + c * 0.2;
+	float x = (UV.x - 0.5) * 2.0 + (a - 0.5) * 1.5 * up + (b - 0.5) * 0.5;
+	float wide = mix(0.66, 0.10, pow(up, 0.9)) * smoothstep(-0.08, 0.10, up);
+	float body = smoothstep(wide + 0.30, wide - 0.22, abs(x));
+	// holes open up in it towards the top, so it tears into tongues
+	float torn = smoothstep(0.30, 0.62, n + (1.0 - up) * 0.34);
+	float fire = clamp(body * torn * (1.25 - up * 0.75) - (1.0 - n) * up * 0.45, 0.0, 1.0);
+	vec3 col = mix(vec3(1.0, 0.10, 0.01), vec3(1.0, 0.42, 0.06), smoothstep(0.02, 0.38, fire));
+	col = mix(col, vec3(1.0, 0.70, 0.26), smoothstep(0.42, 0.95, fire));
+	ALBEDO = col * smoothstep(0.0, 0.22, fire) * 0.95 * power;
+	ALPHA = clamp(smoothstep(0.0, 0.10, fire) * smoothstep(0.0, 0.20, up) * smoothstep(1.0, 0.86, up), 0.0, 1.0);
 }

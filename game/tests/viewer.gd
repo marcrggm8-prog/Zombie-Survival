@@ -112,6 +112,20 @@ func _stage(shot: String, s: Node3D, cam: Camera3D) -> void:
 				p.position = Vector3((i % 3 - 1) * 3.0, 0, 0.6 - (i / 3) * 3.0)
 				i += 1
 			_aim(cam, Vector3(0, 3.4, 6.8), Vector3(0, 0.75, -0.9), 50)
+		"fire":
+			cam.get_parent().get_child(0).environment.ambient_light_energy = 0.12
+			cam.get_parent().get_child(1).light_energy = 0.12
+			for q in [["fire", -1.9], ["goo", 1.9]]:
+				var h := Hazard.new()
+				s.add_child(h)
+				h.setup(null, q[0], Vector3(q[1], 0, -0.5), 1.8, 1e6, 0)
+				h.set_physics_process(false)
+			var c := Piece.new()
+			c.setup("campfire", 0, 0, 0, 0, false)
+			s.add_child(c)
+			c.set_num(9.0)
+			c.position = Vector3(0, 0, 1.6)
+			_aim(cam, Vector3(0, 1.7, 5.6), Vector3(0, 0.35, 0), 50)
 		"arms":
 			var i := 0
 			for id in ["bat", "rifle", "molotov"]:

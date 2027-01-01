@@ -49,7 +49,7 @@ var _visited := {}               # haunts woken today
 var _haunt_t := 0.0
 var _piece_t := 0.0
 var _save_t := 0.0
-var lure := {}                   # {pos, until}: a ticking bomb they can't resist (host only)
+var lure := {}                   # {pos}: a ticking bomb they can't resist (host only)
 var sleepers := []               # who is in bed
 var fast := false                # everyone is asleep: the night flies by
 var marks: Marks
@@ -946,6 +946,7 @@ func interact(info: Dictionary) -> void:
 				Game.play("cloth", -6.0, 0.7)
 				hud.toast("It got away")
 			marks.splash(info.at)
+			Game.play_at(self, "splash", info.at, -4.0, 30.0)
 		"door": rpc_id(1, "req_door", info.id)
 		"bag": rpc_id(1, "req_take_bag", info.id)
 		"revive": rpc_id(1, "req_revive", info.id)
@@ -992,6 +993,7 @@ func wall_state(id: int, hp: float, glass: bool, from: Vector3) -> void:
 				burst(w.global_transform * Vector3(1.0 + i * 0.5, 1.6, 0), Color("b9d2d0"), 9, 2.6)
 	if hp <= 0.0 and was > 0.0:
 		w.fall_down()
+		marks.wipe(w.centre(), 1.9)
 		if fresh:
 			Game.play_at(self, "break", w.centre(), 1.0, 50.0, 0.85)
 			dust(w.centre(), 1.6)
@@ -1079,8 +1081,10 @@ func prop_state(id: int, hp: float, from: Vector3) -> void:
 		else:
 			p.rattle()
 			Game.play_at(self, {"metal": "clang", "wood": "chop", "glass": "thud"}.get(made, "thud"), from, -4.0, 30.0, 0.95)
-	if p.broken() and p.keep == 0:
-		_open_nav(p.rects)
+	if p.broken():
+		marks.wipe(p.middle(), 0.9)
+		if p.keep == 0:
+			_open_nav(p.rects)
 
 ## Fuel, gas and home-made bombs. Hurts everything near it, and sets off more.
 func blast(at: Vector3, kind: String, who := 0) -> void:
@@ -1132,7 +1136,7 @@ func _look_water(from: Vector3, dir: Vector3, until: Vector3, who: Player) -> Di
 		return {}
 	var t := (from.y - Nature.WATER_Y) / -dir.y
 	var at := from + dir * t
-	if t > 11.0 or not Nature.in_dam(at) or t > from.distance_to(until) + 0.3 and until.y > Nature.WATER_Y + 0.05:
+	if t > 11.0 or not Nature.in_dam(at) or t > from.distance_to(until) + 0.3 and until.y > Nature.WATER_Y + 0.05 and not (Nature.in_dam(until) and absf(until.y) < 0.02):      # the flat ground carries on over the dam
 		return {}
 	if Vector2(at.x - Nature.DAM.x, at.z - Nature.DAM.z).length() > Nature.DAM_R - 1.2:
 		return {}
@@ -1682,6 +1686,7 @@ func remove_piece(pid: String) -> void:
 		var spot := Vector3(randf_range(-1.3, 1.3), 0.1, randf_range(-1.3, 1.3)) if not p.pid.begins_with("w") else Vector3(randf_range(0.3, 2.7), randf_range(0.2, 2.8), 0)
 		debris.box(p.global_transform * Transform3D(Basis(), spot), Vector3(randf_range(0.5, 1.3), 0.05 if flat else 0.26, 0.26 if flat else 0.05), Color("7f8a8e") if p.metal else Color("a07a4c"), LP.METAL if p.metal else LP.WOOD, at, 2.4)
 	weather.roofs_changed.call_deferred()
+	marks.wipe(at, 1.7)
 	pieces.erase(pid)
 	p.queue_free()
 	_refresh_nav()
@@ -2218,7 +2223,7 @@ func ticker(at: Vector3, by: int) -> void:
 	b.global_position = at + Vector3.UP * 0.05
 	b.rotation.y = randf() * TAU
 	if is_host():
-		lure = {"pos": at, "until": Time.get_ticks_msec() + 4600}
+		lure = {"pos": at}
 	var t := create_tween()
 	for i in 9:
 		t.tween_callback(func():
@@ -2233,7 +2238,7 @@ func ticker(at: Vector3, by: int) -> void:
 
 ## Are they being drawn away by a bomb right now?
 func lured(z: Zombie) -> bool:
-	return not lure.is_empty() and Time.get_ticks_msec() < lure.until and z.global_position.distance_to(lure.pos) < 28.0 and nearest_dist(z.global_position) > 2.0
+	return not lure.is_empty() and z.global_position.distance_to(lure.pos) < 28.0 and nearest_dist(z.global_position) > 2.0
 
 @rpc("authority", "reliable")
 func hazard(kind: String, pos: Vector3, r: float, secs: float, by: int) -> void:

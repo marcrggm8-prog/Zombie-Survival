@@ -75,10 +75,14 @@ func set_hp(v: float, debris: Debris, from: Vector3) -> void:
 		gone = want
 		_redraw()
 	if hp <= 0.0:
+		if keep > 0:
+			for c in get_children():
+				if c is Label3D:
+					c.visible = false
 		if keep == 0:
 			collision_layer = 0
 			for c in get_children():
-				if c is Label3D:
+				if c is Label3D or c is Hose:
 					c.visible = false
 		for l in lamps:
 			l.light.visible = false

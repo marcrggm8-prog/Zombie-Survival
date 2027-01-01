@@ -19,7 +19,10 @@ vec3 beads(vec2 uv, float size) {
 	vec2 d = fract(p) - (0.25 + 0.5 * h.yz);
 	d.y *= 0.86;
 	float r = 0.19 * h.x * smoothstep(0.0, 0.05, age) * (1.0 - age * 0.7) * step(h.y, amount * 0.55);
-	float in_ = smoothstep(r, r * 0.55, length(d));
+	if (r < 0.004) {
+		return vec3(0.0);      // no bead here (and no dividing by nothing)
+	}
+	float in_ = 1.0 - smoothstep(r * 0.55, r, length(d));
 	return vec3(d / max(r, 0.001) * in_, in_);
 }
 
@@ -36,8 +39,8 @@ vec3 runners(vec2 uv) {
 	float x = fract(p.x) - 0.5 - (k.z - 0.5) * 0.45 - wobble;
 	float on = step(k.x, amount * 0.45);
 	vec2 d = vec2(x, (y - 0.85) * 6.0);
-	float head = smoothstep(0.17, 0.09, length(d));
-	float tail = smoothstep(0.07, 0.02, abs(x)) * smoothstep(0.2, 0.84, y) * step(y, 0.85);
+	float head = 1.0 - smoothstep(0.09, 0.17, length(d));
+	float tail = (1.0 - smoothstep(0.02, 0.07, abs(x))) * smoothstep(0.2, 0.84, y) * step(y, 0.85);
 	return vec3(vec2(x * 7.0, d.y * 4.0) * head + vec2(x * 9.0, 0.0) * tail * 0.6, max(head, tail * 0.55)) * on;
 }
 

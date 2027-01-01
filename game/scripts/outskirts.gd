@@ -512,47 +512,22 @@ func _helicopter() -> void:
 	# burnt ground and the furrow it dug
 	var gk := d._kit(p, 25)
 	var r := gk.lp.rng
-	for i in 26:
+	var burnt := []
+	for i in 22:
 		var a := r.randf() * TAU
 		var q := r.randf_range(0.0, 5.0)
-		gk.ball(LP.DIRT, Vector3(cos(a) * q, -0.06, sin(a) * q * 0.8), Vector3(r.randf_range(0.8, 1.9), 0.09, r.randf_range(0.7, 1.5)), Color("1f1915").lightened(r.randf() * 0.06), 10)
-	for i in 9:
-		gk.ball(LP.DIRT, Vector3(r.randf_range(-0.7, 0.7), -0.03, 5.0 + i * 0.9), Vector3(0.8, 0.16, 0.7), Color("4a2a1b"), 8)
-	# body, nose down on its side
-	var k := Dressing.Kit.new(d._at(p), p, 25)
-	k.t = k.t * Transform3D(Basis(Vector3.BACK, 0.32) * Basis(Vector3.RIGHT, -0.10), Vector3(0, 0.15, 0))
-	var olive := Color("4b5239")
-	var along := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 1.25, 0))      # local y runs to the tail
-	k.tube(LP.CAR, along, [[-3.2, 0.02, 0.02, 0, 0.35], [-3.05, 0.45, 0.35, 0, 0.30], [-2.5, 0.85, 0.72, 0, 0.12], [-1.6, 1.08, 1.02], [0.2, 1.12, 1.08], [1.7, 1.05, 1.0, 0, -0.05], [2.6, 0.6, 0.6, 0, -0.32], [3.1, 0.34, 0.36, 0, -0.45]], olive, 22, 22)
-	k.tube(LP.CAR, along, [[3.1, 0.34, 0.36, 0, -0.45], [5.2, 0.24, 0.26, 0, -0.52]], olive.darkened(0.1), 14, 6)
-	for s in [-1.0, 1.0]:
-		k.slab(LP.EYE, Vector3(0.62 * s, 1.55, -2.35), Vector3(0.62, 0.62, 0.9), Color("151b1c"), 0.12, Basis(Vector3.UP, 0.5 * -s))
-		k.slab(LP.EYE, Vector3(1.09 * s, 1.35, -0.1), Vector3(0.10, 1.35, 1.9), Color("0e1011"), 0.03)
-		k.slab(LP.CAR, Vector3(1.16 * s, 1.35, 1.35), Vector3(0.06, 1.35, 1.2), olive.lightened(0.05), 0.03)
-		k.rod(LP.METAL, Vector3(1.05 * s, 0.05, -2.1), Vector3(1.15 * s, 0.05, 1.6), 0.05, Color("3b3f3c"))
-		for z in [-1.2, 0.9]:
-			k.rod(LP.METAL, Vector3(1.1 * s, 0.05, z), Vector3(0.55 * s, 0.55, z), 0.04, Color("3b3f3c"))
-	k.slab(LP.METAL, Vector3(0, 2.45, -0.1), Vector3(0.9, 0.5, 1.9), olive.darkened(0.2), 0.12)
-	k.rod(LP.METAL, Vector3(0, 2.6, -0.2), Vector3(0, 3.1, -0.2), 0.09, Color("55595a"))
-	for i in 4:
-		var a := 0.4 + i * PI / 2
-		var o := Vector3(cos(a), 0, sin(a))
-		var long: float = [4.8, 2.1, 4.6, 1.5][i]
-		var at := Vector3(0, 3.08, -0.2)
-		k.box(LP.METAL, at + o * long * 0.30, Vector3(long * 0.62, 0.035, 0.26), Color("26292a"), Basis(Vector3.UP, -a))
-		var kink := Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -0.35)
-		k.box(LP.METAL, at + o * long * 0.60 + kink * Vector3(long * 0.2, 0, 0), Vector3(long * 0.42, 0.035, 0.26), Color("26292a"), kink)
-	# tail torn off, further back
-	var tk := Dressing.Kit.new(d._at(p), p + Vector3(-1.5, 0.3, 9.2), 70)
-	tk.tube(LP.CAR, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO), [[-1.4, 0.26, 0.28], [0.8, 0.18, 0.2], [1.6, 0.14, 0.16]], olive.darkened(0.1), 14, 7)
-	tk.slab(LP.CAR, Vector3(0, 0.75, 1.45), Vector3(0.10, 1.4, 0.7), olive, 0.03, Basis(Vector3.RIGHT, 0.4))
-	for i in 3:
-		tk.box(LP.METAL, Vector3(0.16, 0.95, 1.5), Vector3(0.03, 1.5, 0.13), Color("26292a"), Basis(Vector3.RIGHT, i * TAU / 3))
-	d._solid(p + Vector3(-1.5, 0, 9.2), Vector3(0.9, 1.2, 3.2), deg_to_rad(70))
-	d._solid(p, Vector3(2.4, 2.8, 5.6), deg_to_rad(25)); d._solid(p + Basis(Vector3.UP, deg_to_rad(25)) * Vector3(0, 0, 4.0), Vector3(0.7, 1.9, 2.6), deg_to_rad(25))
+		burnt.append([p + Vector3(cos(a) * q, 0.018 + i * 0.0012, sin(a) * q * 0.8), r.randf_range(2.2, 4.6)])
+	d.add_child(Marks.burns(burnt))
+	# the furrow it dug: clods thrown up on both sides
+	for i in 90:
+		var z := 4.5 + i * 0.1
+		var side := -1.0 if i % 2 else 1.0
+		gk.ball(LP.DIRT, Vector3(side * (0.55 + r.randf() * 0.35) + sin(z * 0.9) * 0.2, 0.0, z + r.randf() * 0.1), Vector3(r.randf_range(0.10, 0.30), r.randf_range(0.05, 0.15), r.randf_range(0.10, 0.26)), Color("6b3a22").darkened(r.randf() * 0.25), 7)
+	HeliArt.new().build(d, p, 25)
+	var olive := Color("7a2a20")
 	var front := Basis(Vector3.UP, deg_to_rad(25))
-	d.fire(p + front * Vector3(0.2, 2.5, 0.8), 1.5)
-	d.fire(p + front * Vector3(-2.6, 0.1, 2.6), 0.7)
+	d.fire(p + front * Vector3(0.45, 2.75, 1.0), 1.3)
+	d.fire(p + front * Vector3(-2.9, 0.1, 3.4), 0.7)
 	d._smoke_column(p + Vector3(0, 5, 0), 0.45)
 	for i in 14:
 		var a := r.randf() * TAU

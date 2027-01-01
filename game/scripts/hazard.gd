@@ -10,7 +10,7 @@ var by := 0                  # who threw it
 var _tick := 0.0
 var _parts: Array[GPUParticles3D] = []
 var _light: OmniLight3D
-var _pool: MeshInstance3D
+var _pool: GeometryInstance3D
 var _flames: Array[MeshInstance3D] = []
 
 func setup(p_world: Node, p_kind: String, pos: Vector3, r: float, secs: float, p_by: int) -> void:
@@ -22,13 +22,19 @@ func setup(p_world: Node, p_kind: String, pos: Vector3, r: float, secs: float, p
 	position = pos
 	var fire := kind == "fire"
 	var lp := LP.new(int(pos.x * 7.0 + pos.z * 3.0) & 1023)
-	lp.mat = LP.DIRT if fire else LP.EYE
-	for i in 11:
-		var a := lp.rng.randf() * TAU
-		var q := sqrt(lp.rng.randf()) * r * 0.8
-		var s := lp.rng.randf_range(0.25, 0.5) * r * (1.0 - q / r * 0.5)
-		lp.ball(Vector3(cos(a) * q, -0.01, sin(a) * q), Vector3(s, 0.035, s * 0.85), Color("17120f") if fire else Color("6f8f2c").lerp(Color("a3b545"), lp.rng.randf()), 12, 6)
-	_pool = lp.node()
+	if fire:
+		var burnt := []
+		for i in 5:
+			var a := lp.rng.randf() * TAU
+			burnt.append([Vector3(cos(a), 0, sin(a)) * r * 0.35 * minf(i, 1.0) + Vector3(0, 0.012 + i * 0.002, 0), r * (2.2 if i == 0 else 1.2)])
+		_pool = Marks.burns(burnt)
+	else:
+		var goo := []
+		for i in 7:
+			var a := i * 2.4 + lp.rng.randf()
+			var q := sqrt(i / 7.0) * r * 0.72
+			goo.append([Vector3(cos(a) * q, 0.012 + i * 0.002, sin(a) * q), r * lp.rng.randf_range(0.75, 1.1) * (1.35 - q / r)])
+		_pool = Marks.burns(goo, 3)
 	add_child(_pool)
 	if fire:
 		add_to_group("fires")
@@ -94,7 +100,7 @@ func _physics_process(delta: float) -> void:
 				p.emitting = false
 			if _light:
 				_light.light_energy *= 0.85
-			_pool.scale = Vector3(1, maxf(0.02, _pool.scale.y - delta), 1)
+			_pool.scale = Vector3.ONE * maxf(0.02, _pool.scale.x - delta * 0.85)
 		else:
 			queue_free()
 		return

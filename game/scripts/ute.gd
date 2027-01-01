@@ -212,6 +212,16 @@ func _run_over() -> void:
 			continue
 		_hit_cd[z.zid] = now
 		world._hit_zombie(z, absf(speed) * 11.0, z.global_position + Vector3.UP * 0.8, "ute", global_position - velocity.normalized() * 2.0, seats[0])
+	# bins, cones, chairs: small things go flying
+	var ahead := PhysicsShapeQueryParameters3D.new()
+	var front := BoxShape3D.new()
+	front.size = Vector3(1.9, 1.0, 1.2)
+	ahead.shape = front
+	ahead.transform = global_transform * Transform3D(Basis(), Vector3(0, 0.7, -2.1 if speed > 0.0 else 2.1))
+	ahead.collision_mask = Prop.LOOSE
+	for h in get_world_3d().direct_space_state.intersect_shape(ahead, 4):
+		if h.collider.has_meta("prop"):
+			world.damage_prop(h.collider.get_meta("prop"), absf(speed) * 16.0, global_transform * Vector3(0, 0.3, 0))
 	if _hit_cd.size() > 60:
 		_hit_cd.clear()
 
