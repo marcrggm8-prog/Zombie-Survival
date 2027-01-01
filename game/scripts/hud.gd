@@ -8,10 +8,14 @@ const GOALS := [
 	["craft", "Craft something: press Tab"],
 	["build", "Build a shelter: press B, place 5 pieces"],
 	["bench", "Build a workbench for the shotgun and Zapper"],
+	["smash", "Smash something for parts: hit a sofa or a bin"],
+	["boil", "Keep warm: light a campfire and boil dirty water"],
 	["night", "Survive the first night"],
+	["mod", "Upgrade a weapon at a workbench (Tab)"],
 	["skill", "Level up and pick a skill: press Tab"],
 	["ute", "Get the ute by the servo going again"],
 	["drop", "Reach a supply drop: every second morning"],
+	["fish", "Catch a fish at the dam: make a rod first"],
 	["fire", "Throw a fire bottle: Q (made from cloth and fuel)"],
 ]
 
@@ -57,6 +61,9 @@ var _marker_head := false
 var _t := 0.0
 var _craft_key := ""
 var _drive_t := 0.0
+var ail_box: HBoxContainer
+var bed_dark: ColorRect
+var bed_l: Label
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -106,9 +113,12 @@ func _ready() -> void:
 	refresh_goals()
 
 	var bl := _corner(Control.PRESET_BOTTOM_LEFT, Vector2(28, -24))
+	ail_box = HBoxContainer.new()
+	ail_box.add_theme_constant_override("separation", 14)
+	bl.add_child(ail_box)
 	level_l = UiKit.label("", 17, UiKit.ACCENT, true)
 	bl.add_child(level_l)
-	for b in [["hp", "Health", Color("c4513f")], ["stamina", "Stamina", Color("c9b458")], ["hunger", "Food", Color("c98142")], ["thirst", "Water", Color("5a9fc4")]]:
+	for b in [["hp", "Health", Color("c4513f")], ["stamina", "Stamina", Color("c9b458")], ["hunger", "Food", Color("c98142")], ["thirst", "Water", Color("5a9fc4")], ["warm", "Warmth", Color("d2784a")]]:
 		var h := HBoxContainer.new()
 		var l := UiKit.label(b[1], 17, UiKit.TEXT, true)
 		l.custom_minimum_size.x = 74
@@ -202,6 +212,17 @@ func _ready() -> void:
 	_make_craft()
 	_make_chest()
 	_make_pause()
+	bed_dark = ColorRect.new()
+	bed_dark.color = Color(0.01, 0.01, 0.03, 1.0)
+	bed_dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bed_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bed_dark.modulate.a = 0.0
+	root.add_child(bed_dark)
+	bed_l = UiKit.label("", 26, UiKit.TEXT)
+	bed_l.set_anchors_preset(Control.PRESET_CENTER)
+	bed_l.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bed_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bed_dark.add_child(bed_l)
 	death = ColorRect.new()
 	death.color = Color(0.03, 0.0, 0.0, 0.82)
 	death.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -240,6 +261,8 @@ func _draw_cross() -> void:
 	var gap := 4.0 + p.shown_speed * 1.1 + p.kick * 9.0
 	if p.weapon == "shotgun":
 		gap += 10.0
+	if p.sleeping:
+		return
 	if Input.is_action_pressed("aim") or Data.WEAPON[p.weapon].has("melee") or p.build_mode:
 		cross.draw_circle(Vector2.ZERO, 2.5, Color(0, 0, 0, 0.6))
 		cross.draw_circle(Vector2.ZERO, 1.6, Color(1, 1, 1, 0.9))
@@ -549,17 +572,50 @@ func _move(id: String, n: int) -> void:
 		if n == 0:
 			return
 		world.me.add(id, -n)
-	elif Data.ITEMS[id].has("weapon"):
+	elif Data.single(id):
 		n = -1
 		if world.me.count(id) > 0:
 			toast("You already have one")
 			return
 	world.rpc_id(1, "req_chest", chest_id, id, n)
 
+## Fixing and improving the weapons you carry.
+func _fill_upgrades(here: bool) -> void:
+	var p := world.me
+	var rows := []
+	for id in Data.WEAPONS:
+		if p.count(id) == 0:
+			continue
+		if p.condition(id) <= 98.0:
+			rows.append(["Fix the %s  (%d%%)" % [String(Data.ITEMS[id].name).to_lower(), ceili(p.condition(id))], Data.cost_text(Data.FIX_COST), "Fix", p.can_pay(Data.FIX_COST), func(): p.fix(id)])
+		for m in Data.MODS:
+			var d: Dictionary = Data.MODS[m]
+			if d.for == id and not m in p.mods:
+				rows.append(["%s: %s" % [Data.ITEMS[id].name, String(d.name).to_lower()], "%s\n%s" % [d.text, Data.cost_text(d.cost)], "Make", p.can_pay(d.cost), func(): p.upgrade(m)])
+	if rows.is_empty():
+		return
+	rec_box.add_child(UiKit.label("Your weapons", 28, UiKit.ACCENT))
+	if not here:
+		rec_box.add_child(UiKit.label("Stand at a workbench to fix and improve them.\nA repair kit fixes the one you hold anywhere.", 16, UiKit.DIM))
+		return
+	for r in rows:
+		var h := HBoxContainer.new()
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(UiKit.label(r[0]))
+		v.add_child(UiKit.label(r[1], 16, UiKit.DIM))
+		h.add_child(v)
+		var b := UiKit.button(r[2], r[4])
+		b.disabled = not r[3]
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(b)
+		rec_box.add_child(h)
+
 func _fill_craft() -> void:
 	var p := world.me
-	var near := {"workbench": world.piece_kind_near(p.global_position, "workbench", 4.0), "campfire": world.piece_kind_near(p.global_position, "campfire", 4.0)}
-	var key := str(p.items) + str(near) + str([p.level, p.xp, p.points, p.skills])
+	var near := world.nearby(p.global_position)
+	var key := str(p.items) + str(near) + str([p.level, p.xp, p.points, p.skills, p.mods, int(p.armour), p.weapon]) + str(p.cond.values().map(func(v): return int(v / 5.0)))
 	if key == _craft_key:
 		return
 	_craft_key = key
@@ -574,7 +630,7 @@ func _fill_craft() -> void:
 			continue
 		var it: Dictionary = Data.ITEMS[id]
 		var h := HBoxContainer.new()
-		var l := UiKit.label(it.name if it.has("weapon") else "%s  x%d" % [it.name, n])
+		var l := UiKit.label(("%s  %d%%" % [it.name, ceili(p.condition(id))]) if it.has("weapon") else (it.name if it.has("one") else "%s  x%d" % [it.name, n]))
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(l)
 		if it.has("use"):
@@ -586,6 +642,7 @@ func _fill_craft() -> void:
 					p.add(id, -k)
 					world.rpc_id(1, "req_bag", p.global_position - p.transform.basis.z * 1.2, {id: k})))
 		inv_box.add_child(h)
+	_fill_upgrades(near.workbench)
 	rec_box.add_child(UiKit.label("Craft", 28, UiKit.ACCENT))
 	for r in Data.RECIPES:
 		var h := HBoxContainer.new()
@@ -594,7 +651,7 @@ func _fill_craft() -> void:
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_child(UiKit.label(Data.ITEMS[r.out].name + (" x%d" % r.n if r.n > 1 else "")))
 		var here: bool = not r.has("near") or near[r.near]
-		v.add_child(UiKit.label(Data.cost_text(r.cost) + ("" if here else "   (needs a %s nearby)" % r.near), 16, UiKit.DIM))
+		v.add_child(UiKit.label(Data.cost_text(r.cost) + ("" if here else ("   (needs a workbench nearby)" if r.near == "workbench" else "   (needs a lit campfire or stove nearby)")), 16, UiKit.DIM))
 		h.add_child(v)
 		var b := UiKit.button("Craft", func(): p.craft(r))
 		b.disabled = not here or not p.can_pay(r.cost)
@@ -739,6 +796,8 @@ func _process(delta: float) -> void:
 	elif p.seat < 0:
 		_drive_t = 0.0
 	banner_t.get_parent().visible = not map.visible
+	bed_dark.modulate.a = move_toward(bed_dark.modulate.a, (0.96 if world.fast else 0.72) if p.sleeping else 0.0, delta * 0.9)
+	bed_dark.visible = bed_dark.modulate.a > 0.01
 	_t -= delta
 	if _t > 0.0:
 		return
@@ -753,13 +812,23 @@ func _process(delta: float) -> void:
 	bars.stamina.value = p.stamina
 	bars.hunger.value = p.hunger
 	bars.thirst.value = p.thirst
-	var w: Dictionary = Data.WEAPON[p.weapon]
-	gun_l.text = Data.ITEMS[p.weapon].name + ("  reloading" if p.reload_t > 0.0 else "")
+	bars.warm.value = p.warm
+	bed_l.text = "Sleeping   %02d:%02d" % [mins / 60, mins % 60] if world.fast else "In bed. Waiting for the others to sleep\n(move to get up)"
+	for c in ail_box.get_children():
+		c.queue_free()
+	for a in p.ailments():
+		ail_box.add_child(UiKit.label(a[0], 18, a[1], true))
+	if p.armour > 0.0:
+		ail_box.add_child(UiKit.label("Vest %d%%" % ceili(p.armour), 18, UiKit.DIM, true))
+	var w := p.stats()
+	gun_l.text = Data.ITEMS[p.weapon].name + ("  worn out" if p.condition() < 30.0 else "") + ("  reloading" if p.reload_t > 0.0 else "")
 	ammo_l.text = "" if w.has("melee") else "%d / %d" % [p.mags[p.weapon], p.count(w.ammo)]
 	ammo_l.visible = not w.has("melee")
-	quick_l.text = "Wood %d   Scrap %d   Cloth %d   Electronics %d\n5 Bandage %d   6 Food %d   7 Water %d" % [p.count("wood"), p.count("scrap"), p.count("cloth"), p.count("parts"), p.count("bandage"), p.count("food") + p.count("stew") + p.count("veg"), p.count("water")]
+	quick_l.text = "Wood %d   Scrap %d   Cloth %d   Electronics %d\n5 Bandage %d   6 Food %d   7 Water %d" % [p.count("wood"), p.count("scrap"), p.count("cloth"), p.count("parts"), p.count("bandage"), p.count("food") + p.count("stew") + p.count("veg") + p.count("grilled_fish") + p.count("berries"), p.count("water") + p.count("tea")]
 	if p.count("molotov") > 0:
 		quick_l.text += "   Q Fire bottle %d" % p.count("molotov")
+	if p.count("bomb") > 0:
+		quick_l.text += "   C Bomb %d" % p.count("bomb")
 	if p.seat == 0:
 		gun_l.text = "The ute"
 		ammo_l.text = "%d km/h" % int(absf(world.ute.speed) * 3.6)

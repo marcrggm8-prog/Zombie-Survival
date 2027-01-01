@@ -22,6 +22,7 @@ var leaf: Node3D
 var _visual: MeshInstance3D
 var _part: Node3D          # turret head, water level or plants
 var _leaf_shape: CollisionShape3D
+var _hiss: AudioStreamPlayer3D
 
 static func slot_id(p_kind: String, x: int, lvl: int, z: int, r: int) -> String:
 	var s: String = Data.PIECES[p_kind].slot
@@ -51,6 +52,65 @@ static func make_mesh(p_kind: String, is_metal: bool) -> ArrayMesh:
 				for x in [0.35, 2.65]:
 					for y in [0.3, 1.5, 2.7]:
 						lp.box(Vector3(x, y, 0), Vector3(0.07, 0.07, 0.25), Color("c2c8c8"))
+		"lowwall":
+			for i in 3:
+				var k := lp.rng.randf_range(0.92, 1.06)
+				lp.box(Vector3(1.5, 0.14 + i * 0.28, 0.03 * (i % 2)), Vector3(2.96, 0.26, 0.10), Color(wood.r * k, wood.g * k, wood.b * k))
+			for x in [0.12, 1.5, 2.88]:
+				lp.box(Vector3(x, 0.45, 0.09), Vector3(0.11, 0.9, 0.09), trim)
+			lp.mat = LP.CLOTH
+			for i in 5:
+				lp.ball(Vector3(0.32 + i * 0.59, 0.95, 0.0), Vector3(0.33, 0.12, 0.19), Color("a3946b").darkened(lp.rng.randf() * 0.16), 12, 7)
+			for i in 4:
+				lp.ball(Vector3(0.62 + i * 0.59, 0.13, -0.14), Vector3(0.33, 0.12, 0.16), Color("978860").darkened(lp.rng.randf() * 0.16), 12, 7)
+		"stove":
+			lp.mat = LP.METAL
+			var iron := Color("2f3335")
+			for x in [-0.32, 0.32]:
+				for z in [-0.24, 0.24]:
+					lp.cyl(Vector3(x, 0, z), Vector3(x * 0.9, 0.22, z * 0.9), 0.025, 0.035, 8, iron)
+			lp.slab(Vector3(0, 0.50, 0), Vector3(0.84, 0.58, 0.66), iron, 0.03)
+			lp.slab(Vector3(0, 0.81, 0), Vector3(0.94, 0.05, 0.76), iron.lightened(0.05), 0.015)
+			for x in [-0.22, 0.22]:
+				lp.rod(Vector3(x, 0.83, -0.02), Vector3(x, 0.842, -0.02), 0.13, 0.13, iron.lightened(0.10), 20)
+			# the door is a frame, so the fire shows through
+			for y in [0.34, 0.66]:
+				lp.slab(Vector3(0, y, 0.345), Vector3(0.52, 0.06, 0.04), iron.lightened(0.07), 0.008)
+			for x in [-0.23, 0.23]:
+				lp.slab(Vector3(x, 0.50, 0.345), Vector3(0.06, 0.38, 0.04), iron.lightened(0.07), 0.008)
+			for i in 4:
+				lp.rod(Vector3(-0.13 + i * 0.087, 0.36, 0.345), Vector3(-0.13 + i * 0.087, 0.64, 0.345), 0.008, 0.008, iron, 8)
+			lp.rod(Vector3(0.29, 0.44, 0.38), Vector3(0.29, 0.56, 0.38), 0.011, 0.011, Color("b8a766"), 8)
+			lp.rod(Vector3(0, 0.83, -0.20), Vector3(0, 2.72, -0.20), 0.075, 0.075, Color("454a4c"), 16)
+			for y in [1.3, 1.95, 2.6]:
+				lp.rod(Vector3(0, y, -0.20), Vector3(0, y + 0.04, -0.20), 0.083, 0.083, Color("5b6165"), 16)
+			lp.rod(Vector3(0, 2.72, -0.20), Vector3(0, 2.84, -0.20), 0.13, 0.03, Color("454a4c"), 16)
+			lp.mat = LP.ENAMEL
+			lp.tube(Transform3D(Basis(), Vector3(0.22, 0.845, -0.02)), [[0.0, 0.001, 0.001], [0.001, 0.10, 0.10], [0.05, 0.115, 0.115], [0.11, 0.09, 0.09], [0.14, 0.03, 0.03], [0.16, 0.012, 0.012]], 18, 8, Color("36566b"))
+			lp.rod(Vector3(0.31, 0.90, -0.02), Vector3(0.40, 0.96, -0.02), 0.018, 0.010, Color("36566b"), 10)
+		"bed":
+			for z in [-0.98, 0.98]:
+				for x in [-0.62, 0.62]:
+					lp.box(Vector3(x, 0.38 if z > 0 else 0.50, z), Vector3(0.10, 0.76 if z > 0 else 1.0, 0.10), Color("6f5233"))
+				lp.box(Vector3(0, 0.50 if z > 0 else 0.68, z), Vector3(1.24, 0.34, 0.05), Color("8a683f"))
+			for x in [-0.62, 0.62]:
+				lp.box(Vector3(x, 0.32, 0), Vector3(0.05, 0.18, 1.96), Color("8a683f"))
+			lp.mat = LP.CLOTH
+			lp.slab(Vector3(0, 0.45, 0), Vector3(1.18, 0.22, 1.90), Color("cfc7b2"), 0.05)
+			lp.slab(Vector3(0, 0.52, 0.28), Vector3(1.28, 0.16, 1.38), Color("7d4a3c"), 0.05)
+			for i in 3:
+				for k in 3:
+					lp.slab(Vector3(-0.40 + i * 0.40, 0.603, -0.14 + k * 0.42), Vector3(0.36, 0.012, 0.38), [Color("a8683f"), Color("56707a"), Color("b9a05a"), Color("6d7f58")][(i + k * 2) % 4], 0.01)
+			lp.slab(Vector3(0, 0.60, -0.70), Vector3(0.72, 0.15, 0.36), Color("e2dccb"), 0.06)
+		"mine":
+			lp.mat = LP.DIRT
+			lp.ball(Vector3(0, 0.0, 0), Vector3(0.52, 0.07, 0.52), Color("4a3527"), 14, 6)
+			lp.mat = LP.METAL
+			lp.rod(Vector3(0, 0.03, 0), Vector3(0, 0.12, 0), 0.24, 0.22, Color("7c3322"), 20)
+			lp.rod(Vector3(0, 0.12, 0), Vector3(0, 0.145, 0), 0.10, 0.10, Color("c9b13a"), 16)
+			for i in 6:
+				var a := TAU * i / 6.0
+				lp.rod(Vector3(cos(a) * 0.165, 0.115, sin(a) * 0.165), Vector3(cos(a) * 0.165, 0.15, sin(a) * 0.165), 0.014, 0.010, Color("9aa0a2"), 8)
 		"floor":
 			for i in 6:
 				var k := lp.rng.randf_range(0.92, 1.06)
@@ -213,7 +273,7 @@ func setup(p_kind: String, x: int, lvl: int, z: int, r: int, is_metal: bool) -> 
 	_visual = MeshInstance3D.new()
 	add_child(_visual)
 	match kind:
-		"wall", "window", "door":
+		"wall", "window", "door", "lowwall":
 			for b in BuildKit.wall_boxes(kind):
 				BuildKit.add_box_shape(self, Transform3D(), b[0], b[1])
 		"floor":
@@ -229,6 +289,13 @@ func setup(p_kind: String, x: int, lvl: int, z: int, r: int, is_metal: bool) -> 
 			BuildKit.add_box_shape(self, Transform3D(), Vector3(0, 1.45, -0.44), Vector3(2.2, 0.95, 0.08))
 		"bedroll":
 			BuildKit.add_box_shape(self, Transform3D(), Vector3(0, 0.07, 0), Vector3(0.95, 0.14, 2.0))
+		"stove":
+			BuildKit.add_box_shape(self, Transform3D(), Vector3(0, 0.42, 0), Vector3(0.9, 0.84, 0.72))
+			BuildKit.add_box_shape(self, Transform3D(), Vector3(0, 1.8, -0.2), Vector3(0.16, 1.9, 0.16))
+		"bed":
+			BuildKit.add_box_shape(self, Transform3D(), Vector3(0, 0.30, 0), Vector3(1.3, 0.6, 2.0))
+		"mine":
+			BuildKit.add_box_shape(self, Transform3D(), Vector3(0, 0.06, 0), Vector3(0.5, 0.12, 0.5))
 		"lantern":
 			BuildKit.add_box_shape(self, Transform3D(), Vector3(0, 0.75, 0), Vector3(0.15, 1.5, 0.15))
 		"chest":
@@ -274,31 +341,58 @@ func setup(p_kind: String, x: int, lvl: int, z: int, r: int, is_metal: bool) -> 
 		leaf.position = Vector3(0.8, 0.02, 0)
 		add_child(leaf)
 		_leaf_shape = BuildKit.add_box_shape(self, Transform3D(), Vector3(1.5, 1.1, 0), Vector3(1.4, 2.2, 0.12))
-	if kind == "campfire" or kind == "lantern":
+	if kind in ["campfire", "stove", "lantern"]:
 		var l := OmniLight3D.new()
-		l.light_color = Color("ffb061")
-		l.light_energy = 2.6 if kind == "campfire" else 1.9
-		l.omni_range = 11.0 if kind == "campfire" else 9.0
+		l.light_color = Color("ffb061") if kind == "lantern" else Color("ff9a48")
+		l.light_energy = 1.9
+		l.omni_range = {"campfire": 12.0, "stove": 8.0, "lantern": 9.0}[kind]
 		l.shadow_enabled = kind == "campfire"
-		l.position = Vector3(0, 0.9, 0) if kind == "campfire" else Vector3(0.28, 1.6, 0)
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 80.0
+		l.position = {"campfire": Vector3(0.05, 0.5, 0.2), "stove": Vector3(0, 0.55, 0.62), "lantern": Vector3(0.28, 1.6, 0)}[kind]
 		l.name = "Light"
 		add_child(l)
-		var g := MeshInstance3D.new()
-		if kind == "campfire":
-			var fl := LP.new(5)
-			for i in 3:
-				fl.cyl(Vector3(cos(i * 2.1) * 0.12, 0.12, sin(i * 2.1) * 0.12), Vector3(cos(i * 2.1) * 0.05, 0.5 + i * 0.07, sin(i * 2.1) * 0.05), 0.11, 0.01, 5, Color.WHITE)
-			g.mesh = fl.mesh()
-			g.name = "Flame"
-			g.material_override = LP.glow(Color("ff9a35"), 3.0)
-		else:
+		if kind == "lantern":
+			var g := MeshInstance3D.new()
 			var bm := BoxMesh.new()
 			bm.size = Vector3(0.12, 0.2, 0.12)
 			g.mesh = bm
 			g.position = Vector3(0.28, 1.28, 0)
 			g.material_override = LP.glow(Color("ffc27a"), 3.0)
-		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(g)
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(g)
+		else:
+			_part = Node3D.new()
+			add_child(_part)
+			if kind == "campfire":
+				for i in 4:
+					var f := Marks.flame(0.62 - i * 0.05, 0.95 - 0.13 * (i % 3), i * 0.27)
+					f.position = Vector3(cos(i * 1.7) * 0.13, 0.10, sin(i * 1.7) * 0.13) * (1.0 if i else 0.0) + Vector3(0, 0.08, 0)
+					_part.add_child(f)
+			else:
+				for i in 2:
+					var f := Marks.flame(0.34, 0.34, i * 0.4)
+					f.position = Vector3(-0.09 + i * 0.18, 0.35, 0.30)
+					_part.add_child(f)
+			# embers underneath
+			var em := LP.new(8)
+			for i in 9:
+				em.ball(Vector3(cos(i * 2.4) * 0.06 * sqrt(i), 0.07, sin(i * 2.4) * 0.06 * sqrt(i)) * (1.0 if kind == "campfire" else 0.8) + (Vector3.ZERO if kind == "campfire" else Vector3(0, 0.27, 0.16)), Vector3(0.05, 0.03, 0.05), Color.WHITE, 7, 5)
+			var eg := MeshInstance3D.new()
+			eg.mesh = em.mesh()
+			eg.material_override = LP.glow(Color("ff5a1e"), 2.2)
+			eg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_part.add_child(eg)
+			if Gfx.screen:
+				_hiss = AudioStreamPlayer3D.new()
+				var st := (Game.stream("fire") as AudioStreamWAV).duplicate() as AudioStreamWAV
+				st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				st.loop_end = int(st.get_length() * st.mix_rate)
+				_hiss.stream = st
+				_hiss.volume_db = -14.0 if kind == "campfire" else -19.0
+				_hiss.max_distance = 18.0
+				_hiss.autoplay = true
+				add_child(_hiss)
 	set_metal(is_metal)
 	set_num(0.0)
 
@@ -362,6 +456,11 @@ static func _plants() -> Node3D:
 
 func set_num(v: float) -> void:
 	num = v
+	if kind in ["campfire", "stove"] and _part:
+		_part.visible = v > 0.0
+		($Light as OmniLight3D).visible = v > 0.0
+		if _hiss:
+			_hiss.stream_paused = v <= 0.0
 	if kind == "garden" and _part:
 		var k := lerpf(0.12, 1.0, clampf(v, 0, 1))
 		_part.scale = Vector3(lerpf(0.75, 1.0, k), k, lerpf(0.75, 1.0, k))
@@ -407,10 +506,11 @@ func can_metal() -> bool:
 	return not metal and kind in ["wall", "door", "window", "floor", "stairs"]
 
 func _process(_d: float) -> void:
-	if kind == "campfire":
-		var k := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.011) + 0.1 * sin(Time.get_ticks_msec() * 0.027)
-		($Light as OmniLight3D).light_energy = 2.6 * k
-		($Flame as Node3D).scale = Vector3(1, k * 1.1, 1)
+	if kind in ["campfire", "stove"]:
+		var t := Time.get_ticks_msec() * 0.001
+		var k := 0.85 + 0.12 * sin(t * 11.0) + 0.08 * sin(t * 27.0)
+		($Light as OmniLight3D).light_energy = (2.8 if kind == "campfire" else 2.0) * k * clampf(0.45 + num * 0.2, 0.0, 1.0)
+		_part.scale = Vector3.ONE * clampf(0.55 + num * 0.09, 0.6, 1.0)
 	elif kind == "flood":
 		var w := get_parent() as World
 		_part.visible = w == null or Data.is_night(w.clock) or w.clock > 18.5

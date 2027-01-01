@@ -16,6 +16,7 @@ var c := PackedColorArray()
 var uv := PackedVector2Array()
 var mat := PAINT
 var jitter := 0.05
+var cuts := PackedInt32Array()      # where each shape ends, so a thing can come apart
 var rng := RandomNumberGenerator.new()
 
 func _init(seed_value := 1) -> void:
@@ -63,6 +64,10 @@ func tri(a: Vector3, b: Vector3, d: Vector3, col: Color, along := Vector3.ZERO) 
 		c.append(cc)
 		uv.append(Vector2(p.dot(s), p.dot(t)))
 
+func _cut() -> void:
+	if cuts.is_empty() or cuts[-1] != v.size():
+		cuts.append(v.size())
+
 func quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, col: Color, along := Vector3.ZERO) -> void:
 	var s := rng.state
 	tri(a, b, d, col, along)
@@ -91,6 +96,7 @@ func box(centre: Vector3, size: Vector3, col: Color, basis := Basis.IDENTITY) ->
 			if ax != f[4] and (g < 0 or size[ax] > size[g]):
 				g = ax
 		quad_out(p[f[0]], p[f[1]], p[f[2]], p[f[3]], centre, col, basis[g])
+	_cut()
 
 ## A box with its edges shaved off, so they catch the light.
 func slab(centre: Vector3, size: Vector3, col: Color, edge := 0.01, basis := Basis.IDENTITY) -> void:
@@ -125,6 +131,7 @@ func slab(centre: Vector3, size: Vector3, col: Color, edge := 0.01, basis := Bas
 				tri(mid, a, b, col, basis[ux])
 			else:
 				tri(mid, b, a, col, basis[ux])
+	_cut()
 
 ## rings: arrays of [y, radius_x, radius_z, offset_x, offset_z]
 func loft(t: Transform3D, rings: Array, sides: int, col: Color, twist := 0.0) -> void:
@@ -155,6 +162,7 @@ func loft(t: Transform3D, rings: Array, sides: int, col: Color, twist := 0.0) ->
 				tri(mid, ring2[k], ring2[i], col)
 			else:
 				tri(mid, ring2[i], ring2[k], col)
+	_cut()
 
 func cyl(from: Vector3, to: Vector3, r1: float, r2: float, sides: int, col: Color) -> void:
 	var up := (to - from).normalized()
@@ -259,6 +267,7 @@ func tube(t: Transform3D, rings: Array, sides: int, steps: int, col: Color, tint
 		rows.append(row)
 		cols.append(cr)
 	sheet(rows, cols, true, skip)
+	_cut()
 
 ## A smooth ball or egg.
 func ball(centre: Vector3, r: Vector3, col: Color, sides := 12, steps := 8, basis := Basis.IDENTITY) -> void:
@@ -275,6 +284,7 @@ func ball(centre: Vector3, r: Vector3, col: Color, sides := 12, steps := 8, basi
 		rows.append(row)
 		cols.append(cr)
 	sheet(rows, cols)
+	_cut()
 
 ## A smooth round bar between two points.
 func rod(from: Vector3, to: Vector3, r1: float, r2: float, col: Color, sides := 10) -> void:
@@ -302,6 +312,7 @@ func rod(from: Vector3, to: Vector3, r1: float, r2: float, col: Color, sides := 
 				tri(k[1], a, b, col)
 			else:
 				tri(k[1], b, a, col)
+	_cut()
 
 func mesh() -> ArrayMesh:
 	var arr := []

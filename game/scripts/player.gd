@@ -7,7 +7,7 @@ const WALK := 4.3
 const SPRINT := 6.8
 const CROUCH := 2.2
 const EYE := 1.62
-const FULL_MAGS := {"pistol": 12, "shotgun": 0, "zapper": 0, "rifle": 5}
+const FULL_MAGS := {"pistol": 12, "shotgun": 0, "zapper": 0, "rifle": 5, "crossbow": 0}
 
 var world: Node
 var peer := 1
@@ -68,6 +68,18 @@ var seat := -1               # in the ute: 0 driver, 1 passenger, 2 and 3 in the
 var _ute_yaw := 0.0
 var _seat_ms := -9999
 var _last_in_slot := {}
+var warm := 100.0
+var wet := 0.0               # 0 dry, 1 soaked
+var bleed := 0.0             # seconds left
+var sick := 0.0
+var armour := 0.0            # what is left of a padded vest
+var cond := {}               # weapon -> how good it still is, 100 when missing
+var mods := []               # upgrades made at a workbench
+var sleeping := false
+var _stats := {}
+var _body_t := 0.0
+var _warm_to := 100.0
+var _by_fire := false
 
 func setup(p_world: Node, id: int, p_name: String, is_mine: bool, colour: int) -> void:
 	world = p_world
@@ -154,6 +166,78 @@ func can_pay(cost: Dictionary) -> bool:
 			return false
 	return true
 
+## The weapon's numbers with its upgrades, and worse when it is worn out.
+func stats(id := weapon) -> Dictionary:
+	if not _stats.has(id):
+		var w: Dictionary = Data.WEAPON[id].duplicate()
+		for m in mods:
+			var d: Dictionary = Data.MODS[m]
+			if d.for == id:
+				w.merge(d.get("set", {}), true)
+				for k in d.get("mul", {}):
+					w[k] *= d.mul[k]
+		_stats[id] = w
+	return _stats[id]
+
+func condition(id := weapon) -> float:
+	return cond.get(id, 100.0)
+
+func worn() -> float:
+	return 1.0 if condition() >= 30.0 else (0.75 if condition() > 0.0 else 0.5)
+
+func _wear() -> void:
+	var was := condition()
+	cond[weapon] = maxf(0.0, was - Data.WEAPON[weapon].wear * (1.0 if world.options.needs == "normal" else 0.5))
+	if was >= 30.0 and condition() < 30.0:
+		world.hud.toast("Your %s is wearing out. Fix it at a workbench or with a repair kit" % String(Data.ITEMS[weapon].name).to_lower(), 5.0)
+
+func fix(id: String) -> bool:
+	if condition(id) > 98.0 or not world.nearby(global_position).workbench or not can_pay(Data.FIX_COST):
+		return false
+	pay(Data.FIX_COST)
+	cond.erase(id)
+	Game.play("craft", -4.0)
+	return true
+
+func upgrade(m: String) -> bool:
+	var d: Dictionary = Data.MODS[m]
+	if m in mods or count(d.for) == 0 or not can_pay(d.cost) or not world.nearby(global_position).workbench:
+		return false
+	pay(d.cost)
+	mods.append(m)
+	_stats.clear()
+	Game.play("craft", -4.0)
+	world.hud.toast("%s: %s" % [d.name, d.text], 4.0)
+	world.progress("mod")
+	equip(d.for)
+	return true
+
+## What is wrong with you, for the screen: [[word, colour], ...]
+func ailments() -> Array:
+	var out := []
+	if bleed > 0.0:
+		out.append(["Bleeding (5)", Color("e0503c")])
+	if sick > 0.0:
+		out.append(["Sick", Color("a9c25a")])
+	if warm < 30.0:
+		out.append(["Cold", Color("8fc4ee")])
+	if wet > 0.5:
+		out.append(["Soaked", Color("7fa9cf")])
+	if _by_fire:
+		out.append(["By the fire", Color("ffb061")])
+	return out
+
+## A good night's sleep.
+func slept() -> void:
+	hp = minf(max_hp(), hp + 30.0)
+	stamina = 100.0
+	hunger = maxf(5.0, hunger - 12.0)
+	thirst = maxf(5.0, thirst - 12.0)
+	sick = 0.0
+	warm = maxf(warm, 75.0)
+	world.hud.toast("You slept well", 4.0)
+	world.progress("sleep")
+
 ## What a skill is worth right now, 0 when not learned.
 func skill(id: String) -> float:
 	return skills.get(id, 0) * float(Data.SKILLS[id].step)
@@ -182,7 +266,8 @@ func learn(id: String) -> void:
 ## Everything that's yours, for the save file.
 func pack() -> Dictionary:
 	return {"items": items, "mags": mags, "weapon": weapon, "hp": hp, "hunger": hunger, "thirst": thirst, "pos": global_position, "yaw": look.x,
-		"bed": bed, "level": level, "xp": xp, "points": points, "skills": skills, "kills": kills}
+		"bed": bed, "level": level, "xp": xp, "points": points, "skills": skills, "kills": kills,
+		"warm": warm, "wet": wet, "bleed": bleed, "sick": sick, "armour": armour, "cond": cond, "mods": mods}
 
 func unpack(d: Dictionary) -> void:
 	items = {}
@@ -200,6 +285,14 @@ func unpack(d: Dictionary) -> void:
 	xp = d.xp
 	points = d.points
 	kills = d.kills
+	warm = d.get("warm", 100.0)
+	wet = d.get("wet", 0.0)
+	bleed = d.get("bleed", 0.0)
+	sick = d.get("sick", 0.0)
+	armour = d.get("armour", 0.0)
+	cond = d.get("cond", {}).duplicate()
+	mods = d.get("mods", []).filter(func(m): return Data.MODS.has(m))
+	_stats.clear()
 	global_position = d.pos + Vector3.UP * 0.1
 	look = Vector2(d.yaw, 0)
 	invulnerable = 6.0
@@ -238,7 +331,7 @@ func equip(id: String) -> void:
 	if mine:
 		if gun:
 			gun.queue_free()
-		gun = WeaponArt.make(id)
+		gun = WeaponArt.make(id, mods)
 		view.add_child(gun)
 		for c in gun.get_children():
 			if c is GeometryInstance3D:
@@ -247,10 +340,16 @@ func equip(id: String) -> void:
 		h.position = Vector3(0, -0.02, 0.02)
 		h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gun.add_child(h)
-		if id in ["shotgun", "rifle"]:
+		if id in ["shotgun", "rifle", "crossbow"]:
 			var h2 := WeaponArt.hand(Color("d9a583"), Color("c8662e"), 0.85)
 			h2.position = Vector3(-0.015, 0.0, -0.38)
 			h2.rotation = Vector3(0.28, -0.42, 0.3)
+			h2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gun.add_child(h2)
+		elif id == "sledge":
+			var h2 := WeaponArt.hand(Color("d9a583"), Color("c8662e"), 0.6)
+			h2.position = Vector3(-0.005, 0.20, 0.02)
+			h2.rotation = Vector3(0.1, -0.5, 0.1)
 			h2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			gun.add_child(h2)
 		_view_layer(gun)
@@ -315,6 +414,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		pass
 	elif e.is_action("throw"):
 		throw_bottle()
+	elif e.is_action("bomb"):
+		throw_bottle("bomb")
 	elif e.is_action("torch"):
 		torch_on = not torch_on
 		torch.visible = torch_on
@@ -329,9 +430,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action("bandage"):
 		use("medkit" if count("medkit") > 0 and (count("bandage") == 0 or hp < 40.0) else "bandage")
 	elif e.is_action("eat"):
-		use("stew" if count("stew") > 0 else ("veg" if count("veg") > 0 else "food"))
+		_first(["stew", "grilled_fish", "veg", "food", "berries"], "food")
 	elif e.is_action("drink"):
-		use("water")
+		_first(["tea", "water"] if warm < 45.0 or sick > 0.0 else ["water", "tea"], "water")
 	elif e.is_action("wheel_up") or e.is_action("wheel_down"):
 		var d := -1 if e.is_action("wheel_up") else 1
 		if build_mode:
@@ -351,6 +452,13 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif build_mode and e.is_action("fire"):
 		try_place()
 
+func _first(list: Array, otherwise: String) -> void:
+	for id in list:
+		if count(id) > 0:
+			use(id)
+			return
+	use(otherwise)
+
 ## The same number again swaps to the other weapon kept there.
 func _pick_slot(i: int) -> void:
 	var have: Array = Data.SLOTS[i].filter(func(w): return count(w) > 0)
@@ -367,18 +475,18 @@ func _pick_slot(i: int) -> void:
 func scoped() -> bool:
 	return Data.WEAPON[weapon].has("zoom") and Input.is_action_pressed("aim") and alive() and not build_mode and reload_t <= 0.0 and seat != 0 and not world.ui_open()
 
-func throw_bottle() -> void:
+func throw_bottle(what := "molotov") -> void:
 	if build_mode or seat == 0 or cooldown > 0.0:
 		return
-	if count("molotov") <= 0:
-		world.hud.toast("No fire bottles. Make them from cloth and a fuel can (Tab)")
+	if count(what) <= 0:
+		world.hud.toast("No fire bottles. Make them from cloth and a fuel can (Tab)" if what == "molotov" else "No ticking bombs. Make them at a workbench (Tab)")
 		return
-	add("molotov", -1)
+	add(what, -1)
 	cooldown = 0.6
 	swing_t = 1.0
 	world.rpc("fx_swing", peer)
-	world.rpc_id(1, "req_throw", cam.global_position + aim_dir() * 0.5, aim_dir() * 15.0 + Vector3.UP * 2.6 + Vector3(velocity.x, 0, velocity.z) * 0.5)
-	world.progress("fire")
+	world.rpc_id(1, "req_throw", cam.global_position + aim_dir() * 0.5, aim_dir() * 15.0 + Vector3.UP * 2.6 + Vector3(velocity.x, 0, velocity.z) * 0.5, "bottle" if what == "molotov" else "bomb")
+	world.progress("fire" if what == "molotov" else "bomb")
 
 func toggle_build() -> void:
 	build_mode = not build_mode
@@ -392,24 +500,44 @@ func use(id: String) -> bool:
 		world.hud.toast("No %s left" % String(Data.ITEMS[id].name).to_lower())
 		return false
 	var u: Dictionary = Data.ITEMS[id].use
-	if u.has("hp") and u.size() == 1 and hp >= max_hp() - 0.5:
+	if id in ["bandage", "medkit"] and hp >= max_hp() - 0.5 and bleed <= 0.0 and not (u.has("cure") and sick > 0.0):
 		world.hud.toast("You're already healthy")
 		return false
+	if u.has("armour") and armour > 95.0:
+		world.hud.toast("Your vest is still good")
+		return false
+	if u.has("mend"):
+		if condition() > 95.0:
+			world.hud.toast("Your %s is in good shape. Hold the one that needs fixing" % String(Data.ITEMS[weapon].name).to_lower())
+			return false
+		cond[weapon] = minf(100.0, condition() + u.mend)
+		world.hud.toast("%s: %d%%" % [Data.ITEMS[weapon].name, condition()])
 	add(id, -1)
 	hp = minf(max_hp(), hp + u.get("hp", 0) * (1.0 + skill("medic")))
 	hunger = minf(100.0, hunger + u.get("hunger", 0))
 	thirst = minf(100.0, thirst + u.get("thirst", 0))
-	Game.play("eat" if not id in ["bandage", "medkit"] else "cloth", -4.0)
+	warm = minf(100.0, warm + u.get("warm", 0))
+	if u.has("armour"):
+		armour = u.armour
+		world.hud.toast("You put the vest on")
+	if id in ["bandage", "medkit"]:
+		bleed = 0.0
+	if u.has("cure"):
+		sick = 0.0
+	if u.has("sick") and randf() < u.sick * (1.0 - skill("medic") * 0.7):
+		sick = 45.0
+		world.hud.toast("That wasn't good. You feel sick", 4.0)
+	Game.play("eat" if u.has("hunger") or u.has("thirst") else ("craft" if u.has("mend") else "cloth"), -4.0)
 	return true
 
 func craft(r: Dictionary) -> bool:
-	if r.has("near") and not world.piece_kind_near(global_position, r.near, 4.0):
-		world.hud.toast("Stand near a %s" % r.near)
+	if r.has("near") and not world.nearby(global_position)[r.near]:
+		world.hud.toast("Stand near a workbench" if r.near == "workbench" else "Stand near a burning campfire or stove")
 		return false
 	if not can_pay(r.cost):
 		world.hud.toast("You need " + Data.cost_text(r.cost))
 		return false
-	if Data.ITEMS[r.out].has("weapon") and count(r.out) > 0:
+	if Data.single(r.out) and count(r.out) > 0:
 		world.hud.toast("You already have one")
 		return false
 	pay(r.cost)
@@ -417,10 +545,12 @@ func craft(r: Dictionary) -> bool:
 	Game.play("craft", -4.0)
 	world.hud.toast("Made %s%s" % [Data.ITEMS[r.out].name, " x%d" % r.n if r.n > 1 else ""])
 	world.progress("craft")
+	if r.out == "water":
+		world.progress("boil")
 	return true
 
 func reload() -> void:
-	var w: Dictionary = Data.WEAPON[weapon]
+	var w := stats()
 	if w.has("melee") or reload_t > 0.0 or mags[weapon] >= w.mag:
 		return
 	if count(w.ammo) <= 0:
@@ -430,7 +560,7 @@ func reload() -> void:
 	Game.play("reload", -4.0)
 
 func _finish_reload() -> void:
-	var w: Dictionary = Data.WEAPON[weapon]
+	var w := stats()
 	var n := mini(w.mag - mags[weapon], count(w.ammo))
 	mags[weapon] += n
 	add(w.ammo, -n)
@@ -463,6 +593,10 @@ func _physics_process(delta: float) -> void:
 		if down_time <= 0.0:
 			world.local_died()
 	var frozen: bool = world.ui_open() or not alive()
+	if sleeping:
+		if not alive() or not frozen and (Input.get_vector("left", "right", "forward", "back") != Vector2.ZERO or Input.is_action_just_pressed("jump")):
+			world.rpc_id(1, "req_sleep", false)
+		frozen = true
 	if seat >= 0:
 		_ride(delta, frozen)
 		return
@@ -476,7 +610,7 @@ func _physics_process(delta: float) -> void:
 		shape.position.y = 0.6 if crouching else 0.875
 	sprinting = Input.is_action_pressed("sprint") and wish.y < -0.3 and not crouching and stamina > 1.0 and not frozen and not Input.is_action_pressed("aim")
 	var starving := hunger <= 0.0 or thirst <= 0.0
-	stamina = clampf(stamina + delta * (-14.0 / (1.0 + skill("fit")) if sprinting else (9.0 if starving else 18.0)), 0.0, 100.0)
+	stamina = clampf(stamina + delta * (-14.0 / (1.0 + skill("fit")) if sprinting else (9.0 if starving or warm < 30.0 or sick > 0.0 else 18.0)), 0.0, 100.0)
 	var sp := CROUCH if crouching else (SPRINT * (1.0 + 0.18 * skill("fit")) if sprinting else WALK)
 	if world.wire_at(global_position):
 		sp *= 0.45
@@ -536,8 +670,11 @@ func _needs(delta: float) -> void:
 	thirst = maxf(0.0, thirst - slow * delta * (100.0 / 540.0 if normal else 100.0 / 1500.0))
 	if downed:
 		return
+	_body(delta, normal)
+	if downed:
+		return
 	regen_wait -= delta
-	if hunger > 25.0 and thirst > 25.0 and regen_wait <= 0.0:
+	if hunger > 25.0 and thirst > 25.0 and regen_wait <= 0.0 and warm >= 30.0 and sick <= 0.0 and bleed <= 0.0:
 		hp = minf(max_hp(), hp + delta * 1.2)
 	# light: an empty bar only slows you down. normal: it hurts.
 	if normal and (hunger <= 0.0 or thirst <= 0.0):
@@ -545,9 +682,55 @@ func _needs(delta: float) -> void:
 		if hp <= 0.0:
 			world.local_down()
 
+## Warmth, wet clothes, bleeding and a bad stomach. Light: they slow you down
+## and sting a bit. Normal: they can finish you.
+func _body(delta: float, normal: bool) -> void:
+	_body_t -= delta
+	if _body_t <= 0.0:
+		_body_t = 0.5
+		var at := global_position
+		var roof: bool = world.under_roof(at)
+		_by_fire = world.fire_near(at, 5.0) != null or world.hazards_near(at)
+		var deep: float = world.water_depth(at)
+		if deep > 0.05:
+			wet = minf(1.0, wet + 0.5 * maxf(0.15, deep))
+		elif world.weather.rain > 0.1 and not roof and seat != 0 and seat != 1:
+			wet = minf(1.0, wet + 0.5 * 0.022 * world.weather.rain)
+		else:
+			wet = maxf(0.0, wet - 0.5 * (0.05 if _by_fire else 0.010))
+		var day := smoothstep(5.5, 8.5, world.clock) * smoothstep(21.5, 18.5, world.clock)
+		_warm_to = lerpf(36.0, 100.0, day) - 45.0 * wet + (70.0 if _by_fire else 0.0) + (25.0 if roof or seat in [0, 1] else 0.0) + (30.0 if count("coat") else 0.0) + (10.0 if sprinting else 0.0)
+		_warm_to = clampf(_warm_to, 0.0 if normal else 15.0, 100.0)
+	warm += (_warm_to - warm) * delta * (0.06 if _warm_to > warm else 0.017)
+	var loss := 0.0
+	if warm < 6.0 and normal:
+		loss += 0.5
+	if bleed > 0.0:
+		bleed -= delta
+		loss += 0.6 if normal else 0.3
+	if sick > 0.0:
+		sick -= delta
+		if hp > 25.0:
+			loss += 0.35
+	if loss > 0.0 and (normal or hp > 12.0):
+		hp -= loss * delta
+		if hp <= 0.0:
+			hp = 0.0
+			world.local_down()
+
 func hurt(dmg: float, from: Vector3) -> void:
 	if not alive() or invulnerable > 0.0:
 		return
+	if armour > 0.0:
+		armour = maxf(0.0, armour - dmg * 0.8)
+		dmg *= 0.65
+		if armour == 0.0:
+			world.hud.toast("Your vest is in shreds")
+	var easy: bool = world.options.needs != "normal"
+	if dmg >= (6.0 if armour > 0.0 else 9.0) and randf() < (0.10 if easy else 0.18) and world.bitten(from):
+		if bleed <= 0.0:
+			world.hud.toast("You're bleeding! Press 5 for a bandage", 4.0)
+		bleed = 25.0 if easy else 50.0
 	hp -= dmg
 	regen_wait = 6.0
 	shake_t = 0.3
@@ -565,7 +748,7 @@ func aim_dir(spread_deg := 0.0) -> Vector3:
 	return (b * Vector3(cos(a) * tan(r), sin(a) * tan(r), -1)).normalized()
 
 func fire() -> void:
-	var w: Dictionary = Data.WEAPON[weapon]
+	var w := stats()
 	cooldown = 1.0 / w.rate / (1.0 + skill("hands") * (0.6 if w.has("melee") else 0.0))
 	if w.has("melee"):
 		if stamina < 6.0:
@@ -584,6 +767,12 @@ func fire() -> void:
 			Game.play("click", -4.0)
 			world.hud.toast("Out of %s" % String(Data.ITEMS[w.ammo].name).to_lower())
 		return
+	if randf() < (0.0 if condition() >= 30.0 else (0.06 if condition() > 0.0 else 0.15)):
+		cooldown = 0.7
+		Game.play("click", -2.0)
+		world.hud.toast("Jammed!", 1.2)
+		return
+	_wear()
 	mags[weapon] -= 1
 	kick = minf(1.6, kick + 1.0)
 	look.y = minf(1.5, look.y + deg_to_rad(w.kick) * (1.0 - skill("steady")) * (0.5 if Input.is_action_pressed("aim") else 1.0))
@@ -592,6 +781,7 @@ func fire() -> void:
 	var muzzle: Vector3 = (gun.get_node("Muzzle") as Node3D).global_position
 	var hits := {}
 	var walls := {}
+	var things := {}
 	var ends := PackedVector3Array()
 	var shots := []
 	for i in w.pellets:
@@ -608,13 +798,20 @@ func fire() -> void:
 			world.rpc_id(1, "req_glass", hit.glass, hit.glass_pos)
 		if hit.has("wid"):
 			walls[hit.wid] = [walls.get(hit.wid, [0.0])[0] + w.wall, hit.pos]
+		if hit.has("prop"):
+			things[hit.prop] = [things.get(hit.prop, [0.0])[0] + maxf(w.wall, 2.0) * 2.2, hit.pos]
 		if hit.has("zid"):
 			var h: Dictionary = hits.get(hit.zid, {"dmg": 0.0, "head": false, "pos": hit.pos})
-			h.dmg += w.dmg * (w.head * (1.0 + 0.5 * skill("steady")) if hit.head else 1.0)
+			h.dmg += w.dmg * worn() * (w.head * (1.0 + 0.5 * skill("steady")) if hit.head else 1.0)
 			h.head = h.head or hit.head
 			hits[hit.zid] = h
-	world.fx_shot(peer, weapon, muzzle, ends)
-	world.rpc("fx_shot", peer, weapon, muzzle, ends)
+	var quiet := "pistol_quiet" in mods and weapon == "pistol"
+	world.fx_shot(peer, weapon, muzzle, ends, quiet)
+	world.rpc("fx_shot", peer, weapon, muzzle, ends, quiet)
+	if weapon == "crossbow" and shots[0].has("solid") and randf() < 0.75:
+		world.marks.bolt(shots[0].pos, aim_dir())
+	for i in things:
+		world.rpc_id(1, "req_prop", i, things[i][0], things[i][1])
 	for z in hits:
 		world.rpc_id(1, "req_hit", z, hits[z].dmg, hits[z].pos, weapon, hits[z].head)
 		world.hud.hit_marker(hits[z].head)
@@ -624,7 +821,7 @@ func fire() -> void:
 	world.rpc_id(1, "req_noise", global_position, w.noise)
 
 func _melee_hit() -> void:
-	var w: Dictionary = Data.WEAPON[weapon]
+	var w := stats()
 	if not alive() or not w.has("melee"):
 		return
 	# a small fan of rays, so you don't have to aim perfectly
@@ -632,21 +829,28 @@ func _melee_hit() -> void:
 		var d := aim_dir().rotated(Vector3.UP, off)
 		var hit: Dictionary = world.shoot_ray(cam.global_position, d, w.range, self)
 		if hit.has("zid"):
-			world.rpc_id(1, "req_hit", hit.zid, w.dmg * (1.6 if hit.head else 1.0), hit.pos, weapon, hit.head)
+			world.rpc_id(1, "req_hit", hit.zid, w.dmg * worn() * (1.6 if hit.head else 1.0), hit.pos, weapon, hit.head)
 			world.hud.hit_marker(hit.head)
+			_wear()
 			return
 		if hit.has("hid"):
-			if weapon == "bat":
+			_wear()
+			if weapon == "bat" or weapon == "sledge" and world.harvest[hit.hid].spec.kind == "tree":
 				Game.play("bat", -6.0)
 				world.hud.toast("The hatchet is the tool for that (1)")
 				return
 			world.rpc_id(1, "req_harvest", hit.hid, hit.pos)
 			return
+		if hit.has("prop"):
+			_wear()
+			world.rpc_id(1, "req_prop", hit.prop, maxf(w.wall, w.dmg * 0.45) * worn(), hit.pos)
+			return
 		if hit.has("glass") and off == 0.0:
 			world.rpc_id(1, "req_glass", hit.glass, hit.glass_pos)
 			return
 		if hit.has("wid") and off == 0.0:
-			world.rpc_id(1, "req_wall", hit.wid, w.wall, hit.pos)
+			_wear()
+			world.rpc_id(1, "req_wall", hit.wid, w.wall * worn(), hit.pos)
 			world.rpc_id(1, "req_noise", hit.pos, 14.0)
 			return
 		if hit.has("solid") and off == 0.0:
@@ -668,6 +872,11 @@ func _process(delta: float) -> void:
 	var amt := clampf(shown_speed / 6.0, 0.0, 1.0) * float(is_on_floor())
 	cam.position.y = lerpf(cam.position.y, eye_y + sin(bob * 2.0) * 0.025 * amt, minf(1.0, delta * 14.0))
 	cam.rotation = Vector3(look.y, 0, (0.35 if downed else 0.0) + sin(bob) * 0.004 * amt)
+	if sick > 0.0:
+		cam.rotation += Vector3(sin(bob * 0.3 + sick * 0.9) * 0.018, 0, sin(sick * 1.3) * 0.03) * minf(1.0, sick * 0.2)
+	if sleeping:
+		cam.position.y = lerpf(cam.position.y, 0.55, minf(1.0, delta * 20.0))
+		cam.rotation.z = 0.5
 	if shake_t > 0.0:
 		cam.rotation += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.03 * shake_t
 	var aiming: bool = Input.is_action_pressed("aim") and alive() and not build_mode and not world.ui_open() and seat != 0 and not Data.WEAPON[weapon].has("melee")
@@ -687,23 +896,26 @@ func _pose_gun(k: float, aiming := false) -> void:
 		return
 	var p := Vector3(0.2, -0.2, -0.42)
 	var r := Vector3.ZERO
-	if weapon in ["hatchet", "bat"]:
+	if weapon in ["hatchet", "bat", "sledge"]:
 		p = Vector3(0.28, -0.26, -0.45)
 		r = Vector3(-0.35, 0.25, -0.15)
 		var s := sin(swing_t * PI)
 		p += Vector3(-0.22, 0.02, -0.16) * s
 		r += Vector3(-1.0, 0.5, 0.5) * s
-	elif weapon in ["shotgun", "rifle"]:
+		if weapon == "sledge":
+			p += Vector3(-0.06, -0.06, 0.02)
+			r.x += 0.55 * sin(clampf(swing_t * 1.6 - 0.6, 0.0, 1.0) * PI)
+	elif weapon in ["shotgun", "rifle", "crossbow"]:
 		p = Vector3(0.17, -0.19, -0.3)
 	if swing_t > 0.0 and not Data.WEAPON[weapon].has("melee"):      # throwing a bottle
 		p += Vector3(-0.05, -0.22, 0.05) * sin(swing_t * PI)
 	if aiming:
-		p = {"pistol": Vector3(0, -0.098, -0.4), "shotgun": Vector3(0, -0.135, -0.3), "zapper": Vector3(0, -0.2, -0.36), "rifle": Vector3(0, -0.135, -0.3)}.get(weapon, p)
+		p = {"pistol": Vector3(0, -0.098, -0.4), "shotgun": Vector3(0, -0.135, -0.3), "zapper": Vector3(0, -0.2, -0.36), "rifle": Vector3(0, -0.135, -0.3), "crossbow": Vector3(0, -0.125, -0.3)}.get(weapon, p)
 	if sprinting:
 		r += Vector3(-0.45, 0.5, 0.0)
 		p += Vector3(0, -0.04, 0)
 	if reload_t > 0.0:
-		var w: Dictionary = Data.WEAPON[weapon]
+		var w := stats()
 		var q := sin(clampf(reload_t / w.get("reload", 1.0), 0, 1) * PI)
 		r += Vector3(-0.7, 0.3, 0.3) * q
 		p.y -= 0.12 * q

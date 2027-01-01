@@ -31,7 +31,7 @@ The host's PC holds the save, including what each friend carries. Friends get th
 - Start with a preset. **High** suits a gaming PC. If a laptop feels slow, try **Medium**, then **Low**.
 - **Render size** gives back the most speed for the least change in looks.
 - **Motion blur** is a slider. All the way left is off.
-- Every other effect has its own switch: sky, stars, clouds, rain, haze, shadows, light shafts, bloom, colour, water, grass, smoke and fire, film look and more.
+- Every other effect has its own switch: sky, stars, clouds, rain, haze, shadows, light shafts, bloom, colour, water, grass, smoke and fire, raindrops on your eyes, bullet marks, film look and more.
 - **Show frame rate** puts the number on screen, so you can compare. 60 or more feels smooth.
 - Each PC keeps its own graphics settings, also in the same co-op game.
 
@@ -41,12 +41,12 @@ The host's PC holds the save, including what each friend carries. Friends get th
 | W A S D, mouse | Move, look |
 | Shift / Ctrl / Space | Sprint / crouch (harder to spot) / jump |
 | Left / right click | Attack or shoot / aim |
-| 1 2 3 4 or wheel | Hatchet or bat, pistol, shotgun or rifle, Zapper. The same number again swaps between the two |
+| 1 2 3 4 or wheel | Hatchet, bat or sledgehammer; pistol; shotgun or rifle; Zapper or crossbow. The same number again swaps to the next one |
 | R | Reload |
 | E | Use. Hold it to search or to help a friend up |
 | 5 6 7 | Bandage, eat, drink |
-| Q | Throw a fire bottle |
-| Tab | Bag, crafting and skills |
+| Q / C | Throw a fire bottle / a ticking bomb |
+| Tab | Bag, crafting, weapon upgrades and skills |
 | M | Map |
 | B | Build mode: wheel picks a piece, R turns it, click places it |
 | G / X (in build mode) | Repair or upgrade to metal / take apart |
@@ -63,6 +63,26 @@ A day lasts about 7 minutes and a night about 4. A horde comes on night 1, then 
 4. Build a workbench. Next to it you can make the shotgun, and the Zapper, whose lightning jumps between zombies.
 5. Be inside by 20:00. Zombies go for the weakest way in, usually the door, so keep some wood for repairs (G).
 
+## Break things
+Almost everything in town can be smashed now: furniture, fences, bins, rainwater tanks, shelving, even the crashed helicopter, one piece at a time. Each thing gives back what it is made of, and bins, bags and suitcases sometimes hide something better. The sledgehammer is the quickest.
+
+**Red fuel drums with a yellow band and gas bottles explode.** One sets off the next. Handy when a horde stands beside them, not when you do.
+
+## Staying alive
+| What | How it works |
+|---|---|
+| Warmth | Nights, rain and water make you cold, and being wet makes it worse. Stand by a burning fire, get under a roof, or wear a warm coat |
+| Bleeding | A bad hit can leave you bleeding. A bandage stops it |
+| Feeling sick | Dirty water and raw fish can upset your stomach. Boil the water, grill the fish. Berry tea settles it |
+| Fires | Campfires and wood stoves burn wood. Hold E to add more. Rain eats a campfire faster; a stove doesn't mind |
+| Sleep | In a bed or bedroll after dark, once the horde is beaten. When everyone is in bed the night flies by, and you wake up rested |
+| Food and water | Fill bottles at the farm dam, pick berries, or make a fishing rod and look out over the deeper water |
+
+## Look after your weapons
+Weapons wear with use. Under 30% they hit softer and guns can jam, which costs you a moment. Put one right at a workbench for 2 scrap, or patch it up anywhere with a repair kit.
+
+At the workbench each weapon also takes upgrades you can see on it: a silencer and long magazine for the pistol, a choke and longer tube for the shotgun, a sharper hatchet, a crank for the crossbow and more.
+
 ## The zombies
 | Kind | What to know |
 |---|---|
@@ -77,6 +97,9 @@ A day lasts about 7 minutes and a night about 4. A horde comes on night 1, then 
 
 ## New things to make and build
 - **Cricket bat**: hits harder than the hatchet and knocks them back. **Hunting rifle**: right-click looks through the scope, and one round goes through a line of zombies. **Fire bottles**: three from two cloth and a can of fuel.
+- **Crossbow**: nearly silent, hits hard, one bolt at a time. Pick your bolts up again. **Sledgehammer**: slow and heavy, opens walls and wrecks. **Ticking bombs**: they hear the beep and come to look.
+- **Padded vest** soaks up part of each hit until it is worn through. **Warm coat** for cold nights.
+- **Low wall** to shoot over, **wood stove** for indoors, a proper **bed**, and a **boom trap** that goes off under the first zombie to step on it.
 - **Storage chest**: everyone can use it. If it breaks, the things inside stay in a bag.
 - **Auto turret**: needs pistol ammo. Load it with E.
 - **Barbed wire** slows and cuts. It slows you as well.

@@ -30,6 +30,9 @@ The **Build Windows demo** workflow (Actions tab) makes one for every change. Op
 | `scripts/ute.gd` | The car you can fix and drive |
 | `scripts/lob.gd`, `hazard.gd`, `supply_drop.gd` | Fire bottles and spitter goo, burning or stinging ground, and supply drops |
 | `scripts/save_game.gd` | The three save slots. What goes in them is `state()` in `world.gd` and `pack()` in `player.gd` |
+| `scripts/prop.gd` | One breakable thing: its parts, and how they come off. What each kind is worth is `PROPS` in `data.gd` |
+| `scripts/heli_art.gd` | The crashed firefighting helicopter, in 12 separate breakable parts |
+| `scripts/marks.gd`, `shaders/marks`, `fireball`, `flame`, `lens` | Bullet holes, scorch marks, splashes, muzzle flashes, explosions, flames, and raindrops on the view |
 | `scripts/hud.gd`, `main.gd`, `ui_kit.gd` | On-screen display and menus |
 | `tests/viewer.tscn`, `tests/shots.tscn` | Pictures of single models, and of set scenes in town |
 | `tools/make_sounds.py` | Makes all the sounds |
@@ -43,6 +46,7 @@ The host's PC decides what happens to zombies, buildings and loot. Each player's
 ```
 godot --headless --path game --import
 godot --headless --fixed-fps 60 --path game res://tests/test_solo.tscn
+godot --headless --fixed-fps 60 --path game res://tests/test_v05.tscn
 godot --headless --path game res://tests/test_net.tscn -- host    # run these two
 godot --headless --path game res://tests/test_net.tscn -- join    # at the same time
 godot --path game res://tests/test_input.tscn                     # needs a window

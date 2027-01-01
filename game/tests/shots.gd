@@ -192,7 +192,7 @@ func _ready() -> void:
 		["billboard", 1, 9.0, Vector3(-61, 0.1, -3.6), Vector3(-72, 2.6, -9)], ["help", 1, 18.5, Vector3(12, 0.1, 5.5), Vector3(2, 0.6, -14)], ["night_street", 1, 22.0, Vector3(3.5, 0.1, 5.5), Vector3(-26, 2.5, -8)],
 		["clinic", 1, 9.5, Vector3(60, 0.1, -3.5), Vector3(66, 1.8, -16)], ["clinic_in", 1, 9.5, Vector3(63.5, 0.1, -16.6), Vector3(60, 1.0, -25)], ["hardware", 1, 9.0, Vector3(103, 0.1, -4.0), Vector3(118, 1.6, -18)],
 		["timber", 1, 9.0, Vector3(120.5, 0.1, -8.5), Vector3(128, 1.2, -21)], ["caravans", 1, 16.8, Vector3(-109, 0.1, 14), Vector3(-130, 1.3, 30)], ["oval", 1, 17.2, Vector3(-86, 0.1, 96), Vector3(-114, 2.0, 118)], ["club", 1, 9.5, Vector3(-101, 0.1, 124), Vector3(-97, 1.8, 134)],
-		["corn", 1, 18.2, Vector3(101, 0.1, 94), Vector3(122, 1.2, 118)], ["corn_in", 1, 18.4, Vector3(121, 0.1, 118), Vector3(124, 1.4, 124)], ["heli", 1, 17.6, Vector3(104, 0.1, -107), Vector3(118, 1.6, -118)],
+		["corn", 1, 18.2, Vector3(101, 0.1, 94), Vector3(122, 1.2, 118)], ["corn_in", 1, 18.4, Vector3(121, 0.1, 118), Vector3(124, 1.4, 124)], ["heli", 1, 16.0, Vector3(104, 0.1, -107), Vector3(118, 1.6, -118)], ["heli_left", 1, 10.0, Vector3(109.5, 0.1, -117.5), Vector3(116, 1.3, -116)], ["heli_right", 1, 10.0, Vector3(121.5, 0.1, -116.5), Vector3(116, 1.3, -116.4)], ["heli_nose", 1, 10.0, Vector3(114.2, 0.1, -122.2), Vector3(115.3, 1.3, -117)], ["heli_tail", 1, 10.0, Vector3(114, 0.1, -103.5), Vector3(119, 0.9, -107.5)],
 		["camp", 1, 17.0, Vector3(-103, 0.1, -103), Vector3(-120, 2.0, -118)], ["tower", 1, 17.0, Vector3(-108, 0.1, -106), Vector3(-126, 4.5, -124)], ["ute_ours", 1, 9.0, Vector3(-11.5, 0.1, -6.8), Vector3(-16.8, 0.5, -11.2)],
 		["fire", 1, 22.0, Vector3(6.6, 0.1, -5.6), Vector3(3.0, 1.0, -11)], ["shed", 1, 9.5, Vector3(-57.5, 0.1, -19.6), Vector3(-65, 1.0, -26)]]:
 		if not want(k[0]):
@@ -257,7 +257,7 @@ func _ready() -> void:
 		await snap("newcomers")
 	if want("mate_ute"):
 		clear()
-		w.clock = 19.2
+		w.clock = 18.3
 		w._add_player(57, "Mate")
 		w._add_player(58, "Shotgun rider")
 		for id in [57, 58]:
@@ -336,6 +336,84 @@ func _ready() -> void:
 		await frames(5)
 		await snap("chest")
 		w.hud.close_panels()
+	# --- version 0.5
+	if want("boom"):
+		clear()
+		w.clock = 18.3
+		look(Vector3(40, 0.1, 3), Vector3(52, 1.2, -4))
+		var drums := w.town.props.filter(func(p): return p.kind == "fuel_drum")
+		drums.sort_custom(func(a, b): return a.position.distance_to(Vector3(40, 0, 3)) < b.position.distance_to(Vector3(40, 0, 3)))
+		var at: Vector3 = drums[0].position
+		print("drum ", at)
+		var back := Vector3(4, 0.1, 8) if at.z < 5 else Vector3(4, 0.1, -8)
+		look(at + back, at + Vector3.UP * 1.4)
+		for i in 3:
+			pose("walker", at + Vector3(2.0 + i, 0, [-2.5, 1.5, -0.5][i]), 60 + i)
+		await frames(6, 2)
+		w._all("prop_state", [drums[0].id, 0.0, at])
+		w.boom(at + Vector3.UP * 0.4, 5.2, "fuel_drum")
+		await frames(20, 4)
+		await snap("boom")
+	if want("bullets"):
+		clear()
+		w.clock = 9.5
+		look(Vector3(20.5, 0.1, -8.2), Vector3(18.3, 1.5, -12))
+		w.me.items.merge({"pistol": 1, "ammo_9mm": 99}, true)
+		w.me.mods = ["pistol_quiet", "pistol_mag"]
+		w.me.equip("pistol")
+		await frames(4, 0)
+		var gap := 0
+		for i in 9:
+			w.me.cooldown = 0.0
+			w.me.look = Vector2(0.52 + 0.06 * sin(i * 2.4), -0.02 + 0.09 * cos(i * 1.7))
+			w.me.mags.pistol = 9
+			w.me.fire()
+			await frames(8, 1)
+			gap += 1
+		w.marks.splat(Vector3(18.6, 0.5, -10.2), 1.3)
+		await frames(3)
+		await snap("bullets")
+	for q in [["hold_crossbow", "crossbow", ["crossbow_crank"]], ["hold_sledge", "sledge", []]]:
+		if want(q[0]):
+			clear()
+			w.clock = 16.5
+			look(Vector3(2, 0.1, 5.2), Vector3(-24, 2.2, -6))
+			w.me.items[q[1]] = 1
+			w.me.mags[q[1]] = 1
+			w.me.mods = q[2]
+			w.me.equip(q[1])
+			await frames(12, 3)
+			await snap(q[0])
+	if want("base_night"):
+		clear()
+		w.clock = 21.5
+		w._was_night = true
+		for q in [["campfire", 6, 11, 0], ["stove", 8, 12, 0], ["bed", 4, 12, 1], ["mine", 5, 10, 0], ["lowwall", 7, 10, 0], ["lowwall", 8, 10, 0], ["workbench", 7, 13, 0]]:
+			w.add_piece(q[0], q[1], 0, q[2], q[3], false, true)
+		for p in w.pieces.values():
+			p.set_num(9.0)
+		look(Vector3(18.0, 0.1, 28.2), Vector3(20.5, 0.5, 35))
+		w.me.items.erase("crossbow")
+		w.me.equip("hatchet")
+		await frames(20, 3)
+		await snap("base_night")
+	if want("upgrades"):
+		clear()
+		w.clock = 9.0
+		w.add_piece("workbench", 3, 0, 13, 0, false, true)
+		look(Vector3(10.5, 0.1, 43), Vector3(10.5, 0.4, 40.5))
+		w.me.items.merge({"scrap": 40, "cloth": 12, "parts": 6, "wood": 20, "shotgun": 1, "bomb": 2, "vest": 1, "fish": 2, "crossbow": 1, "bolts": 8}, true)
+		w.me.cond = {"pistol": 24.0, "hatchet": 61.0}
+		w.me.armour = 70.0
+		w.me.bleed = 20.0
+		w.me.wet = 0.8
+		w.me.warm = 28.0
+		await frames(3, 0)
+		w.hud.craft_panel.visible = true
+		await frames(8)
+		await snap("upgrades")
+		w.hud.close_panels()
+		w.me.bleed = 0.0
 	# sky and weather: [name, day, clock, look from, look at, rain]
 	for k in [["sky_morning", 1, 7.2, Vector3(0, 0.1, 20), Vector3(60, 14, 10), -1.0], ["sky_noon", 1, 11.0, Vector3(5, 0.1, 5.5), Vector3(-30, 14, -20), -1.0],
 		["sky_sunset", 1, 19.7, Vector3(3, 0.1, 5.5), Vector3(-30, 8, 12), -1.0], ["sky_stars", 1, 23.5, Vector3(0, 0.1, 40), Vector3(-5, 30, 75), -1.0],

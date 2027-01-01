@@ -186,6 +186,14 @@ func _roll(delta: float) -> void:
 			if who and who.has_meta("wid"):
 				world.rpc_id(1, "req_wall", who.get_meta("wid"), 120.0, c.get_position())
 				world.rpc_id(1, "req_wall", who.get_meta("wid"), clampf(absf(speed) * 11.0, 40.0, 120.0), c.get_position())
+			elif who and who.has_meta("prop"):
+				var q: Prop = world.town.props[who.get_meta("prop")]
+				var hit := absf(speed) * 16.0
+				world.rpc_id(1, "req_prop", q.id, hit, c.get_position())
+				if hit >= q.hp:
+					_crash_cd = 0.05
+					speed *= 0.86          # straight through it
+					break
 			elif who and who.has_meta("pid"):
 				world.rpc_id(1, "req_ram", who.get_meta("pid"), absf(speed) * 14.0)
 		speed = move_toward(speed, 0.0, maxf(absf(into) * 0.7, delta * 20.0))
@@ -204,6 +212,16 @@ func _run_over() -> void:
 			continue
 		_hit_cd[z.zid] = now
 		world._hit_zombie(z, absf(speed) * 11.0, z.global_position + Vector3.UP * 0.8, "ute", global_position - velocity.normalized() * 2.0, seats[0])
+	# bins, cones, chairs: small things go flying
+	var ahead := PhysicsShapeQueryParameters3D.new()
+	var front := BoxShape3D.new()
+	front.size = Vector3(1.9, 1.0, 1.2)
+	ahead.shape = front
+	ahead.transform = global_transform * Transform3D(Basis(), Vector3(0, 0.7, -2.1 if speed > 0.0 else 2.1))
+	ahead.collision_mask = Prop.LOOSE
+	for h in get_world_3d().direct_space_state.intersect_shape(ahead, 4):
+		if h.collider.has_meta("prop"):
+			world.damage_prop(h.collider.get_meta("prop"), absf(speed) * 16.0, global_transform * Vector3(0, 0.3, 0))
 	if _hit_cd.size() > 60:
 		_hit_cd.clear()
 

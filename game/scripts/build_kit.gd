@@ -8,6 +8,8 @@ static func wall_boxes(type: String) -> Array:
 	match type:
 		"door":
 			return [[Vector3(0.4, 1.5, 0), Vector3(0.8, 3, T)], [Vector3(2.6, 1.5, 0), Vector3(0.8, 3, T)], [Vector3(1.5, 2.6, 0), Vector3(1.4, 0.8, T)]]
+		"lowwall":
+			return [[Vector3(1.5, 0.55, 0), Vector3(3, 1.1, 0.34)]]
 		"window":
 			return [[Vector3(0.4, 1.5, 0), Vector3(0.8, 3, T)], [Vector3(2.6, 1.5, 0), Vector3(0.8, 3, T)],
 				[Vector3(1.5, 0.5, 0), Vector3(1.4, 1.0, T)], [Vector3(1.5, 2.55, 0), Vector3(1.4, 0.9, T)]]

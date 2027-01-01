@@ -11,6 +11,8 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 varying vec3 world;
 varying vec3 mask;
 
+#include "rings.gdshaderinc"
+
 void vertex() {
 	mask = COLOR.rgb;
 	world = VERTEX;
@@ -63,6 +65,9 @@ void fragment() {
 	float pool = smoothstep(0.55, 0.64, texture(noise_tex, world.xz * 0.03 + 0.61).r + (gfx_wet - 1.0) * 0.3) * step(0.5, gfx_wet) * smoothstep(0.97, 0.995, up.y) * (1.0 - mask.g);
 	if (pool > 0.0) {
 		vec2 r = texture(noise_tex, world.xz * 0.9 + gfx_time * 0.11).rg - texture(noise_tex, world.xz * 0.9 - gfx_time * 0.13).rg;
+		if (dist < 24.0 && gfx_rain > 0.02) {
+			r += drop_rings(world.xz, gfx_time, gfx_rain) * 6.0 * smoothstep(24.0, 12.0, dist);
+		}
 		n = normalize(mix(n, (VIEW_MATRIX * vec4(normalize(vec3(r.x * 0.05 * gfx_rain, 1.0, r.y * 0.05 * gfx_rain)), 0.0)).xyz, pool));
 		rough = mix(rough, 0.04, pool);
 		col = mix(col, vec3(0.06, 0.036, 0.02), pool * 0.7);

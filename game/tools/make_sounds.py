@@ -124,3 +124,15 @@ pl = sum(np.sin(2 * np.pi * np.cumsum(fr * k) / R + k) / k for k in (1, 2, 3, 5)
 save("plane", pl * (near + .03) * np.minimum((7.5 - q) / 1.0, 1), .75)
 save("level", np.concatenate([np.sin(2 * np.pi * f * t(.12)) * env(.12, .004, .07) for f in (392, 494, 587, 784)]), .45)
 save("bat", low(noise(.16), 1100) * env(.16, .001, .02) + sweep(.16, 520, 240) * env(.16, .001, .03), .75)
+
+# --- version 0.5 ---
+q = t(2.4)                                                # something blows up
+bm = low(noise(2.4), 2600) * env(2.4, .0008, .06) * 1.1 + 1.5 * sweep(2.4, 120, 24) * env(2.4, .002, .28) + low(low(noise(2.4), 240), 300) * 3.0 * env(2.4, .01, .55)
+save("boom", np.tanh(bm * 1.7), .95)
+save("beep", (np.sin(2 * np.pi * 1760 * t(.09)) + .3 * np.sin(2 * np.pi * 3520 * t(.09))) * env(.09, .002, .04), .4)
+save("crossbow", low(noise(.3), 2200) * env(.3, .0008, .012) + .7 * sweep(.3, 210, 120) * env(.3, .001, .05) * (1 + .6 * np.sin(2 * np.pi * 44 * t(.3))) + .25 * high(noise(.3), 2500) * env(.3, .03, .05), .6)
+fr = loop(low(high(noise(5), 180), 900) * .35 + .35 * low(noise(5), 140), R // 2)      # a fire: a low roar, with crackles
+for at in rng.integers(0, len(fr) - 1400, 95):
+    d = high(noise(.03), 1200) * env(.03, .0004, .004) * rng.uniform(.15, .9); fr[at:at + len(d)] += d
+save("fire", fr, .45, False)
+save("splash", low(high(noise(.6), 350), 3200) * env(.6, .01, .10) + .5 * sweep(.6, 900, 260) * env(.6, .004, .05), .5)

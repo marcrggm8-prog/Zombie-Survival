@@ -66,6 +66,8 @@ func _host() -> void:
 	w.saved["join"] = {"items": {"wood": 77, "hatchet": 1, "pistol": 1, "ammo_9mm": 30}, "mags": {"pistol": 12}, "weapon": "pistol", "hp": 90.0, "hunger": 80.0, "thirst": 80.0,
 		"pos": Vector3(9, 0.1, 21), "yaw": 0.0, "bed": "", "level": 3, "xp": 5, "points": 1, "skills": {"fit": 2}, "kills": 4}
 	w.call_drop(Vector3(24, 0, 36))
+	var sofa: Prop = w.town.props.filter(func(p): return p.kind == "sofa")[0]
+	w.damage_prop(sofa.id, 999.0, sofa.middle())
 	w.clock = 15.0
 	ok(await until(func(): return w.players.size() == 2 and w.ready_peers.size() == 1, 30.0), "friend joined")
 	var f: Player = w.players.values().filter(func(p): return not p.mine)[0]
@@ -82,6 +84,8 @@ func _host() -> void:
 	ok(await until(func(): return w.pieces.has("w:6:0:8:0"), 12.0), "friend's wall appears on host")
 	ok(await until(func(): return w.town.walls[12].hp < TownWall.HP, 8.0), "friend can damage a town wall")
 	ok(await until(func(): return w.saved["join"].items.get("wood", 0) < 90 and w.saved["join"].level >= 3, 14.0), "friend's things are kept for the save")
+	ok(await until(func(): return w.town.props.any(func(p): return p.kind == "bin" and p.broken()), 10.0), "friend can smash a bin")
+	ok(await until(func(): return w.town.props.filter(func(p): return p.kind == "fuel_drum" and p.broken()).size() > 0, 10.0), "friend can set off a fuel drum")
 	var z := w.spawn_zombie("walker", Vector3(20, 0.1, 25), false)
 	z.speed_mul = 0.0
 	ok(await until(func(): return not w.zombies.has(z.zid), 12.0), "friend can kill a zombie")
@@ -109,6 +113,7 @@ func _join() -> void:
 	ok(w.containers[3].open, "searched container arrived")
 	ok(w.town.walls[4].broken() and w.town.walls[9].hp == TownWall.HP - 60.0, "broken town walls arrived")
 	ok(w.players.size() == 2, "can see the host")
+	ok(w.town.props.filter(func(p): return p.broken()).map(func(p): return p.kind) == ["sofa"], "the smashed sofa arrived, and nothing else is smashed")
 	ok(w.pieces["o:7:0:12:0"].store == {"wood": 9}, "what's in the chest arrived")
 	ok(w.ute.fixed and w.ute.fuel > 70.0, "the fixed ute arrived")
 	ok(w.drops.size() == 1, "the supply drop arrived")
@@ -138,6 +143,12 @@ func _join() -> void:
 	w.rpc_id(1, "req_loot", 5)
 	await wait(0.5)
 	ok(w.me.count("scrap") + w.me.count("wood") + w.me.count("cloth") + w.me.count("food") + w.me.count("water") + w.me.count("ammo_9mm") + w.me.count("parts") + w.me.count("bandage") > n, "loot goes to the one who searched")
+	var bin: Prop = w.town.props.filter(func(p): return p.kind == "bin")[0]
+	w.rpc_id(1, "req_prop", bin.id, 200.0, bin.middle())
+	ok(await until(func(): return bin.broken(), 4.0), "a bin smashed by you breaks here too")
+	var drum: Prop = w.town.props.filter(func(p): return p.kind == "fuel_drum")[0]
+	w.rpc_id(1, "req_prop", drum.id, 200.0, drum.middle())
+	ok(await until(func(): return drum.broken(), 4.0), "and so does a fuel drum")
 	ok(await until(func(): return w.zombies.size() == 1, 20.0), "zombie appears for friend")
 	await wait(0.4)
 	w.me.equip("pistol")

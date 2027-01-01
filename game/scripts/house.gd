@@ -149,6 +149,25 @@ func _draw_roof(lp: LP, opts: Dictionary) -> void:
 		var px: float = (length / 2 - 0.42) * s
 		lp.cyl(mid + rb * Vector3(px, -0.1, z), mid + rb * Vector3(px, -0.45, (half - 0.42) * s), 0.04, 0.04, 6, roof_col.lightened(0.1))
 		lp.cyl(mid + rb * Vector3(px, -0.45, (half - 0.42) * s), mid + rb * Vector3(px, -3.0, (half - 0.42) * s), 0.04, 0.04, 6, roof_col.lightened(0.1))
+	# rafter tails under the gutter, straps holding the pipes, a louvred vent and finial on each gable
+	lp.mat = LP.WOOD
+	for s in [-1.0, 1.0]:
+		for i in int(length / 0.6):
+			lp.box(mid + rb * Vector3(-length / 2 + 0.3 + i * 0.6, -0.055, (half - 0.22) * s), Vector3(0.05, 0.09, 0.42), trim_col.darkened(0.25), rb)
+	lp.mat = LP.METAL
+	for s in [-1.0, 1.0]:
+		var px2: float = (length / 2 - 0.42) * s
+		for y in [-0.8, -1.7, -2.6]:
+			lp.box(mid + rb * Vector3(px2, y, (half - 0.42) * s), Vector3(0.12, 0.03, 0.095), roof_col.darkened(0.2), rb)
+		for i in int(length / 0.9):
+			lp.box(mid + rb * Vector3(-length / 2 + 0.45 + i * 0.9, -0.03, (half + 0.07) * s), Vector3(0.025, 0.014, 0.15), roof_col.darkened(0.25), rb)
+		var gv: float = (length / 2 - 0.47) * s
+		lp.box(mid + rb * Vector3(gv, rise * 0.38, 0), Vector3(0.05, rise * 0.34, 0.62), trim_col, rb)
+		for i in 6:
+			lp.box(mid + rb * Vector3(gv + 0.035 * s, rise * (0.25 + i * 0.05), 0), Vector3(0.012, rise * 0.045, 0.52), trim_col.darkened(0.3), rb * Basis(Vector3.BACK, 0.5 * s))
+		if home:
+			lp.box(mid + rb * Vector3((length / 2 + 0.01) * s, rise + 0.02, 0), Vector3(0.06, 0.62, 0.06), trim_col, rb)
+			lp.ball(mid + rb * Vector3((length / 2 + 0.01) * s, rise + 0.36, 0), Vector3.ONE * 0.055, trim_col, 10, 7)
 	_fittings(lp, mid, rb, length, half, rise, opts)
 	var hull := CollisionShape3D.new()
 	var cp := ConvexPolygonShape3D.new()

@@ -1,6 +1,6 @@
 class_name Lob
 extends Node3D
-## Something thrown in an arc: a fire bottle, or a spitter's goo. Every PC
+## Something thrown in an arc: a fire bottle, a ticking bomb, or a spitter's goo. Every PC
 ## shows it, and the host decides what happens where it lands.
 
 const GRAVITY := 14.0
@@ -17,8 +17,8 @@ func setup(p_world: Node, p_kind: String, from: Vector3, p_vel: Vector3, p_by: i
 	vel = p_vel
 	by = p_by
 	position = from
-	if kind == "bottle":
-		_model = WeaponArt.make("molotov")
+	if kind != "goo":
+		_model = WeaponArt.make("molotov" if kind == "bottle" else "bomb")
 	else:
 		var lp := LP.new(5)
 		lp.mat = LP.EYE
@@ -43,7 +43,7 @@ func _physics_process(delta: float) -> void:
 	_model.rotate_x(-delta * 9.0)
 	var next := global_position + vel * delta
 	vel.y -= GRAVITY * delta
-	var h: Dictionary = world._ray(global_position, next, 1 | 8 | (4 if kind == "bottle" else 0))
+	var h: Dictionary = world._ray(global_position, next, 1 | 8 | (0 if kind == "goo" else 4))
 	var hit := 0
 	if kind == "goo":
 		for id in world.players:
