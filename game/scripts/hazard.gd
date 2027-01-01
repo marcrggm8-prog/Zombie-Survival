@@ -30,6 +30,8 @@ func setup(p_world: Node, p_kind: String, pos: Vector3, r: float, secs: float, p
 		lp.ball(Vector3(cos(a) * q, -0.01, sin(a) * q), Vector3(s, 0.035, s * 0.85), Color("17120f") if fire else Color("6f8f2c").lerp(Color("a3b545"), lp.rng.randf()), 12, 6)
 	_pool = lp.node()
 	add_child(_pool)
+	if fire:
+		add_to_group("fires")
 	if not Gfx.screen:
 		return
 	_light = OmniLight3D.new()
@@ -53,14 +55,8 @@ func setup(p_world: Node, p_kind: String, pos: Vector3, r: float, secs: float, p
 			var a := i * 2.4
 			var at := Vector3(cos(a), 0, sin(a)) * sqrt(i / 14.0) * r * 0.82
 			var tall := lp.rng.randf_range(0.45, 0.95) * (1.15 - at.length() / r * 0.6)
-			var fl := LP.new(i)
-			var lean := Vector3(lp.rng.randf_range(-0.12, 0.12), 0, lp.rng.randf_range(-0.12, 0.12))
-			fl.cyl(Vector3.ZERO, Vector3(0, tall * 0.35, 0) + lean * 0.3, 0.10, 0.15, 6, Color.WHITE)
-			fl.cyl(Vector3(0, tall * 0.35, 0) + lean * 0.3, Vector3(0, tall, 0) + lean, 0.15, 0.005, 6, Color.WHITE)
-			var m := MeshInstance3D.new()
-			m.mesh = fl.mesh()
-			m.material_override = LP.glow([Color("ff7a1e"), Color("ff9a35"), Color("ffc255")][i % 3], 2.6)
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var m := Marks.flame(lp.rng.randf_range(0.55, 0.95), tall * 1.7, lp.rng.randf(), 0.8)
+			m.set_meta("size", m.scale)
 			m.position = at
 			add_child(m)
 			_flames.append(m)
@@ -77,8 +73,7 @@ func _process(_delta: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var k := clampf(life * 0.8, 0.0, 1.0)
 	for i in _flames.size():
-		_flames[i].scale = Vector3(1.0, 0.75 + 0.35 * sin(t * (9.0 + i % 4) + i * 1.7) + 0.15 * sin(t * 23.0 + i), 1.0) * maxf(0.001, k)
-		_flames[i].rotation = Vector3(0.12 * sin(t * 7.0 + i), i, 0.12 * cos(t * 6.0 + i * 2.0))
+		_flames[i].scale = (_flames[i].get_meta("size") as Vector3) * Vector3(1.0, 0.85 + 0.15 * sin(t * (5.0 + i % 4) + i * 1.7), 1.0) * maxf(0.001, k)
 
 func _spread(pm: ParticleProcessMaterial, r: float) -> void:
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX

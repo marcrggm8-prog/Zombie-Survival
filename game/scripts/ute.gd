@@ -186,6 +186,14 @@ func _roll(delta: float) -> void:
 			if who and who.has_meta("wid"):
 				world.rpc_id(1, "req_wall", who.get_meta("wid"), 120.0, c.get_position())
 				world.rpc_id(1, "req_wall", who.get_meta("wid"), clampf(absf(speed) * 11.0, 40.0, 120.0), c.get_position())
+			elif who and who.has_meta("prop"):
+				var q: Prop = world.town.props[who.get_meta("prop")]
+				var hit := absf(speed) * 16.0
+				world.rpc_id(1, "req_prop", q.id, hit, c.get_position())
+				if hit >= q.hp:
+					_crash_cd = 0.05
+					speed *= 0.86          # straight through it
+					break
 			elif who and who.has_meta("pid"):
 				world.rpc_id(1, "req_ram", who.get_meta("pid"), absf(speed) * 14.0)
 		speed = move_toward(speed, 0.0, maxf(absf(into) * 0.7, delta * 20.0))

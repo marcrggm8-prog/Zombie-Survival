@@ -13,6 +13,8 @@ var spawn_point := Vector3(9, 0.1, 19)
 var windmill: Node3D
 var walls: Array[TownWall] = []       # every breakable wall, in the same order on every PC
 var houses: Array[House] = []
+var props: Array[Prop] = []           # everything else that can be smashed, same order everywhere
+var _prop: Prop
 var nature: Nature
 var dressing: Dressing
 var outskirts: Outskirts
@@ -42,6 +44,35 @@ func build() -> void:
 	nature.build(self)
 	keep_clear.pop_back()
 	nature.plants()
+
+## From here until shut_prop(), what is drawn at draw_lp() belongs to one breakable thing.
+func open_prop(kind: String, p: Vector3) -> LP:
+	_prop = Prop.new()
+	_prop.kind = kind
+	_prop.id = props.size()
+	_prop.position = p
+	_prop.lp = LP.new(props.size() * 13 + 101)
+	return _prop.lp
+
+func shut_prop() -> Prop:
+	var done := _prop
+	_prop = null
+	add_child(done)
+	done.finish()
+	props.append(done)
+	return done
+
+## A box you bump into. Part of the open prop if there is one.
+func block(t: Transform3D, centre: Vector3, size: Vector3) -> void:
+	if _prop:
+		BuildKit.add_box_shape(_prop, Transform3D(t.basis, t.origin - _prop.position), centre, size)
+	else:
+		BuildKit.add_box_shape(_colliders, t, centre, size)
+
+func zone(r: Rect2) -> void:
+	solid.append(r)
+	if _prop:
+		_prop.rects.append(r)
 
 func _rect(x0: float, z0: float, x1: float, z1: float) -> Rect2:
 	return Rect2(minf(x0, x1), minf(z0, z1), absf(x1 - x0), absf(z1 - z0))
@@ -242,7 +273,7 @@ func _sign_post(pos: Vector3, text: String, yaw: float) -> void:
 	keep_clear.append(_rect(pos.x - 1.5, pos.z - 1, pos.x + 1.5, pos.z + 1))
 
 func _bed(x: float, z: float) -> void:
-	var lp := LP.new(int(x * 3) + 500)
+	var lp := open_prop("bed", Vector3(x, 0.07, z))
 	lp.mat = LP.WOOD
 	var wood := Color("6b4c33")
 	lp.slab(Vector3(x, 0.32, z), Vector3(1.42, 0.14, 2.0), wood)
@@ -271,11 +302,11 @@ func _bed(x: float, z: float) -> void:
 	lp.sheet(rows, cols, false)
 	for s in [-0.33, 0.33]:
 		lp.ball(Vector3(x + s, 0.63, z + 0.66), Vector3(0.30, 0.085, 0.20), Color("ddd6c6"), 12, 8)
-	add_child(lp.node())
-	BuildKit.add_box_shape(_colliders, Transform3D(), Vector3(x, 0.35, z), Vector3(1.4, 0.6, 2.0))
+	block(Transform3D(), Vector3(x, 0.35, z), Vector3(1.4, 0.6, 2.0))
+	shut_prop()
 
 func _table(x: float, z: float) -> void:
-	var lp := LP.new(int(x * 5) + 700)
+	var lp := open_prop("table", Vector3(x, 0.07, z))
 	lp.bevel = 0.012
 	lp.mat = LP.WOOD
 	lp.box(Vector3(x, 0.8, z), Vector3(1.5, 0.07, 0.9), Color("8a633f"))
@@ -288,8 +319,8 @@ func _table(x: float, z: float) -> void:
 	for a in [-0.18, 0.18]:
 		for b in [-0.18, 0.18]:
 			lp.box(ch + Vector3(a, 0.22, b), Vector3(0.05, 0.44, 0.05), Color("6d4d30"))
-	add_child(lp.node())
-	BuildKit.add_box_shape(_colliders, Transform3D(), Vector3(x, 0.42, z), Vector3(1.5, 0.84, 0.9))
+	block(Transform3D(), Vector3(x, 0.42, z), Vector3(1.5, 0.84, 0.9))
+	shut_prop()
 
 func _canopy(x: float, z: float) -> void:
 	var lp := LP.new(61)
@@ -393,30 +424,56 @@ func _props() -> void:
 		_fence(lp, Vector3(f[0], 0, f[1]), Vector3(f[2], 0, f[3]))
 	add_child(lp.node())
 
-func _fence(lp: LP, a: Vector3, b: Vector3) -> void:
+func _fence(rng_of: LP, a: Vector3, b: Vector3) -> void:
 	var length := a.distance_to(b)
 	var d := (b - a) / length
 	var bas := Basis(Vector3.UP, atan2(-d.z, d.x))
 	var n := int(length / 2.4)
-	for i in n + 1:
-		if lp.rng.randf() < 0.88:
-			lp.box(a + d * (length * i / n) + Vector3(0, 0.55, 0), Vector3(0.12, 1.15 + lp.rng.randf() * 0.1, 0.12), Color("7a6a57"), bas)
+	var r := rng_of.rng
 	for i in n:
-		if lp.rng.randf() < 0.22:
+		if r.randf() < 0.22:
 			continue      # gap you can walk through
 		var m := a + d * (length * (i + 0.5) / n)
+		var lp := open_prop("fence", m)
+		lp.mat = LP.WOOD
+		for e in [-0.5, 0.5]:
+			if r.randf() < 0.94:
+				lp.box(m + d * (length / n * e * 0.96) + Vector3(0, 0.55, 0), Vector3(0.12, 1.15 + r.randf() * 0.1, 0.12), Color("7a6a57").darkened(r.randf() * 0.15), bas * Basis(Vector3.BACK, r.randf_range(-0.05, 0.05)))
 		for y in [0.45, 0.85]:
-			lp.box(m + Vector3(0, y, 0), Vector3(length / n, 0.11, 0.05), Color("86745f"), bas * Basis(Vector3.BACK, lp.rng.randf_range(-0.03, 0.03)))
-		BuildKit.add_box_shape(_colliders, Transform3D(bas, m), Vector3(0, 0.5, 0), Vector3(length / n, 1.0, 0.12))
+			lp.box(m + Vector3(0, y, 0), Vector3(length / n, 0.11, 0.05), Color("86745f").darkened(r.randf() * 0.15), bas * Basis(Vector3.BACK, r.randf_range(-0.03, 0.03)))
+			lp.mat = LP.RUST
+			for e in [-0.46, 0.46]:
+				lp.box(m + d * (length / n * e) + Vector3(0, y, 0), Vector3(0.016, 0.016, 0.07), Color("4f4239"), bas)
+			lp.mat = LP.WOOD
+		block(Transform3D(bas, m), Vector3(0, 0.5, 0), Vector3(length / n, 1.0, 0.12))
 		var e0 := a + d * (length * i / n)
 		var e1 := a + d * (length * (i + 1) / n)
-		solid.append(_rect(e0.x, e0.z, e1.x, e1.z).grow(0.02))
+		zone(_rect(e0.x, e0.z, e1.x, e1.z).grow(0.02))
+		shut_prop()
 
 func is_clear(p: Vector2, margin := 0.0) -> bool:
 	for r in keep_clear:
 		if minf(r.size.x, r.size.y) + margin * 2.0 > 0.0 and r.grow(margin).has_point(p):
 			return false
 	return true
+
+## Wild berries, at the edges where people seldom went. Kept at the end of the
+## list and off the main dice, so trees stay where old saves expect them.
+func _berries() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 551
+	var spots := PackedVector2Array([Vector2(62, 66), Vector2(99, 88)])      # two by the dam
+	var tries := 0
+	while spots.size() < 24 and tries < 4000:
+		tries += 1
+		var p := Vector2(r.randf_range(-135, 135), r.randf_range(-135, 135))
+		if p.length() < 34.0 or not is_clear(p, 1.2) or Array(spots).any(func(q): return q.distance_to(p) < 16.0):
+			continue
+		if harvest.any(func(h): return Vector2(h.pos.x, h.pos.z).distance_to(p) < 2.2):
+			continue
+		spots.append(p)
+	for p in spots:
+		harvest.append({"pos": Vector3(p.x, 0, p.y), "yaw": r.randf() * TAU, "kind": "berries", "look": 0})
 
 func _trees() -> void:
 	var placed := PackedVector2Array()
@@ -439,6 +496,7 @@ func _trees() -> void:
 	# a few close to the start so wood is easy to find
 	for p in [Vector2(30, 31), Vector2(9, 39), Vector2(17, 40), Vector2(25, 39)]:
 		harvest.append({"pos": Vector3(p.x, 0, p.y), "yaw": rng.randf() * TAU, "kind": "tree", "look": rng.randi() % 4})
+	_berries()
 	# scenery outside the edge
 	var meshes := []
 	for i in 5:

@@ -49,6 +49,10 @@ var _visited := {}               # haunts woken today
 var _haunt_t := 0.0
 var _piece_t := 0.0
 var _save_t := 0.0
+var lure := {}                   # {pos, until}: a ticking bomb they can't resist (host only)
+var sleepers := []               # who is in bed
+var fast := false                # everyone is asleep: the night flies by
+var marks: Marks
 
 func is_host() -> bool:
 	return multiplayer.is_server()
@@ -61,6 +65,8 @@ func _ready() -> void:
 	town.build()
 	debris = Debris.new()
 	add_child(debris)
+	marks = Marks.new()
+	add_child(marks)
 	_make_props()
 	if backdrop:
 		_update_sky()
@@ -153,7 +159,7 @@ func hello(p_name: String) -> void:
 
 ## Everything about the world that lasts. Sent to someone joining, and saved to disk.
 func state() -> Dictionary:
-	var d := {"options": options, "day": day, "clock": clock, "pieces": [], "open": [], "hits": {}, "bags": [], "walls": {}}
+	var d := {"options": options, "day": day, "clock": clock, "pieces": [], "open": [], "hits": {}, "bags": [], "walls": {}, "props": {}, "v": 5}
 	for p in pieces.values():
 		d.pieces.append([p.kind, p.gx, p.level, p.gz, p.rot, p.metal, p.is_open, p.hp, p.num, p.store])
 	for i in containers.size():
@@ -167,6 +173,9 @@ func state() -> Dictionary:
 	for w in town.walls:
 		if w.hp < TownWall.HP or (w.type == "window" and not w.glass):
 			d.walls[w.wid] = [w.hp, w.glass]
+	for p in town.props:
+		if p.hp < p.info().hp:
+			d.props[p.id] = p.hp
 	d.ute = [ute.global_position, ute.yaw, ute.fuel, ute.fixed]
 	return d
 
@@ -184,7 +193,7 @@ func load_state(d: Dictionary) -> void:
 			pc.hp = p[7]
 			pc.set_open(p[6], true)
 			pc.store = p[9]
-			pc.set_num(p[8])
+			pc.set_num(p[8] if d.get("v", 4) >= 5 or p[0] != "campfire" else Data.FIRE.start)
 	for i in d.open:
 		set_container(i, true)
 	for i in d.hits:
@@ -196,6 +205,9 @@ func load_state(d: Dictionary) -> void:
 	for i in d.walls:
 		if i < town.walls.size():
 			wall_state(i, d.walls[i][0], d.walls[i][1], Vector3.INF)
+	for i in d.get("props", {}):
+		if i < town.props.size():
+			prop_state(i, d.props[i], Vector3.INF)
 	ute.place(d.ute[0], d.ute[1])
 	ute.fuel = d.ute[2]
 	ute.fixed = d.ute[3]
@@ -304,7 +316,7 @@ func _state_of(p: Player) -> Array:
 func _physics_process(delta: float) -> void:
 	if backdrop:
 		return
-	clock += delta * (Data.HOUR_NIGHT if Data.is_night(clock) else Data.HOUR_DAY)
+	clock += delta * (Data.HOUR_NIGHT if Data.is_night(clock) else Data.HOUR_DAY) * (30.0 if fast else 1.0)
 	if clock >= 24.0:
 		clock -= 24.0
 	var night := Data.is_night(clock)
@@ -379,6 +391,7 @@ func _host_tick(delta: float, night: bool) -> void:
 		_save_t = 0.0
 		save_now()
 	_piece_tick(delta)
+	_sleep_tick()
 	_haunt_t -= delta
 	if _haunt_t <= 0.0:
 		_haunt_t = 1.0
@@ -668,12 +681,15 @@ func z_hurt(pos: Vector3, wpn: String) -> void:
 		pass
 	elif Game.show_blood:
 		burst(pos, Color("6e1f1c"), 7, 2.0)
+		if randf() < 0.5:
+			marks.splat(pos + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)), randf_range(0.25, 0.6))
 	else:
 		burst(pos, Color("8b8a7a"), 7, 2.0)
 
 @rpc("authority", "reliable")
 func z_die(id: int, from: Vector3) -> void:
 	if zombies.has(id):
+		marks.splat(zombies[id].global_position + Vector3.UP * 0.5, randf_range(0.8, 1.3))
 		zombies[id].die(from)
 		zombies.erase(id)
 
@@ -762,7 +778,7 @@ func clear_walk(a: Vector3, b: Vector3) -> bool:
 	return true
 
 func shoot_ray(from: Vector3, dir: Vector3, reach: float, who: Player) -> Dictionary:
-	var h := _ray(from, from + dir * reach, 1 | 4 | 8, [who.get_rid()])
+	var h := _ray(from, from + dir * reach, 1 | 4 | 8 | Prop.LOOSE, [who.get_rid()])
 	var out := {"pos": h.position if h else from + dir * reach}
 	# glass on the way breaks but doesn't stop anything
 	var g := _ray(from, out.pos, 64)
@@ -772,7 +788,10 @@ func shoot_ray(from: Vector3, dir: Vector3, reach: float, who: Player) -> Dictio
 	if h.is_empty():
 		return out
 	out.solid = true
+	out.normal = h.normal
 	var c: Object = h.collider
+	if c.has_meta("prop"):
+		out.prop = c.get_meta("prop")
 	if c.has_meta("wid"):
 		out.wid = c.get_meta("wid")
 	if c.has_meta("zid"):
@@ -785,7 +804,11 @@ func shoot_ray(from: Vector3, dir: Vector3, reach: float, who: Player) -> Dictio
 
 func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 	var reach := 7.0 if who.build_mode else 3.0
-	var h := _ray(from, from + dir * reach, 1 | 2 | 8 | 16 | Ute.LAYER, [who.get_rid()])
+	var h := _ray(from, from + dir * reach, 1 | 2 | 8 | 16 | Ute.LAYER | Prop.LOOSE, [who.get_rid()])
+	if not who.build_mode:
+		var wet := _look_water(from, dir, h.position if h else from + dir * 11.0, who)
+		if wet:
+			return wet
 	if h.is_empty():
 		return {}
 	var c: Object = h.collider
@@ -797,10 +820,20 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 			out.text = "%s  %d/%d    X take apart    %s" % [Data.PIECES[p.kind].name, p.hp, p.max_hp, fix]
 		elif p.kind == "door":
 			out.merge({"act": "door", "id": p.pid, "text": "E  %s door" % ("Close" if p.is_open else "Open")}, true)
-		elif p.kind == "bedroll":
-			out.merge({"act": "bed", "id": p.pid, "text": "E  Respawn here" if who.bed != p.pid else "This is your respawn point"}, true)
-		elif p.kind == "workbench" or p.kind == "campfire":
-			out.text = "Tab  Craft here"
+		elif p.kind in ["bedroll", "bed"]:
+			out.merge({"act": "bed", "id": p.pid, "text": "E  Respawn here"}, true)
+			if who.bed == p.pid:
+				var no := sleep_why_not(who)
+				out.merge({"act": "sleep", "hold": 1.0, "text": "Hold E  Sleep until morning"} if no == "" else {"act": "", "text": "Your respawn point. " + no}, true)
+				if no != "":
+					out.erase("act")
+		elif p.kind == "workbench":
+			out.text = "Tab  Craft, upgrade and fix weapons here"
+		elif p.kind in ["campfire", "stove"]:
+			var left := "burns %d more hours" % ceili(p.num) if p.num > 0.0 else "it has gone out"
+			out.text = "Tab  Cook here     %s" % left
+			if who.count("wood") > 0 and p.num < Data.FIRE.most - 1.0:
+				out.merge({"act": "stoke", "id": p.pid, "text": "E  Add wood (%s)     Tab  Cook" % left}, true)
 		elif p.kind == "chest":
 			out.merge({"act": "chest", "id": p.pid, "text": "E  Open chest"}, true)
 		elif p.kind == "tank":
@@ -834,7 +867,16 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 		return {"act": "loot", "id": i, "hold": 0.8, "text": "Hold E  Search %s" % containers[i].spec.look}
 	if c.has_meta("hid"):
 		var t: String = harvest[c.get_meta("hid")].spec.kind
+		if t == "berries":
+			return {"act": "pick", "id": c.get_meta("hid"), "hold": 0.6, "text": "Hold E  Pick berries"}
 		return {"text": "Hit with the hatchet (1) for %s" % ("wood" if t == "tree" else "scrap metal")}
+	if c.has_meta("prop"):
+		var q := town.props[c.get_meta("prop")]
+		if not Data.WEAPON[who.weapon].has("melee"):
+			return {}
+		var inside: Dictionary = q.info()
+		var get_ := "something" if inside.has("loot") else ", ".join(PackedStringArray(inside.give.keys().map(func(k): return String(Data.ITEMS[k].name).to_lower())))
+		return {"text": "%s%s     %d%%" % [inside.name, "  smash it for %s" % get_ if get_ != "" else "", ceili(q.hp / inside.hp * 100.0)]}
 	if c.has_meta("bag"):
 		return {"act": "bag", "id": c.get_meta("bag"), "text": "E  Pick up bag"}
 	if c.has_meta("peer"):
@@ -884,6 +926,26 @@ func interact(info: Dictionary) -> void:
 			me.add("fuel", -1)
 			rpc_id(1, "req_fuel")
 		"loot": rpc_id(1, "req_loot", info.id)
+		"pick": rpc_id(1, "req_harvest", info.id, harvest[info.id].node.global_position + Vector3.UP * 0.5)
+		"stoke":
+			me.add("wood", -1)
+			rpc_id(1, "req_stoke", info.id)
+		"sleep": rpc_id(1, "req_sleep", true)
+		"scoop":
+			me.add("dirty_water", 1)
+			Game.play("eat", -4.0, 0.7)
+			hud.toast("+1 dirty water. Boil it at a campfire before you drink it")
+		"fish":
+			if randf() < 0.62:
+				me.add("fish", 1)
+				me.gain(4)
+				Game.play("pickup", -4.0)
+				hud.toast("Got one! +1 raw fish. Grill it at a campfire")
+				progress("fish")
+			else:
+				Game.play("cloth", -6.0, 0.7)
+				hud.toast("It got away")
+			marks.splash(info.at)
 		"door": rpc_id(1, "req_door", info.id)
 		"bag": rpc_id(1, "req_take_bag", info.id)
 		"revive": rpc_id(1, "req_revive", info.id)
@@ -934,7 +996,7 @@ func wall_state(id: int, hp: float, glass: bool, from: Vector3) -> void:
 			Game.play_at(self, "break", w.centre(), 1.0, 50.0, 0.85)
 			dust(w.centre(), 1.6)
 			debris.wall(w, from)
-		_open_nav(w)
+		_open_nav(w.solids)
 		if not w.house.fallen and w.house.outer_left() < 0.55:
 			_drop_roof(w.house, fresh)
 		weather.roofs_changed()
@@ -956,10 +1018,12 @@ func _drop_roof(h: House, fresh: bool) -> void:
 	h.drop_roof()
 
 ## Zombies may now walk through the gap.
-func _open_nav(w: TownWall) -> void:
-	for r in w.solids:
+func _open_nav(rects: Array[Rect2]) -> void:
+	for r in rects:
 		town.solid.erase(r)
-	for r in w.solids:
+	if not is_host():
+		return
+	for r in rects:
 		var a := Vector2i((r.position / Data.NAV).floor()) - Vector2i.ONE
 		var b := Vector2i((r.end / Data.NAV).ceil()) + Vector2i.ONE
 		for x in range(a.x, b.x + 1):
@@ -972,6 +1036,202 @@ func town_wall_between(a: Vector3, b: Vector3) -> int:
 	var h := _ray(a, b, 1)
 	return h.collider.get_meta("wid") if h and h.collider.has_meta("wid") else -1
 
+# === everything else you can smash =======================================
+
+@rpc("any_peer", "call_local", "reliable")
+func req_prop(id: int, dmg: float, pos: Vector3) -> void:
+	if is_host():
+		damage_prop(id, clampf(dmg, 0.0, 200.0), pos, _from())
+
+func damage_prop(id: int, dmg: float, pos: Vector3, who := 0) -> void:
+	if id < 0 or id >= town.props.size() or town.props[id].broken():
+		return
+	var p := town.props[id]
+	_all("prop_state", [id, maxf(0.0, p.hp - dmg), pos])
+	req_noise(pos, 12.0)
+	if not p.broken():
+		return
+	if Data.BLAST.has(p.kind):
+		# the next one along goes a moment later
+		var at := p.middle()
+		get_tree().create_timer(0.16 if who else randf_range(0.15, 0.45), false).timeout.connect(func(): blast(at, p.kind, who))
+	elif who and players.has(who):
+		var got: Dictionary = _roll_loot(p.info().loot) if p.info().has("loot") else p.info().give
+		if got:
+			rpc_id(who, "give", got, "smash")
+
+@rpc("authority", "reliable")
+func prop_state(id: int, hp: float, from: Vector3) -> void:
+	var p := town.props[id]
+	if p.broken():
+		return
+	var fresh := from.is_finite()
+	p.set_hp(hp, debris, from)
+	var made: String = p.info().made
+	if fresh:
+		var at := p.middle()
+		var col: Color = {"wood": Color("b08a58"), "metal": Color("9aa0a0"), "soft": Color("a59c8a"), "glass": Color("b9d2d0")}[made]
+		burst(from if from.distance_to(at) < 3.0 else at, col, 14 if p.broken() else 5, 2.6)
+		if p.broken():
+			Game.play_at(self, {"metal": "clang", "glass": "glass"}.get(made, "break"), at, 0.0, 45.0, 0.8 if made == "metal" else 1.05)
+			if p.info().hp >= 60:
+				dust(at, 1.1)
+		else:
+			p.rattle()
+			Game.play_at(self, {"metal": "clang", "wood": "chop", "glass": "thud"}.get(made, "thud"), from, -4.0, 30.0, 0.95)
+	if p.broken() and p.keep == 0:
+		_open_nav(p.rects)
+
+## Fuel, gas and home-made bombs. Hurts everything near it, and sets off more.
+func blast(at: Vector3, kind: String, who := 0) -> void:
+	var r: float = Data.BLAST[kind][0]
+	var most: float = Data.BLAST[kind][1]
+	_all("boom", [at, r, kind])
+	req_noise(at, 80.0)
+	var near := func(p: Vector3) -> float: return clampf(1.0 - p.distance_to(at) / r, 0.0, 1.0)
+	for id in players:
+		var k: float = near.call(players[id].global_position + Vector3.UP * 0.9)
+		if k > 0.0 and players[id].alive():
+			hurt_player(id, 8.0 + 55.0 * k, at)
+	for z in zombies.values():
+		var k: float = near.call(z.global_position + Vector3.UP * 0.9)
+		if k > 0.0:
+			_hit_zombie(z, most * (0.35 + 0.65 * k), z.global_position + Vector3.UP, "blast", at, who)
+	for p in pieces.values():
+		var k: float = near.call(p.middle() + Vector3.UP * 0.8)
+		if k > 0.0 and p.kind != "floor":
+			damage_piece(p.pid, most * 0.7 * k)
+	for w in town.walls:
+		var k: float = near.call(w.centre())
+		if k > 0.0:
+			damage_wall(w.wid, most * 0.8 * k, at)
+	for p in town.props:
+		if not p.broken() and p.position.distance_to(at) < r + 3.0:
+			var k: float = near.call(p.middle())
+			if k > 0.0:
+				damage_prop(p.id, most * (0.3 + k), at)
+	if kind in ["fuel_drum", "gas"]:
+		_all("hazard", ["fire", Vector3(at.x, 0.05 if at.y < 1.4 else at.y - 0.6, at.z), 2.0 if kind == "fuel_drum" else 1.3, 6.0, who])
+
+@rpc("authority", "reliable")
+func boom(at: Vector3, r: float, _kind: String) -> void:
+	Game.play_at(self, "boom", at, 6.0, 160.0)
+	marks.fireball(at, r)
+	dust(at, r * 0.7)
+	for i in int(14 * debris.share()):
+		debris.box(Transform3D(Basis.from_euler(Vector3(randf(), randf(), randf()) * TAU), at + Vector3(randf_range(-0.3, 0.3), 0.2, randf_range(-0.3, 0.3))), Vector3(randf_range(0.05, 0.3), 0.02, randf_range(0.05, 0.22)), Color("3a3230"), LP.RUST, at - Vector3.UP * 0.5, randf_range(4.0, 9.0))
+	if me:
+		var far := me.global_position.distance_to(at)
+		if far < 30.0:
+			me.shake_t = maxf(me.shake_t, lerpf(1.1, 0.1, far / 30.0))
+
+# === water: fill a bottle, or fish =======================================
+
+func _look_water(from: Vector3, dir: Vector3, until: Vector3, who: Player) -> Dictionary:
+	if dir.y > -0.05:
+		return {}
+	var t := (from.y - Nature.WATER_Y) / -dir.y
+	var at := from + dir * t
+	if t > 11.0 or not Nature.in_dam(at) or t > from.distance_to(until) + 0.3 and until.y > Nature.WATER_Y + 0.05:
+		return {}
+	if Vector2(at.x - Nature.DAM.x, at.z - Nature.DAM.z).length() > Nature.DAM_R - 1.2:
+		return {}
+	if t < 3.2:
+		return {"act": "scoop", "id": "water", "hold": 0.9, "text": "Hold E  Fill a bottle with dirty water%s" % ("" if who.count("rod") == 0 else "     Look further out to fish")}
+	if who.count("rod") > 0:
+		return {"act": "fish", "id": "water", "at": at, "hold": 5.0, "text": "Hold E  Fish"}
+	return {}
+
+# === fires, sleep ========================================================
+
+func fire_near(pos: Vector3, reach: float) -> Piece:
+	for p in pieces.values():
+		if p.kind in ["campfire", "stove"] and p.num > 0.0 and p.global_position.distance_to(pos) < reach:
+			return p
+	return null
+
+## What you can make here: {"workbench": true, "campfire": false}
+func nearby(pos: Vector3) -> Dictionary:
+	return {"workbench": piece_kind_near(pos, "workbench", 4.0), "campfire": fire_near(pos, 4.0) != null}
+
+func hazards_near(pos: Vector3) -> bool:
+	return get_tree().get_nodes_in_group("fires").any(func(h): return h.global_position.distance_to(pos) < 4.0)
+
+## Did one of them do that, close up?
+func bitten(from: Vector3) -> bool:
+	return zombies.values().any(func(z): return z.global_position.distance_to(from) < 1.6) and me.global_position.distance_to(from) < 3.5
+
+func under_roof(pos: Vector3) -> bool:
+	return not _ray(pos + Vector3.UP * 1.0, pos + Vector3.UP * 12.0, 1 | 8).is_empty()
+
+@rpc("any_peer", "call_local", "reliable")
+func req_stoke(pid: String) -> void:
+	if is_host() and pieces.has(pid) and pieces[pid].kind in ["campfire", "stove"]:
+		_all("piece_num", [pid, minf(Data.FIRE.most, pieces[pid].num + Data.FIRE.wood)])
+		_all("fx_stoke", [pid])
+
+@rpc("authority", "reliable")
+func fx_stoke(pid: String) -> void:
+	if pieces.has(pid):
+		Game.play_at(self, "whoosh", pieces[pid].global_position, -14.0, 20.0, 1.4)
+		burst(pieces[pid].global_position + Vector3.UP * 0.6, Color("ffb25a"), 8, 2.2, true)
+
+func sleep_why_not(p: Player) -> String:
+	if clock < 20.0 and clock >= 5.0:
+		return "You can sleep here after dark"
+	if _horde_left > 0 or zombies.values().any(func(z): return z.horde and not z.dead) or is_host() == false and Data.is_horde_night(day) and clock >= 20.0:
+		return "Nobody sleeps on a horde night"
+	for z in zombies.values():
+		if z.global_position.distance_to(p.global_position) < 18.0:
+			return "Too close to them to sleep"
+	return ""
+
+@rpc("any_peer", "call_local", "reliable")
+func req_sleep(on: bool) -> void:
+	var who := _from()
+	if not is_host() or not players.has(who):
+		return
+	if on and sleep_why_not(players[who]) != "":
+		rpc_id(who, "note", sleep_why_not(players[who]))
+		return
+	var list := sleepers.duplicate()
+	list.erase(who)
+	if on:
+		list.append(who)
+	_all("asleep", [list, _all_in_bed(list)])
+
+func _all_in_bed(list: Array) -> bool:
+	return not list.is_empty() and players.keys().all(func(id): return id in list or not players[id].alive())
+
+@rpc("authority", "reliable")
+func asleep(list: Array, all_: bool) -> void:
+	sleepers = list
+	fast = all_
+	if me:
+		var was := me.sleeping
+		me.sleeping = me.peer in list
+		if me.sleeping and not was:
+			Game.play("cloth", -6.0)
+			if not all_:
+				hud.toast("In bed. The night passes once everyone is asleep. Move to get up", 5.0)
+		elif was and not me.sleeping and not Data.is_night(clock):
+			me.slept()
+
+func _sleep_tick() -> void:
+	if sleepers.is_empty():
+		return
+	var list := sleepers.filter(func(id): return players.has(id) and players[id].alive())
+	if clock >= 6.0 and clock < 20.0:
+		list = []
+	else:
+		for z in zombies.values():
+			if list.any(func(id): return z.global_position.distance_to(players[id].global_position) < 9.0):
+				list = []
+				_all("announce", ["Something is outside", "You wake with a start", ""])
+				break
+	if list != sleepers or _all_in_bed(list) != fast:
+		_all("asleep", [list, _all_in_bed(list)])
+
 # === trees, wrecks, containers, bags ====================================
 
 func _make_props() -> void:
@@ -981,6 +1241,9 @@ func _make_props() -> void:
 		var key := "%s%d" % [s.kind, s.look]
 		if not meshes.has(key):
 			meshes[key] = [TownMap.tree_mesh(s.look), TownMap.tree_mesh(s.look, true)] if s.kind == "tree" else null
+		if s.kind == "berries":
+			harvest.append(_berry_bush(s, i))
+			continue
 		var b := StaticBody3D.new()
 		b.collision_layer = 1 | 32
 		b.collision_mask = 0
@@ -1023,6 +1286,33 @@ func _make_props() -> void:
 		add_child(b)
 		containers.append({"node": b, "mesh": mi, "spec": s, "open": false})
 
+## Leaves that stay, and berries that go when somebody picks them.
+func _berry_bush(s: Dictionary, i: int) -> Dictionary:
+	var b := StaticBody3D.new()
+	b.collision_layer = 16
+	b.collision_mask = 0
+	b.position = s.pos
+	b.rotation.y = s.yaw
+	b.set_meta("hid", i)
+	var lp := LP.new(900 + i)
+	var fruit := LP.new(950 + i)
+	fruit.mat = LP.PLASTIC
+	var k := Dressing.Kit.new(lp, Vector3.ZERO, 0.0)
+	for q in 3:
+		var at := Vector3(cos(q * 2.1) * 0.28, 0.12, sin(q * 2.1) * 0.28)
+		town.dressing._shrub(k, at, 0.42, lp.rng)
+		for n in 9:
+			var d := Vector3(lp.rng.randf_range(-1, 1), lp.rng.randf_range(0.1, 1), lp.rng.randf_range(-1, 1)).normalized()
+			fruit.ball(at + d * Vector3(0.46, 0.60, 0.46), Vector3.ONE * lp.rng.randf_range(0.024, 0.036), Color("8c1f3a").lerp(Color("4a1c4f"), lp.rng.randf()), 7, 5)
+	var leaves := lp.node()
+	var mi := fruit.node()
+	for m in [leaves, mi]:
+		m.visibility_range_end = 60.0
+		b.add_child(m)
+	BuildKit.add_box_shape(b, Transform3D(), Vector3(0, 0.45, 0), Vector3(1.1, 0.9, 1.1))
+	add_child(b)
+	return {"node": b, "mesh": mi, "spec": s, "hits": 0}
+
 @rpc("any_peer", "call_local", "reliable")
 func req_loot(i: int) -> void:
 	if not is_host() or i < 0 or i >= containers.size() or containers[i].open:
@@ -1045,15 +1335,15 @@ func give(got: Dictionary, why: String) -> void:
 	if me == null:
 		return
 	var parts := PackedStringArray()
-	if why in ["loot", "harvest"]:
+	if why in ["loot", "harvest", "smash"]:
 		got = got.duplicate()
 		for k in got:
-			if not Data.ITEMS[k].has("weapon"):
+			if not Data.single(k):
 				var more: float = got[k] * me.skill("scav")
 				got[k] += int(more) + int(randf() < fposmod(more, 1.0))
 		me.gain(4 if why == "loot" else 1)
 	for k in got:
-		if Data.ITEMS[k].has("weapon") and me.count(k) > 0:
+		if Data.single(k) and me.count(k) > 0:
 			parts.append("spare %s (left behind)" % String(Data.ITEMS[k].name).to_lower())
 			continue
 		me.add(k, got[k])
@@ -1066,6 +1356,8 @@ func give(got: Dictionary, why: String) -> void:
 		progress("wood")
 	elif why == "drop":
 		progress("drop")
+	elif why == "smash":
+		progress("smash")
 
 @rpc("any_peer", "call_local", "reliable")
 func req_harvest(i: int, pos: Vector3) -> void:
@@ -1074,8 +1366,8 @@ func req_harvest(i: int, pos: Vector3) -> void:
 	var h: Dictionary = harvest[i]
 	var info: Dictionary = Data.HARVEST[h.spec.kind]
 	if h.hits >= info.hits:
-		if h.spec.kind == "wreck":
-			rpc_id(_from(), "note", "Nothing useful left on this wreck today")
+		if h.spec.kind != "tree":
+			rpc_id(_from(), "note", "Nothing useful left on this wreck today" if h.spec.kind == "wreck" else "Picked bare. More tomorrow")
 		return
 	_all("set_harvest", [i, h.hits + 1, pos])
 	rpc_id(_from(), "give", {info.item: info.per_hit}, "harvest")
@@ -1090,6 +1382,11 @@ func set_harvest(i: int, hits: int, pos: Vector3) -> void:
 	var h: Dictionary = harvest[i]
 	var tree: bool = h.spec.kind == "tree"
 	h.hits = hits
+	if h.spec.kind == "berries":
+		h.mesh.visible = hits == 0
+		if pos != Vector3.ZERO:
+			Game.play_at(self, "cloth", pos, -8.0, 12.0)
+		return
 	if pos != Vector3.ZERO:
 		Game.play_at(self, "chop" if tree else "clang", pos, -3.0, 28.0)
 		burst(pos, Color("c9a878") if tree else Color("ffcf7a"), 8, 2.5)
@@ -1203,14 +1500,14 @@ func why_not(kind: String, x: int, l: int, z: int, r: int) -> String:
 			box.size = Vector3(2.5, 0.4, 2.5) if l == 0 else Vector3(2.4, 0.06, 2.4)
 			centre = Vector3(0, 0.4, 0) if l == 0 else Vector3(0, 0.05, 0)
 		"o":
-			box.size = Vector3(0.9, 1.0, 0.9) if kind in ["lantern", "campfire", "bedroll", "turret", "tank", "flood"] else Vector3(1.9, 1.0, 1.2)
+			box.size = Vector3(0.9, 1.0, 0.9) if kind in ["lantern", "campfire", "bedroll", "turret", "tank", "flood", "stove", "mine"] else Vector3(1.9, 1.0, 1.2)
 	q.shape = box
 	q.transform = Transform3D(t.basis, t * centre)
 	q.collision_mask = 32 | Ute.LAYER
 	var space := get_world_3d().direct_space_state
 	if not space.intersect_shape(q, 1).is_empty():
 		return "Something is in the way"
-	if slot != "f" and not kind in ["spikes", "bedroll", "lantern", "wire", "garden"]:
+	if slot != "f" and not kind in ["spikes", "bedroll", "lantern", "wire", "garden", "mine"]:
 		if slot == "w":
 			box.size = Vector3(2.9, 2.0, 0.2)
 			q.transform = Transform3D(t.basis, t * Vector3(1.5, 1.2, 0))
@@ -1266,6 +1563,11 @@ func req_place(kind: String, x: int, l: int, z: int, r: int) -> void:
 		rpc_id(_from(), "give", Data.PIECES[kind].cost, "refund")
 		return
 	_all("add_piece", [kind, x, l, z, r, false, false])
+	var pid := Piece.slot_id(kind, x, l, z, r)
+	if pieces.has(pid):
+		pieces[pid].owner_id = _from()
+		if kind in ["campfire", "stove"]:
+			_all("piece_num", [pid, Data.FIRE.start])
 	rpc_id(_from(), "placed", kind)
 
 @rpc("authority", "call_local", "reliable")
@@ -1559,13 +1861,20 @@ func fx_swing(id: int) -> void:
 		players[id].body.swing()
 
 @rpc("any_peer", "unreliable")
-func fx_shot(id: int, wpn: String, from: Vector3, ends: PackedVector3Array) -> void:
+func fx_shot(id: int, wpn: String, from: Vector3, ends: PackedVector3Array, quiet := false) -> void:
 	if not Data.WEAPON.has(wpn) or ends.size() > 12:
 		return
 	if not (players.has(id) and players[id].mine) and players.has(id) and players[id].body and players[id].body.held:
 		from = (players[id].body.held.get_node("Muzzle") as Node3D).global_position
 	var zap := wpn == "zapper"
-	Game.play_at(self, wpn, from, 2.0, 110.0)
+	Game.play_at(self, wpn, from, -12.0 if quiet else (-6.0 if wpn == "crossbow" else 2.0), 30.0 if quiet or wpn == "crossbow" else 110.0, 1.25 if quiet else 1.0)
+	for e in ends:
+		if wpn != "crossbow":
+			_hole(from, e, zap)
+	if wpn == "crossbow":
+		_line(from, ends[0], 0.006, LP.glow(Color("8a7a5c"), 0.4), 0.07)
+		burst(ends[0], Color("b5a58a"), 2, 1.0)
+		return
 	var l := OmniLight3D.new()
 	l.light_color = Color("7fe9ff") if zap else Color("ffc873")
 	l.light_energy = 4.0
@@ -1577,18 +1886,22 @@ func fx_shot(id: int, wpn: String, from: Vector3, ends: PackedVector3Array) -> v
 		for e in ends:
 			_bolt(from, e)
 	else:
-		var f := MeshInstance3D.new()
-		var lp := LP.new(randi())
-		lp.blob(Vector3.ZERO, Vector3.ONE * (0.05 if wpn == "pistol" else 0.09), Color.WHITE, 5)
-		f.mesh = lp.mesh()
-		f.material_override = LP.glow(Color("ffd58a"), 5.0)
-		add_child(f)
-		f.global_position = from
-		get_tree().create_timer(0.04).timeout.connect(f.queue_free)
+		marks.muzzle(from, (ends[0] - from).normalized(), wpn)
+		var p: Player = players.get(id)
+		var held: Node3D = (p.gun if p.mine else p.body.held) if p else null
+		if held:
+			marks.shell(wpn, held.global_transform.orthonormalized() * Transform3D(Basis(), Vector3(0.03, 0.08, -0.06)))
 		for e in ends:
 			_line(from, e, 0.008, LP.glow(Color("ffdf9a"), 2.0), 0.05)
 			if from.distance_to(e) < Data.WEAPON[wpn].range - 1.0:
 				burst(e, Color("b5a58a"), 3, 1.5)
+
+## The mark a shot leaves on whatever stands still.
+func _hole(from: Vector3, at: Vector3, zap: bool) -> void:
+	var d := (at - from).normalized()
+	var h := _ray(at - d * 0.25, at + d * 0.15, 1 | 8)
+	if h and not h.collider.has_meta("prop") and not (h.collider is Piece and h.collider.kind == "door"):
+		marks.put(Marks.SCORCH if zap else Marks.HOLE, h.position, h.normal, 0.22 if zap else randf_range(0.10, 0.15))
 
 @rpc("authority", "unreliable")
 func fx_arcs(list: PackedVector3Array) -> void:
@@ -1744,11 +2057,27 @@ func _piece_tick(delta: float) -> void:
 					_grow_num(p, minf(1.0, p.num + hours / Data.GARDEN_HOURS))
 			"turret":
 				_turret(p, delta)
+			"campfire", "stove":
+				if slow and p.num > 0.0:
+					var burn: float = hours * (Data.FIRE.stove if p.kind == "stove" else 1.0)
+					if p.kind == "campfire" and weather.rain_at(SkyRig.seconds(day, clock), p.global_position) > 0.15 and not under_roof(p.global_position):
+						burn *= Data.FIRE.rain
+					_grow_num(p, maxf(0.0, p.num - burn))
+			"mine":
+				if slow:
+					continue
+				for z in zombies.values():
+					if z.global_position.distance_to(p.global_position) < 1.3:
+						var at: Vector3 = p.global_position + Vector3.UP * 0.25
+						var who: int = p.owner_id
+						_break_piece(p.pid)
+						blast(at, "mine", who)
+						return
 
 ## Tell the others only when it shows: a whole bottle, or a tenth grown.
 func _grow_num(p: Piece, v: float) -> void:
-	var step := 1.0 if p.kind == "tank" else 0.1
-	if floorf(v / step) != floorf(p.num / step):
+	var step := 1.0 if p.kind in ["tank", "campfire", "stove"] else 0.1
+	if floorf(v / step) != floorf(p.num / step) or v == 0.0 and p.num > 0.0:
 		_all("piece_num", [p.pid, v])
 	else:
 		p.num = v
@@ -1850,16 +2179,16 @@ func req_ram(pid: String, dmg: float) -> void:
 # === fire bottles, goo ===================================================
 
 @rpc("any_peer", "call_local", "reliable")
-func req_throw(from: Vector3, vel: Vector3) -> void:
-	if is_host() and vel.is_finite() and vel.length() < 40.0:
-		_all("throw", ["bottle", from, vel, _from()])
+func req_throw(from: Vector3, vel: Vector3, kind := "bottle") -> void:
+	if is_host() and vel.is_finite() and vel.length() < 40.0 and kind in ["bottle", "bomb"]:
+		_all("throw", [kind, from, vel, _from()])
 
 @rpc("authority", "reliable")
 func throw(kind: String, from: Vector3, vel: Vector3, who: int) -> void:
 	var l := Lob.new()
 	l.setup(self, kind, from, vel, who)
 	add_child(l)
-	Game.play_at(self, "swing" if kind == "bottle" else "spit", from, -3.0, 35.0)
+	Game.play_at(self, "spit" if kind == "goo" else "swing", from, -3.0, 35.0)
 
 func spit(z: Zombie, at: Vector3) -> void:
 	zombie_swing(z)
@@ -1871,13 +2200,40 @@ func lob_landed(kind: String, at: Vector3, normal: Vector3, by: int, hit: int) -
 	# it runs down to whatever is underneath
 	var g := _ray(spot, spot + Vector3.DOWN * 6.0, 1 | 8)
 	spot = g.position + Vector3.UP * 0.03 if g else Vector3(spot.x, 0.03, spot.z)
-	if kind == "bottle":
+	if kind == "bomb":
+		_all("ticker", [spot, by])
+	elif kind == "bottle":
 		_all("hazard", ["fire", spot, 2.7, 7.0, by])
 		req_noise(at, 30.0)
 	else:
 		if hit:
 			hurt_player(hit, 11.0, at)
 		_all("hazard", ["goo", spot, 1.3, 5.0, 0])
+
+## Lies there beeping while they gather round, then goes off.
+@rpc("authority", "reliable")
+func ticker(at: Vector3, by: int) -> void:
+	var b := WeaponArt.make("bomb")
+	add_child(b)
+	b.global_position = at + Vector3.UP * 0.05
+	b.rotation.y = randf() * TAU
+	if is_host():
+		lure = {"pos": at, "until": Time.get_ticks_msec() + 4600}
+	var t := create_tween()
+	for i in 9:
+		t.tween_callback(func():
+			Game.play_at(self, "beep", at, 2.0, 60.0, 1.0 + i * 0.03)
+			burst(at + Vector3.UP * 0.2, Color("ff5a3a"), 2, 0.8, true))
+		t.tween_interval(lerpf(0.75, 0.25, i / 8.0))
+	t.tween_callback(func():
+		b.queue_free()
+		if is_host():
+			lure = {}
+			blast(at + Vector3.UP * 0.3, "bomb", by))
+
+## Are they being drawn away by a bomb right now?
+func lured(z: Zombie) -> bool:
+	return not lure.is_empty() and Time.get_ticks_msec() < lure.until and z.global_position.distance_to(lure.pos) < 28.0 and nearest_dist(z.global_position) > 2.0
 
 @rpc("authority", "reliable")
 func hazard(kind: String, pos: Vector3, r: float, secs: float, by: int) -> void:
@@ -1902,6 +2258,9 @@ func hazard_tick(h: Hazard) -> void:
 	for p in pieces.values():
 		if p.level == 0 and not p.metal and p.kind != "floor" and h.covers(p.middle()):
 			damage_piece(p.pid, 5.0)
+	for p in town.props:
+		if not p.broken() and p.info().made != "metal" and h.covers(p.position) or Data.BLAST.has(p.kind) and not p.broken() and h.covers(p.position):
+			damage_prop(p.id, 6.0, h.global_position)
 
 # === the ute =============================================================
 

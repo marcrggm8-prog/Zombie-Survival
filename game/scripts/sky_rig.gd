@@ -174,6 +174,8 @@ func _ready() -> void:
 		add_child(rain_sound)
 		rain_sound.play()
 	_make_film()
+	if not backdrop:
+		_make_lens()
 	Gfx.changed.connect(_apply)
 	_apply()
 
@@ -253,6 +255,32 @@ func _make_film() -> void:
 	_film.material = m
 	cl.add_child(_film)
 	add_child(cl)
+
+var _lens: ColorRect
+var _drops := 0.0
+func _make_lens() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = -2
+	_lens = ColorRect.new()
+	_lens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/lens.gdshader")
+	_lens.material = m
+	_lens.visible = false
+	cl.add_child(_lens)
+	add_child(cl)
+
+## Out in the rain the drops gather on your eyes; under a roof they dry off.
+func _wet_lens(delta: float) -> void:
+	_drops = move_toward(_drops, 0.0 if under_roof or Gfx.v.rain_near == 0 else clampf(rain, 0.0, 1.0), delta * 0.22)
+	_lens.visible = Gfx.v.lens == 1 and _drops > 0.02
+	if _lens.visible:
+		var m := _lens.material as ShaderMaterial
+		m.set_shader_parameter("amount", _drops)
+		m.set_shader_parameter("time", _time)
+		var s := _lens.size
+		m.set_shader_parameter("aspect", s.x / maxf(s.y, 1.0))
 
 func _apply() -> void:
 	_film.visible = Gfx.v.film > 0
@@ -345,6 +373,8 @@ func set_clock(p_day: int, p_clock: float) -> void:
 	refresh()
 
 func _follow(delta: float) -> void:
+	if _lens:
+		_wet_lens(delta)
 	var on: bool = rain > 0.02 and Gfx.v.rain_near > 0
 	fill_rain.emitting = on
 	roof.visible = on

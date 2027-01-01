@@ -12,6 +12,7 @@ const OPTIONS := [
 	["clouds", "Clouds", ["Off", "Flat", "Medium", "High"]],
 	["rain_far", "Rain in the distance", ["Off", "On"]],
 	["rain_near", "Rain around you", ["Off", "Light", "Heavy"]],
+	["lens", "Raindrops on your eyes", ["Off", "On"]],
 	["lightning", "Lightning flashes", ["Off", "On"]],
 	["fog", "Haze matched to sky", ["Off", "On"]],
 	["", "Light", []],
@@ -30,18 +31,19 @@ const OPTIONS := [
 	["water", "Water", ["Plain", "Reflections", "Sharp"]],
 	["wet", "Shiny wet ground", ["Off", "On"]],
 	["plants", "Grass and plants", ["Low", "Medium", "High"]],
+	["marks", "Bullet marks and shells", ["Off", "Some", "Lots"]],
 	["debris", "Flying debris", ["Low", "Medium", "High"]],
 	["film", "Film look", ["Off", "Soft edges", "Soft edges and grain"]],
 	["air", "Smoke, fire and dust", ["Off", "On"]],
 ]
 const PRESETS := {
-	"low": {"sky": 1, "stars": 1, "clouds": 1, "rain_far": 1, "rain_near": 1, "lightning": 1, "fog": 1, "shadows": 1, "shafts": 0, "ao": 0, "bounce": 0,
+	"low": {"sky": 1, "stars": 1, "clouds": 1, "rain_far": 1, "rain_near": 1, "lens": 0, "marks": 1, "lightning": 1, "fog": 1, "shadows": 1, "shafts": 0, "ao": 0, "bounce": 0,
 		"tone": 1, "bloom": 1, "grade": 1, "aa": 0, "surfaces": 1, "bumps": 0, "water": 0, "wet": 0, "plants": 0, "debris": 0, "air": 1, "film": 1, "scale": 0.75},
-	"medium": {"sky": 1, "stars": 1, "clouds": 2, "rain_far": 1, "rain_near": 1, "lightning": 1, "fog": 1, "shadows": 2, "shafts": 0, "ao": 1, "bounce": 0,
+	"medium": {"sky": 1, "stars": 1, "clouds": 2, "rain_far": 1, "rain_near": 1, "lens": 1, "marks": 1, "lightning": 1, "fog": 1, "shadows": 2, "shafts": 0, "ao": 1, "bounce": 0,
 		"tone": 1, "bloom": 1, "grade": 1, "aa": 1, "surfaces": 1, "bumps": 1, "water": 1, "wet": 0, "plants": 1, "debris": 1, "air": 1, "film": 1, "scale": 1.0},
-	"high": {"sky": 1, "stars": 1, "clouds": 2, "rain_far": 1, "rain_near": 2, "lightning": 1, "fog": 1, "shadows": 2, "shafts": 1, "ao": 1, "bounce": 0,
+	"high": {"sky": 1, "stars": 1, "clouds": 2, "rain_far": 1, "rain_near": 2, "lens": 1, "marks": 2, "lightning": 1, "fog": 1, "shadows": 2, "shafts": 1, "ao": 1, "bounce": 0,
 		"tone": 1, "bloom": 1, "grade": 1, "aa": 1, "surfaces": 1, "bumps": 1, "water": 1, "wet": 1, "plants": 2, "debris": 2, "air": 1, "film": 1, "scale": 1.0},
-	"ultra": {"sky": 1, "stars": 1, "clouds": 3, "rain_far": 1, "rain_near": 2, "lightning": 1, "fog": 1, "shadows": 3, "shafts": 2, "ao": 2, "bounce": 1,
+	"ultra": {"sky": 1, "stars": 1, "clouds": 3, "rain_far": 1, "rain_near": 2, "lens": 1, "marks": 2, "lightning": 1, "fog": 1, "shadows": 3, "shafts": 2, "ao": 2, "bounce": 1,
 		"tone": 1, "bloom": 1, "grade": 1, "aa": 2, "surfaces": 1, "bumps": 1, "water": 2, "wet": 1, "plants": 2, "debris": 2, "air": 1, "film": 1, "scale": 1.0},
 }
 const PRESET_NAMES := [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]]

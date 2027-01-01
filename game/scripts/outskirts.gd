@@ -24,6 +24,8 @@ const HAUNTS := [
 	{"at": Vector3(64, 0, -12), "who": ["screamer", "walker", "walker"]},
 ]
 
+const RED := Color("a8402a")      # a full fuel drum
+
 var town: TownMap
 var d: Dressing
 var corn := []              # where each stalk stands
@@ -87,6 +89,7 @@ func dress(p_dressing: Dressing) -> void:
 
 func _hospital_bed(x: float, z: float, yaw: float, messy: bool) -> void:
 	var p := Vector3(x, Dressing.F, z)
+	d._open("hospital_bed", p)
 	var k := d._kit(p, yaw)
 	var steel := Color("a8afae")
 	for a in [-0.42, 0.42]:
@@ -107,17 +110,20 @@ func _hospital_bed(x: float, z: float, yaw: float, messy: bool) -> void:
 	k.slab(LP.PLASTIC, Vector3(0.52, 1.62, -0.8), Vector3(0.12, 0.22, 0.03), Color("c9d6d2"), 0.012)
 	k.rod(LP.RUBBER, Vector3(0.52, 1.5, -0.8), Vector3(0.38, 0.80, -0.35), 0.004, Color("b9b2a4"))
 	d._solid(p, Vector3(0.95, 0.9, 2.0), deg_to_rad(yaw))
+	d._shut()
 
 func _clinic() -> void:
 	d._counter(63.0, -18.2, 0, 2.6)
 	for i in 4:
 		var c := Vector3(58.0, Dressing.F, -22.6 + i * 0.75)
+		d._open("chair", c)
 		var k := d._kit(c, 90)
 		k.slab(LP.PLASTIC, Vector3(0, 0.44, 0), Vector3(0.52, 0.05, 0.5), Color("3f6f86"), 0.02)
 		k.slab(LP.PLASTIC, Vector3(0, 0.78, -0.24), Vector3(0.52, 0.5, 0.04), Color("3f6f86"), 0.02, Basis(Vector3.RIGHT, -0.15))
 		for x in [-0.2, 0.2]:
 			k.rod(LP.METAL, Vector3(x, 0, 0.2), Vector3(x, 0.42, 0), 0.012, Color("9aa0a0"))
-	d._solid(Vector3(58.0, Dressing.F, -21.5), Vector3(0.55, 0.9, 3.0))
+		d._solid(c, Vector3(0.55, 0.9, 0.7))
+		d._shut()
 	_hospital_bed(68.2, -17.0, 180, true); _hospital_bed(70.4, -17.0, 180, false); _hospital_bed(61.7, -25.2, 90, true)
 	# a curtain half pulled
 	var ck := d._kit(Vector3(69.3, 0, -17.0), 90)
@@ -215,7 +221,8 @@ func _hardware() -> void:
 	lp.mat = LP.WOOD
 	for f in [[120.5, -29.5, 138, -29.5], [138, -29.5, 138, -11], [126, -11, 138, -11]]:
 		town._fence(lp, Vector3(f[0], 0, f[1]), Vector3(f[2], 0, f[3]))
-	add_child(lp.node())
+	for q in [Vector3(134.6, 0, -15.0), Vector3(135.3, 0, -15.6), Vector3(134.8, 0, -16.2), Vector3(122.0, 0, -28.0)]:
+		d._drum(q, RED)
 	d._cone(Vector3(121.0, 0, -11.0)); d._cone(Vector3(125.2, 0, -10.8), true)
 
 func _shipping_box(p: Vector3, yaw: float, col: Color) -> void:
@@ -260,8 +267,6 @@ func _caravan(p: Vector3, yaw: float, stripe: Color, loot := "") -> void:
 		k.tube(LP.RUBBER, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0.45, 0.32, 0.92 * s)), [[-0.09, 0.001, 0.001], [-0.09, 0.30, 0.30], [0.09, 0.30, 0.30], [0.09, 0.001, 0.001]], Color("1a1b1c"), 18, 8)
 		k.rod(LP.METAL, Vector3(-2.2, 0.45, 0.7 * s), Vector3(-3.3, 0.45, 0), 0.035, Color("4a4f50"))
 	k.rod(LP.METAL, Vector3(-3.25, 0, 0), Vector3(-3.25, 0.5, 0), 0.03, Color("8a8f8f"))
-	for s in [-1.0, 1.0]:
-		k.tube(LP.PAINT, Transform3D(Basis(), Vector3(-2.6, 0.5, 0.16 * s)), [[0.0, 0.001, 0.001], [0.0, 0.13, 0.13], [0.36, 0.13, 0.13], [0.46, 0.05, 0.05], [0.47, 0.001, 0.001]], Color("9aa3a0"), 14, 9)
 	k.slab(LP.PLASTIC, Vector3(0.6, 2.32, 0), Vector3(0.6, 0.10, 0.6), cream.lightened(0.1), 0.03)
 	# striped awning
 	for i in 10:
@@ -269,17 +274,25 @@ func _caravan(p: Vector3, yaw: float, stripe: Color, loot := "") -> void:
 	for x in [-1.75, 1.75]:
 		k.rod(LP.METAL, Vector3(x, 0, 3.25), Vector3(x, 1.88, 3.25), 0.022, Color("a8afae"))
 	# table and two folding chairs
+	var out := k.t
+	d._open("camp_table", out * Vector3(1.0, 0, 2.4))
+	k = d._kit(p, yaw)
 	k.slab(LP.PLASTIC, Vector3(1.0, 0.68, 2.4), Vector3(0.9, 0.035, 0.6), Color("cfcabb"))
 	for a in [-0.38, 0.38]:
 		k.rod(LP.METAL, Vector3(1.0 + a, 0, 2.15), Vector3(1.0 - a * 0.6, 0.67, 2.62), 0.012, Color("a8afae"))
+	d._shut()
 	for c in [[Vector3(1.9, 0, 2.6), -1.9], [Vector3(0.2, 0, 2.95), 0.5]]:
+		d._open("chair", out * (c[0] as Vector3))
+		k = d._kit(p, yaw)
 		var cb := Basis(Vector3.UP, c[1])
 		k.box(LP.CLOTH, c[0] + Vector3(0, 0.42, 0), Vector3(0.5, 0.03, 0.45), stripe, cb)
 		k.box(LP.CLOTH, c[0] + cb * Vector3(0, 0.72, -0.25), Vector3(0.5, 0.55, 0.03), stripe, cb * Basis(Vector3.RIGHT, -0.2))
 		for a in [-0.24, 0.24]:
 			k.rod(LP.METAL, c[0] + cb * Vector3(a, 0, 0.24), c[0] + cb * Vector3(a, 0.98, -0.3), 0.012, Color("a8afae"))
 			k.rod(LP.METAL, c[0] + cb * Vector3(a, 0, -0.24), c[0] + cb * Vector3(a, 0.45, 0.22), 0.012, Color("a8afae"))
+		d._shut()
 	d._solid(p, Vector3(4.6, 2.3, 2.1), deg_to_rad(yaw))
+	d._gas_bottle(p + Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3(-2.75, 0, 0.3), Color("9aa3a0"))
 	if loot != "":
 		var at := p + Basis(Vector3.UP, deg_to_rad(yaw)) * Vector3(-1.2, 0, 2.5)
 		town._put(loot, "crate", at.x, at.z, yaw)
@@ -337,6 +350,7 @@ func _caravans() -> void:
 				add_child(bulb)
 	d._bin(Vector3(-134.2, 0, 15.6), 0, false); d._bin(Vector3(-133.6, 0, 16.6), 20, true)
 	d._litter(Vector3(-122, 0.02, 30), 8.0, 24)
+	d._drum(Vector3(-107.4, 0, 24.0), RED)
 
 # === footy oval ===========================================================
 
@@ -556,6 +570,8 @@ func _army_camp() -> void:
 	d._jersey(c + Vector3(1.6, 0, 14.5), 20); d._jersey(c + Vector3(-3.4, 0, 15.0), -30)
 	_watchtower(c + Vector3(4.0, 0, -6.0))
 	d._fire_drum(c + Vector3(0.6, 0, 3.6))
+	for q in [Vector3(-10.6, 0, 9.6), Vector3(-10.0, 0, 9.1), Vector3(10.9, 0, -8.9), Vector3(11.2, 0, 5.2)]:
+		d._drum(c + q, RED)
 	# flag pole, folding table with a map, ration boxes
 	var k := d._kit(c)
 	k.rod(LP.METAL, Vector3(-2.5, 0, 8.5), Vector3(-2.5, 6.0, 8.5), 0.04, Color("b5b9b6"))
@@ -573,10 +589,7 @@ func _army_camp() -> void:
 	tk.rod(LP.METAL, Vector3(0.78, 1.05, 0.0), Vector3(0.9, 1.75, 0.0), 0.005, Color("2b2d2e"))
 	d._solid(tb, Vector3(1.8, 0.85, 0.8), deg_to_rad(12))
 	for q in [Vector3(9.2, 0, 8.4), Vector3(10.4, 0, 8.5), Vector3(9.7, 0.55, 8.45), Vector3(-10.8, 0, -1.4)]:
-		var ck := d._kit(c + q, d.k_yaw(q) * 0.05)
-		ck.slab(LP.WOOD, Vector3(0, 0.27, 0), Vector3(1.0, 0.52, 0.62), Color("5c6243")); ck.box(LP.PAINT, Vector3(0, 0.30, 0.314), Vector3(0.5, 0.14, 0.004), Color("c9c2a4"))
-		if q.y == 0.0:
-			d._solid(c + q, Vector3(1.0, 0.55, 0.65))
+		d._crate(c + q, d.k_yaw(q) * 0.05)
 	var s := c + Vector3(5.6, 0, 13.6)
 	var sk := d._kit(s)
 	for x in [-0.8, 0.8]:

@@ -236,6 +236,11 @@ func lose_helmet(fly: bool, from := Vector3.ZERO) -> void:
 		body.hat = null
 
 func _look() -> void:
+	if world.lured(self):
+		target_id = 0
+		if goal.distance_to(world.lure.pos) > 1.0 or not has_goal:
+			wander_to(world.lure.pos)
+		return
 	target_id = world.pick_target(self)
 	if target_id == 0 and horde:
 		target_id = world.nearest_player(global_position, 999.0)

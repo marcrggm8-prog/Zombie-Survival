@@ -170,8 +170,8 @@ static func _fill_graphics(v: VBoxContainer, tall: float, scroll_to: int) -> voi
 
 const HELP := [
 	["W A S D", "Move"], ["Mouse", "Look"], ["Shift / Ctrl / Space", "Sprint / crouch (harder to spot) / jump"],
-	["Left / right click", "Attack or shoot / aim"], ["1 2 3 4 or wheel", "Hatchet or bat, pistol, shotgun or rifle, Zapper"], ["R", "Reload"],
-	["E", "Use. Hold it to search or to help a friend up"], ["5  6  7", "Bandage, eat, drink"], ["Q", "Throw a fire bottle"], ["Tab", "Bag, crafting and skills"], ["M", "Map"],
+	["Left / right click", "Attack or shoot / aim"], ["1 2 3 4 or wheel", "Hatchet, bat or sledge / pistol / shotgun or rifle / Zapper or crossbow"], ["R", "Reload"],
+	["E", "Use. Hold it to search or to help a friend up"], ["5  6  7", "Bandage (stops bleeding), eat, drink"], ["Q / C", "Throw a fire bottle / a ticking bomb"], ["Tab", "Bag, crafting and skills"], ["M", "Map"],
 	["B", "Build mode. Wheel picks a piece, R turns it, click places it"], ["G / X in build mode", "Repair or upgrade to metal / take apart"],
 	["F", "Torch, or the lights of the ute"], ["In the ute", "W A S D drive, Space brakes, click for the horn, E gets out"], ["Esc", "Menu"],
 ]

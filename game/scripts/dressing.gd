@@ -13,6 +13,7 @@ var _crows: Array[Node3D] = []
 var _dust: GPUParticles3D
 var _t := 0.0
 var _lit := -1.0
+var _lit_from := 0
 
 func build(p_town: TownMap) -> void:
 	town = p_town
@@ -42,17 +43,29 @@ func _apply() -> void:
 
 ## Shapes near each other share a mesh, so far-off parts of town can be skipped.
 func _at(p: Vector3) -> LP:
+	if town._prop:
+		return town._prop.lp
 	var k := Vector2i(floori(p.x / AREA), floori(p.z / AREA))
 	if not _areas.has(k):
 		_areas[k] = LP.new(k.x * 31 + k.y * 7 + 5000)
 	return _areas[k]
 
+## What is drawn between these two is one thing that can be smashed (see Data.PROPS).
+func _open(kind: String, p: Vector3) -> void:
+	_lit_from = _lamps.size()
+	town.open_prop(kind, p)
+
+func _shut() -> Prop:
+	var q := town.shut_prop()
+	q.lamps = _lamps.slice(_lit_from)
+	return q
+
 func _solid(p: Vector3, size: Vector3, yaw := 0.0, walk_round := true) -> void:
-	BuildKit.add_box_shape(town._colliders, Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, size.y / 2, 0), size)
+	town.block(Transform3D(Basis(Vector3.UP, yaw), p), Vector3(0, size.y / 2, 0), size)
 	if walk_round:
 		var w := absf(cos(yaw)) * size.x + absf(sin(yaw)) * size.z
 		var d := absf(sin(yaw)) * size.x + absf(cos(yaw)) * size.z
-		town.solid.append(Rect2(p.x - w / 2, p.z - d / 2, w, d))
+		town.zone(Rect2(p.x - w / 2, p.z - d / 2, w, d))
 	town.keep_clear.append(Rect2(p.x - 0.4, p.z - 0.4, 0.8, 0.8).grow(maxf(size.x, size.z) / 2))
 
 ## Draws with the front facing +Z before turning, like the containers.
@@ -87,6 +100,7 @@ const F := 0.07        # floor height indoors
 
 func _sofa(x: float, z: float, yaw: float, col: Color) -> void:
 	var p := Vector3(x, F, z)
+	_open("sofa", p)
 	var k := _kit(p, yaw)
 	k.slab(LP.CLOTH, Vector3(0, 0.22, 0), Vector3(1.9, 0.26, 0.80), col.darkened(0.12), 0.05)
 	for i in 2:
@@ -98,9 +112,11 @@ func _sofa(x: float, z: float, yaw: float, col: Color) -> void:
 			k.box(LP.WOOD, Vector3(0.85 * s, 0.05, q), Vector3(0.06, 0.10, 0.06), Color("3b2a1c"))
 	k.slab(LP.STRIPES, Vector3(0.62, 0.58, 0.0), Vector3(0.40, 0.36, 0.13), Color("a8763a"), 0.06, Basis(Vector3.RIGHT, -0.5) * Basis(Vector3.BACK, 0.3))
 	_solid(p, Vector3(1.9, 0.8, 0.8), deg_to_rad(yaw))
+	_shut()
 
 func _tv(x: float, z: float, yaw: float) -> void:
 	var p := Vector3(x, F, z)
+	_open("tv", p)
 	var k := _kit(p, yaw)
 	k.slab(LP.WOOD, Vector3(0, 0.26, 0), Vector3(1.2, 0.46, 0.42), Color("6b4a30"))
 	for s in [-1.0, 1.0]:
@@ -116,9 +132,11 @@ func _tv(x: float, z: float, yaw: float) -> void:
 	for s in [-1.0, 1.0]:
 		k.rod(LP.METAL, Vector3(0, 1.05, -0.05), Vector3(0.26 * s, 1.42, -0.12), 0.004, Color("a3a8a8"), 0.003, 5)
 	_solid(p, Vector3(1.2, 1.0, 0.42), deg_to_rad(yaw))
+	_shut()
 
 func _books(x: float, z: float, yaw: float) -> void:
 	var p := Vector3(x, F, z)
+	_open("books", p)
 	var k := _kit(p, yaw)
 	var wood := Color("5f4129")
 	for s in [-1.0, 1.0]:
@@ -140,9 +158,11 @@ func _books(x: float, z: float, yaw: float) -> void:
 			k.box(LP.LEATHER, Vector3(at + w / 2, 0.055 + i * 0.37 + h / 2, 0.02), Vector3(w * 0.92, h, 0.19), cols[k.lp.rng.randi() % 7], Basis(Vector3.BACK, lean))
 			at += w + lean * 0.2
 	_solid(p, Vector3(1.2, 1.9, 0.3), deg_to_rad(yaw))
+	_shut()
 
 func _wardrobe(x: float, z: float, yaw: float) -> void:
 	var p := Vector3(x, F, z)
+	_open("wardrobe", p)
 	var k := _kit(p, yaw)
 	var wood := Color("6d4a2e")
 	k.slab(LP.WOOD, Vector3(0, 1.0, 0), Vector3(1.2, 2.0, 0.56), wood)
@@ -154,10 +174,12 @@ func _wardrobe(x: float, z: float, yaw: float) -> void:
 	k.slab(LP.WOOD, Vector3(0.78, 1.0, 0.50), Vector3(0.55, 1.8, 0.03), wood.lightened(0.05), 0.01, Basis(Vector3.UP, -0.85))
 	k.ball(LP.METAL, Vector3(-0.06, 1.0, 0.33), Vector3.ONE * 0.018, Color("b8a368"), 8)
 	_solid(p, Vector3(1.2, 2.0, 0.56), deg_to_rad(yaw))
+	_shut()
 
 ## Kitchen bench with a sink or a stove, and cupboards on the wall above.
 func _bench(x: float, z: float, yaw: float, wide: float, stove: bool) -> void:
 	var p := Vector3(x, F, z)
+	_open("kitchen", p)
 	var k := _kit(p, yaw)
 	var paint := Color("9fae9d")
 	k.slab(LP.PAINT, Vector3(0, 0.45, 0), Vector3(wide, 0.84, 0.54), paint)
@@ -185,6 +207,7 @@ func _bench(x: float, z: float, yaw: float, wide: float, stove: bool) -> void:
 		k.slab(LP.PAINT, Vector3(cx, 1.92, -0.12), Vector3(wide / n - 0.02, 0.62, 0.30), paint.lightened(0.06), 0.012)
 		k.rod(LP.METAL, Vector3(cx + 0.12, 1.68, 0.045), Vector3(cx + 0.12, 1.78, 0.045), 0.006, Color("8d9292"), -1.0, 6)
 	_solid(p, Vector3(wide, 0.95, 0.58), deg_to_rad(yaw))
+	_shut()
 
 func _rug(x: float, z: float, w: float, d: float, col: Color, yaw := 0.0) -> void:
 	var k := _kit(Vector3(x, F, z), yaw)
@@ -208,12 +231,14 @@ func _picture(x: float, y: float, z: float, yaw: float, w: float, h: float, tilt
 
 func _floor_lamp(x: float, z: float, lit := false) -> void:
 	var p := Vector3(x, F, z)
+	_open("lamp", p)
 	var k := _kit(p)
 	k.tube(LP.METAL, Transform3D(), [[0.0, 0.14, 0.14], [0.02, 0.13, 0.13], [0.03, 0.02, 0.02]], Color("5b4a2c"), 14, 3)
 	k.rod(LP.METAL, Vector3(0, 0.02, 0), Vector3(0, 1.45, 0), 0.012, Color("7a643c"))
 	k.tube(LP.CLOTH, Transform3D(), [[1.36, 0.20, 0.20], [1.66, 0.12, 0.12]], Color("c9b182"), 16, 2)
 	if lit:
 		_candle_glow(p + Vector3(0, 1.4, 0))
+	_shut()
 
 func _candle_glow(p: Vector3) -> void:
 	var l := OmniLight3D.new()
@@ -290,6 +315,7 @@ func _yard(x: float, z: float, w: float, d: float) -> void:
 	r.seed = int(x * 3 + z)
 	# corrugated rainwater tank beside the house
 	var p := Vector3(x + w + 1.35, 0, z + d - 1.4)
+	_open("rain_tank", p)
 	var k := _kit(p)
 	var tin := Color("8f9a94").lerp(Color("7a8a6a"), r.randf())
 	var rings := []
@@ -301,8 +327,10 @@ func _yard(x: float, z: float, w: float, d: float) -> void:
 	k.rod(LP.METAL, Vector3(0, 0.35, 0.95), Vector3(0, 0.35, 1.10), 0.02, Color("b08a3a"))
 	k.rod(LP.PLASTIC, Vector3(-0.6, 2.2, 0), Vector3(-1.45, 2.75, 0), 0.05, Color("d4cfc0"))
 	_solid(p, Vector3(1.75, 2.2, 1.75))
+	_shut()
 	# clothes line out the back, with washing still on it
 	var c := Vector3(x + w * 0.42, 0, z + d + 4.2)
+	_open("washing", c)
 	k = _kit(c, r.randf() * 90)
 	k.rod(LP.METAL, Vector3.ZERO, Vector3(0, 2.05, 0), 0.03, Color("a5abab"))
 	for i in 4:
@@ -316,28 +344,41 @@ func _yard(x: float, z: float, w: float, d: float) -> void:
 			var a1 := b2 * Vector3(1.6, 2.03, 0)
 			_washing(k, a0.lerp(a1, 0.18), a0.lerp(a1, 0.18 + r.randf_range(0.28, 0.5)), r.randf_range(0.6, 1.25), [Color("c9c4b4"), Color("7d8fa0"), Color("a86f5e"), Color("bfa968")][(i + int(absf(x))) % 4])
 	_solid(c, Vector3(0.12, 2.0, 0.12))
+	_shut()
 	# front fence of pickets, half fallen, and a letterbox
 	var z0 := z - 4.6
-	var kf := _kit(Vector3(x + w / 2, 0, z0))
-	var n := int(w / 0.17)
-	for i in n:
-		var px := -w / 2 + i * 0.17
-		if absf(px - (-w / 2 + w * 0.42)) < 1.1 or r.randf() < 0.10:
-			continue                    # gate, and gaps
-		var lean := r.randf_range(-0.05, 0.05) + (0.5 if r.randf() < 0.04 else 0.0)
-		kf.box(LP.PAINT, Vector3(px, 0.42, 0), Vector3(0.085, 0.80, 0.022), Color("d3ccba").darkened(r.randf() * 0.25), Basis(Vector3.BACK, lean))
-		kf.lp.mat = LP.PAINT
-		var tip := kf.t * Vector3(px, 0.90, 0)
-		for s in [-1.0, 1.0]:
-			kf.lp.tri(kf.t * Vector3(px - 0.042 * s, 0.82, 0.011 * s), tip, kf.t * Vector3(px + 0.042 * s, 0.82, 0.011 * s), Color("c9c2b0"))
-	for side in [[-w / 2, -w / 2 + w * 0.42 - 1.1], [-w / 2 + w * 0.42 + 1.1, w / 2]]:
-		for y in [0.25, 0.62]:
-			kf.box(LP.PAINT, Vector3((side[0] + side[1]) / 2, y, 0.03), Vector3(side[1] - side[0], 0.07, 0.03), Color("bdb6a3"))
-		_solid(Vector3(x + w / 2 + (side[0] + side[1]) / 2, 0, z0), Vector3(side[1] - side[0], 0.85, 0.08))
+	var gate := -w / 2 + w * 0.42
+	for side in [[-w / 2, gate - 1.1], [gate + 1.1, w / 2]]:
+		# short lengths, so a hole is as wide as you make it
+		var cuts := maxi(1, roundi((side[1] - side[0]) / 1.4))
+		for q in cuts:
+			var a0: float = lerpf(side[0], side[1], float(q) / cuts)
+			var a1: float = lerpf(side[0], side[1], float(q + 1) / cuts)
+			var at := Vector3(x + w / 2 + (a0 + a1) / 2, 0, z0)
+			_open("pickets", at)
+			var kf := _kit(at)
+			for y in [0.25, 0.62]:
+				kf.box(LP.PAINT, Vector3(0, y, 0.03), Vector3(a1 - a0, 0.07, 0.03), Color("bdb6a3"))
+			var px := a0 + 0.085
+			while px < a1:
+				if r.randf() > 0.10:
+					var lean := r.randf_range(-0.05, 0.05) + (0.5 if r.randf() < 0.04 else 0.0)
+					var c0 := Color("d3ccba").darkened(r.randf() * 0.25)
+					var lx := px - (a0 + a1) / 2
+					kf.lp.mat = LP.PAINT
+					var tip := kf.t * Vector3(lx, 0.90, 0)
+					for s in [-1.0, 1.0]:
+						kf.lp.tri(kf.t * Vector3(lx - 0.042 * s, 0.82, 0.011 * s), tip, kf.t * Vector3(lx + 0.042 * s, 0.82, 0.011 * s), Color("c9c2b0"))
+					kf.box(LP.PAINT, Vector3(lx, 0.42, 0), Vector3(0.085, 0.80, 0.022), c0, Basis(Vector3.BACK, lean))
+				px += 0.17
+			_solid(at, Vector3(a1 - a0, 0.85, 0.08))
+			_shut()
+	_open("letterbox", Vector3(x + w * 0.42 + 1.4, 0, z0 - 0.25))
 	var lb := _kit(Vector3(x + w * 0.42 + 1.4, 0, z0 - 0.25), 180)
 	lb.box(LP.WOOD, Vector3(0, 0.5, 0), Vector3(0.09, 1.0, 0.09), Color("6e5a45"))
 	lb.slab(LP.PAINT, Vector3(0, 1.10, 0.02), Vector3(0.24, 0.22, 0.38), Color("9a3f33").lerp(Color("3f5f7a"), r.randf()))
 	lb.box(LP.PAPER, Vector3(0.02, 1.12, 0.24), Vector3(0.16, 0.02, 0.18), Color("d8d2c0"), Basis(Vector3.RIGHT, 0.3))
+	_shut()
 	# wheelie bin, garden bed, gas bottles
 	_bin(Vector3(x + w * 0.42 + 2.4, 0, z0 - 0.7), r.randf_range(-30, 30), r.randf() < 0.5)
 	var g := _kit(Vector3(x + w * 0.80, 0, z - 3.3))
@@ -346,11 +387,11 @@ func _yard(x: float, z: float, w: float, d: float) -> void:
 		g.lp.blob(g.t * Vector3(-1.0 + i * 0.25, 0.05, 0.3 + sin(i * 1.4) * 0.06), Vector3(0.14, 0.09, 0.11), Color("a89a86").darkened(r.randf() * 0.25), 6)
 	for i in 5:
 		_shrub(g, Vector3(-0.9 + i * 0.45, 0.0, 0), r.randf_range(0.22, 0.38), r)
-	var gb := _kit(Vector3(x - 0.35, 0, z + d * 0.75))
 	for i in 2:
-		gb.tube(LP.ENAMEL, Transform3D(Basis(), Vector3(0, 0, i * 0.42)), [[0.0, 0.17, 0.17], [0.05, 0.18, 0.18], [1.05, 0.18, 0.18], [1.18, 0.10, 0.10], [1.20, 0.05, 0.05], [1.28, 0.05, 0.05]], Color("c9c7bd"), 16, 12)
+		_gas_bottle(Vector3(x - 0.35, 0, z + d * 0.75 + i * 0.42), Color("c9c7bd"))
 	# things left on the veranda
 	var vz := z - 1.6
+	_open("chair", Vector3(x + w - 1.6, 0.06, vz + 0.55))
 	var ch := _kit(Vector3(x + w - 1.6, 0.06, vz + 0.55), 160)
 	ch.box(LP.WOOD, Vector3(0, 0.42, 0), Vector3(0.52, 0.05, 0.50), Color("7b5a3a"))
 	for i in 5:
@@ -359,11 +400,29 @@ func _yard(x: float, z: float, w: float, d: float) -> void:
 		ch.rod(LP.WOOD, Vector3(0.24 * s, 0.0, 0.22), Vector3(0.24 * s, 0.62, 0.22), 0.022, Color("6b4c30"))
 		ch.rod(LP.WOOD, Vector3(0.24 * s, 0.0, -0.22), Vector3(0.24 * s, 1.08, -0.31), 0.022, Color("6b4c30"))
 		ch.box(LP.WOOD, Vector3(0.26 * s, 0.63, 0.0), Vector3(0.06, 0.03, 0.55), Color("7b5a3a"))
+	_solid(Vector3(x + w - 1.6, 0.06, vz + 0.55), Vector3(0.6, 0.9, 0.6), 0.0, false)
+	_shut()
 	for i in 2:
 		var pot := Vector3(x + w - 0.5 - i * 0.42, 0.06, vz - 0.35)
+		_open("pot", pot)
 		var pk := _kit(pot)
 		pk.tube(LP.BRICK if false else LP.CONCRETE, Transform3D(), [[0.0, 0.10, 0.10], [0.24, 0.15, 0.15], [0.27, 0.165, 0.165], [0.27, 0.13, 0.13], [0.22, 0.12, 0.12]], Color("a5593a"), 14, 8)
 		_shrub(pk, Vector3(0, 0.20, 0), 0.20, r)
+		_shut()
+
+## Full of cooking gas: one good hit and it goes up.
+func _gas_bottle(p: Vector3, col: Color) -> void:
+	_open("gas", p)
+	var k := _kit(p)
+	k.tube(LP.ENAMEL, Transform3D(), [[0.0, 0.17, 0.17], [0.05, 0.18, 0.18], [1.05, 0.18, 0.18], [1.18, 0.10, 0.10], [1.20, 0.05, 0.05], [1.28, 0.05, 0.05]], col, 18, 12)
+	k.rod(LP.METAL, Vector3(0, 1.26, 0), Vector3(0, 1.34, 0), 0.025, Color("b8a766"))
+	k.rod(LP.METAL, Vector3(-0.05, 1.33, 0), Vector3(0.05, 1.33, 0), 0.012, Color("a33a28"))
+	k.lp.mat = LP.METAL
+	k.lp.tube(k.t, [[1.16, 0.115, 0.115], [1.30, 0.125, 0.125]], 16, 1, col.darkened(0.15), Callable(), Callable(), func(_j, i): return i in [3, 4, 5])
+	for s in [-1.0, 1.0]:
+		k.box(LP.PAINT, Vector3(0, 0.72, 0.176 * s), Vector3(0.13, 0.13, 0.012), Color("b3261e"), Basis(Vector3.BACK, PI / 4))
+	_solid(p, Vector3(0.36, 1.3, 0.36), 0.0, false)
+	_shut()
 
 func _washing(k: Kit, a: Vector3, b: Vector3, drop: float, col: Color) -> void:
 	k.lp.mat = LP.LEAF                 # so that it stirs in the wind
@@ -409,6 +468,7 @@ func _shrub(k: Kit, p: Vector3, size: float, r: RandomNumberGenerator) -> void:
 		k.lp.tri(q + s, t, q - s, c)
 
 func _bin(p: Vector3, yaw: float, tipped: bool) -> void:
+	_open("bin", p)
 	var k := _kit(p, yaw)
 	if tipped:
 		k.t = k.t * Transform3D(Basis(Vector3.RIGHT, PI / 2 - 0.06), Vector3(0, 0.30, 0))
@@ -421,22 +481,26 @@ func _bin(p: Vector3, yaw: float, tipped: bool) -> void:
 	for s in [-1.0, 1.0]:
 		k.rod(LP.RUBBER, Vector3(0.20 * s, 0.10, -0.24), Vector3(0.26 * s, 0.10, -0.24), 0.10, Color("18191a"), -1.0, 14)
 	_solid(p, Vector3(0.6, 0.95, 0.6) if not tipped else Vector3(0.9, 0.55, 0.9))
+	_shut()
 	if tipped:
 		for i in 3:
 			_bag(p + Vector3(0.7 - i * 0.5, 0, 0.9 + (i % 2) * 0.3), k.lp.rng.randf_range(0.7, 1.0))
 
 func _bag(p: Vector3, s: float) -> void:
+	_open("bag", p)
 	var k := _kit(p)
 	var r := k.lp.rng
 	k.lp.mat = LP.PLASTIC
 	var a := r.randf() * 6.0
 	k.lp.tube(Transform3D(Basis(Vector3.UP, a).scaled(Vector3.ONE * s), p), [[0.0, 0.20, 0.18], [0.08, 0.27, 0.23], [0.22, 0.25, 0.22], [0.34, 0.10, 0.09], [0.38, 0.03, 0.03], [0.46, 0.06, 0.05]], 12, 12, Color("1d1f20"), Callable(),
 		func(q: Vector3, _u: float, an: float) -> Vector3: return q * (1.0 + 0.09 * sin(an * 5.0 + q.y * 20.0)))
+	_shut()
 
 # === shops and public buildings ============================================
 
 func _counter(x: float, z: float, yaw: float, wide: float, till := true) -> void:
 	var p := Vector3(x, F, z)
+	_open("counter", p)
 	var k := _kit(p, yaw)
 	k.slab(LP.WOOD, Vector3(0, 0.48, 0), Vector3(wide, 0.92, 0.55), Color("7b5a3b"))
 	for i in int(wide / 0.28):
@@ -449,9 +513,11 @@ func _counter(x: float, z: float, yaw: float, wide: float, till := true) -> void
 		for i in 5:
 			k.rod(LP.METAL, Vector3(-wide / 4 + i * 0.045, 0.987, 0.1 - i % 2 * 0.06), Vector3(-wide / 4 + i * 0.045, 0.990, 0.1 - i % 2 * 0.06), 0.013, Color("c2a45a"), -1.0, 10)
 	_solid(p, Vector3(wide, 1.0, 0.6), deg_to_rad(yaw))
+	_shut()
 
 func _rack(x: float, z: float, yaw: float) -> void:
 	var p := Vector3(x, F, z)
+	_open("rack", p)
 	var k := _kit(p, yaw)
 	for s in [-1.0, 1.0]:
 		k.box(LP.METAL, Vector3(0.72 * s, 0.8, 0), Vector3(0.05, 1.6, 0.45), Color("7d8484"))
@@ -460,6 +526,7 @@ func _rack(x: float, z: float, yaw: float) -> void:
 		if i < 3:
 			_goods(k, Vector3(0, 0.135 + i * 0.46, 0), 1.3, 0.55)
 	_solid(p, Vector3(1.5, 1.6, 0.5), deg_to_rad(yaw))
+	_shut()
 
 func _goods(k: Kit, at: Vector3, wide: float, full: float) -> void:
 	var r := k.lp.rng
@@ -480,6 +547,7 @@ func _goods(k: Kit, at: Vector3, wide: float, full: float) -> void:
 
 func _desk(x: float, z: float, yaw: float, small := false) -> void:
 	var p := Vector3(x, F, z)
+	_open("desk", p)
 	var k := _kit(p, yaw)
 	var s := 0.62 if small else 1.0
 	k.slab(LP.WOOD, Vector3(0, 0.74 * (0.9 if small else 1.0), 0), Vector3(1.5 * s, 0.045, 0.7 * (0.75 if small else 1.0)), Color("a37d50"), 0.008)
@@ -496,24 +564,35 @@ func _desk(x: float, z: float, yaw: float, small := false) -> void:
 		_solid(p, Vector3(0.95, 0.7, 0.55), deg_to_rad(yaw))
 	for i in 3:
 		k.box(LP.PAPER, Vector3(-0.1 + i * 0.17 * s, 0.766 * (0.92 if small else 1.0) + i * 0.001, 0.12), Vector3(0.2, 0.002, 0.27), Color("d6cfbb"), Basis(Vector3.UP, i * 0.8))
+	_shut()
 
 func _tyres(p: Vector3, n: int) -> void:
+	_open("tyres", p)
 	var k := _kit(p)
 	for i in n:
 		var off := Vector3(k.lp.rng.randf_range(-0.05, 0.05), 0.11 + i * 0.21, k.lp.rng.randf_range(-0.05, 0.05))
 		k.tube(LP.RUBBER, Transform3D(Basis(), off), [[-0.07, 0.20, 0.20], [-0.10, 0.27, 0.27], [-0.06, 0.335, 0.335], [0.06, 0.335, 0.335], [0.10, 0.27, 0.27], [0.07, 0.20, 0.20], [-0.07, 0.20, 0.20]], Color("1c1d1e"), 20, 14)
 	_solid(p, Vector3(0.7, 0.21 * n, 0.7))
+	_shut()
 
 func _drum(p: Vector3, col: Color, lying := false) -> void:
+	_open("fuel_drum" if col.r > col.b * 2.0 else "drum", p)
 	var k := _kit(p, k_yaw(p))
 	var t := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.29, -0.43)) if lying else Transform3D()
 	k.tube(LP.CAR, t, [[0.0, 0.001, 0.001], [0.0, 0.28, 0.28], [0.02, 0.285, 0.285], [0.28, 0.28, 0.28], [0.30, 0.295, 0.295], [0.32, 0.28, 0.28], [0.56, 0.28, 0.28], [0.58, 0.295, 0.295], [0.60, 0.28, 0.28], [0.86, 0.285, 0.285], [0.87, 0.27, 0.27], [0.85, 0.001, 0.001]], col, 20, 33)
+	if col.r > col.b * 2.0:             # fuel: a yellow band and a flame diamond, so you know before you shoot
+		k.lp.mat = LP.PAINT
+		k.lp.tube(k.t * t, [[0.39, 0.2835, 0.2835], [0.49, 0.2835, 0.2835]], 20, 1, Color("d9b02c"))
+		for s in [-1.0, 1.0]:
+			k.lp.box(k.t * (t * Vector3(0, 0.44, 0.277 * s)), Vector3(0.15, 0.15, 0.02), Color("b3261e"), k.t.basis * t.basis * Basis(Vector3.BACK, PI / 4))
 	_solid(p, Vector3(0.6, 0.87, 0.6) if not lying else Vector3(0.6, 0.55, 0.87))
+	_shut()
 
 func k_yaw(p: Vector3) -> float:
 	return fposmod(p.x * 57.0 + p.z * 31.0, 360.0)
 
 func _hay(p: Vector3, yaw: float, layers: int) -> void:
+	_open("hay", p)
 	var k := _kit(p, yaw)
 	for j in layers:
 		for i in 2 - j % 2 * (1 if j == layers - 1 else 0):
@@ -522,6 +601,7 @@ func _hay(p: Vector3, yaw: float, layers: int) -> void:
 			for x in [-0.3, 0.3]:
 				k.slab(LP.PLASTIC, c + Vector3(x, 0, 0), Vector3(0.015, 0.462, 0.532), Color("8a3a2c"), 0.04)
 	_solid(p, Vector3(1.2, 0.46 * layers, 1.1), deg_to_rad(yaw))
+	_shut()
 
 func _paint_words(p: Vector3, yaw: float, text: String, size: int, col: Color, flat_ := false, tilt := 0.0) -> void:
 	var l := Label3D.new()
@@ -536,7 +616,11 @@ func _paint_words(p: Vector3, yaw: float, text: String, size: int, col: Color, f
 	l.position = p
 	l.rotation = Vector3(-PI / 2 if flat_ else 0.0, deg_to_rad(yaw), tilt)
 	l.visibility_range_end = 60.0
-	add_child(l)
+	if town._prop:
+		l.position -= town._prop.position
+		town._prop.add_child(l)
+	else:
+		add_child(l)
 
 func _poster(p: Vector3, yaw: float, title: String, body: String) -> void:
 	var k := _kit(p, yaw)
@@ -578,12 +662,14 @@ func _shops() -> void:
 	_picture(39.2, 1.65, -23.87, 0, 1.6, 0.9)
 	for i in 3:
 		var fp := Vector3(36.5, F, -23.2 + i * 0.52)
+		_open("cabinet", fp)
 		var fk := _kit(fp, 90)
 		fk.slab(LP.CAR, Vector3(0, 0.66, 0), Vector3(0.48, 1.32, 0.60), Color("6b746f"))
 		for d in 4:
 			fk.slab(LP.CAR, Vector3(0, 0.18 + d * 0.32, 0.30 + (0.18 if d == 2 and i == 1 else 0.0)), Vector3(0.44, 0.29, 0.03 if not (d == 2 and i == 1) else 0.38), Color("78827c"), 0.008)
 			fk.rod(LP.METAL, Vector3(-0.06, 0.18 + d * 0.32, 0.33 + (0.36 if d == 2 and i == 1 else 0.0)), Vector3(0.06, 0.18 + d * 0.32, 0.33 + (0.36 if d == 2 and i == 1 else 0.0)), 0.009, Color("b2b7b4"))
 		_solid(fp, Vector3(0.48, 1.3, 0.6), PI / 2)
+		_shut()
 	_litter_inside(39, -20, 5, 6, 14)
 	_litter_inside(45, -19.5, 4, 6, 6)
 	# a cell in the back corner
@@ -600,6 +686,7 @@ func _shops() -> void:
 	_tyres(Vector3(-65.2, 0.06, -19.3), 5); _tyres(Vector3(-64.4, 0.06, -19.1), 3)
 	_drum(Vector3(-55.0, 0.06, -23.8), Color("3f5f7a")); _drum(Vector3(-55.1, 0.06, -24.6), Color("9a4a2a"))
 	var wb := Vector3(-65.4, F, -24.2)
+	_open("workshop", wb)
 	var wk := _kit(wb, 90)
 	wk.slab(LP.WOOD, Vector3(0, 0.86, 0), Vector3(2.8, 0.08, 0.7), Color("6e5236"))
 	for a in [-1.3, 1.3]:
@@ -610,6 +697,7 @@ func _shops() -> void:
 		wk.rod(LP.METAL, Vector3(-1.1 + i * 0.27, 1.92 - (i % 3) * 0.1, -0.30), Vector3(-1.1 + i * 0.27, 1.55 - (i % 2) * 0.12, -0.30), 0.014, [Color("8a9092"), Color("a33a28"), Color("6c7376")][i % 3])
 	wk.slab(LP.METAL, Vector3(0.9, 0.98, 0.05), Vector3(0.16, 0.16, 0.30), Color("46606a"))
 	_solid(wb, Vector3(2.8, 0.9, 0.7), PI / 2)
+	_shut()
 	_engine_block(Vector3(-60.0, F, -24.5))
 	_litter_inside(-60, -23, 8, 7, 10)
 	# barn
@@ -639,6 +727,7 @@ func _engine_block(p: Vector3) -> void:
 # === the street ===========================================================
 
 func _car_seat_bench(p: Vector3, yaw: float) -> void:
+	_open("seat", p)
 	var k := _kit(p, yaw)
 	for i in 4:
 		k.box(LP.WOOD, Vector3(0, 0.45, -0.16 + i * 0.11), Vector3(1.6, 0.035, 0.09), Color("7d6040"))
@@ -648,8 +737,10 @@ func _car_seat_bench(p: Vector3, yaw: float) -> void:
 		k.rod(LP.METAL, Vector3(0.65 * s, 0, 0.14), Vector3(0.65 * s, 0.44, 0.14), 0.025, Color("2f3a35"))
 		k.rod(LP.METAL, Vector3(0.65 * s, 0, -0.2), Vector3(0.65 * s, 0.92, -0.33), 0.025, Color("2f3a35"))
 	_solid(p, Vector3(1.6, 0.8, 0.5), deg_to_rad(yaw))
+	_shut()
 
 func _trolley(p: Vector3, yaw: float, tipped := false) -> void:
+	_open("trolley", p)
 	var k := _kit(p, yaw)
 	if tipped:
 		k.t = k.t * Transform3D(Basis(Vector3.BACK, PI / 2 - 0.1), Vector3(0.0, 0.30, 0))
@@ -672,8 +763,10 @@ func _trolley(p: Vector3, yaw: float, tipped := false) -> void:
 			k.rod(LP.RUBBER, Vector3(0.21 * s - 0.012, 0.06, z), Vector3(0.21 * s + 0.012, 0.06, z), 0.06, Color("222426"), -1.0, 12)
 	k.rod(LP.PLASTIC, Vector3(-0.27, 0.99, -0.53), Vector3(0.27, 0.99, -0.53), 0.018, Color("8f2f2a"))
 	_solid(p, Vector3(0.6, 0.95, 0.95) if not tipped else Vector3(0.95, 0.55, 0.95), deg_to_rad(yaw))
+	_shut()
 
 func _cone(p: Vector3, down := false) -> void:
+	_open("cone", p)
 	var k := _kit(p, k_yaw(p))
 	if down:
 		k.t = k.t * Transform3D(Basis(Vector3.RIGHT, PI / 2 - 0.22), Vector3(0, 0.15, 0))
@@ -681,8 +774,10 @@ func _cone(p: Vector3, down := false) -> void:
 	k.tube(LP.PLASTIC, Transform3D(), [[0.03, 0.13, 0.13], [0.24, 0.088, 0.088]], Color("cf5522"), 14, 2)
 	k.tube(LP.PLASTIC, Transform3D(), [[0.24, 0.089, 0.089], [0.42, 0.053, 0.053]], Color("ded9cc"), 14, 2)
 	k.tube(LP.PLASTIC, Transform3D(), [[0.42, 0.053, 0.053], [0.60, 0.022, 0.022], [0.61, 0.001, 0.001]], Color("cf5522"), 14, 3)
+	_shut()
 
 func _suitcase(p: Vector3, col: Color, open := true) -> void:
+	_open("suitcase", p)
 	var k := _kit(p, k_yaw(p))
 	k.slab(LP.LEATHER, Vector3(0, 0.09, 0), Vector3(0.66, 0.17, 0.44), col, 0.025)
 	for x in [-0.2, 0.2]:
@@ -695,6 +790,7 @@ func _suitcase(p: Vector3, col: Color, open := true) -> void:
 			k.lp.mat = LP.CLOTH
 			var off := Vector3(r.randf_range(-0.3, 0.3), 0.17, 0.0) if i < 3 else Vector3(r.randf_range(-0.9, 0.9), 0.02, r.randf_range(0.2, 0.9))
 			k.lp.blob(k.t * off, Vector3(0.20, 0.035, 0.15), c, 8)
+	_shut()
 
 func _litter(p: Vector3, r: float, n: int) -> void:
 	for i in n:
@@ -722,6 +818,7 @@ func _street() -> void:
 	_paint_words(Vector3(-7.8, 1.62, -7.17), 0, "NO BUSES\nCOMING", 34, Color("6a1a16"), false, -0.06)
 	# phone box
 	var pb := Vector3(29.4, 0, -6.4)
+	_open("phone", pb)
 	k = _kit(pb, 0)
 	k.slab(LP.CONCRETE, Vector3(0, 0.05, 0), Vector3(1.0, 0.1, 1.0), Color("8f8a7f"))
 	for x in [-0.44, 0.44]:
@@ -734,6 +831,7 @@ func _street() -> void:
 	k.slab(LP.PLASTIC, Vector3(-0.20, 0.55, -0.18), Vector3(0.05, 0.22, 0.06), Color("17181a"))
 	_paint_words(pb + Vector3(0, 2.38, 0.53), 0, "PHONE", 34, Color("efe6cc"))
 	_solid(pb, Vector3(1.0, 2.4, 1.0))
+	_shut()
 	_car_seat_bench(Vector3(13.2, 0.06, -10.9), 0)
 	_trolley(Vector3(22.3, 0.0, -8.0), 40); _trolley(Vector3(7.0, 0.0, -9.6), 200, true)
 	_bin(Vector3(24.9, 0, -13.5), 10, false); _bin(Vector3(25.6, 0, -13.4), -6, true)
@@ -744,10 +842,14 @@ func _street() -> void:
 	_tyres(Vector3(-52.6, 0, -22.0), 4); _tyres(Vector3(-52.4, 0, -23.0), 2); _tyres(Vector3(-67.4, 0, -19.0), 3)
 	# ice box outside the servo
 	var ib := Vector3(-34.6, 0.0, -14.2)
+	_open("icebox", ib)
 	k = _kit(ib)
 	k.slab(LP.ENAMEL, Vector3(0, 0.62, 0), Vector3(1.3, 1.1, 0.75), Color("d3d6d2"), 0.03)
 	_paint_words(ib + Vector3(0, 0.72, 0.385), 0, "ICE", 110, Color("2f6c96"))
 	_solid(ib, Vector3(1.3, 1.2, 0.75))
+	_shut()
+	for q in [Vector3(-37.9, 0, -17.6), Vector3(-22.9, 0, -18.6), Vector3(-21.9, 0, -19.0), Vector3(61.4, 0, 6.6), Vector3(60.7, 0, 6.2), Vector3(-9.9, 0, 9.0)]:
+		_drum(q, Outskirts.RED)
 	# paper and tins along the gutters
 	for i in range(-15, 16):
 		var g := _at(Vector3(i * 9, 0, 5)).rng
@@ -772,6 +874,7 @@ func _street() -> void:
 # === what went wrong here ==================================================
 
 func _sandbags(p: Vector3, yaw: float, wide: int, high: int) -> void:
+	_open("sandbags", p)
 	var k := _kit(p, yaw)
 	var r := k.lp.rng
 	for j in high:
@@ -781,6 +884,7 @@ func _sandbags(p: Vector3, yaw: float, wide: int, high: int) -> void:
 			var c := Color("a08a62").darkened(r.randf() * 0.25)
 			k.lp.tube(k.t * Transform3D(Basis(Vector3.UP, r.randf_range(-0.08, 0.08)) * Basis(Vector3.BACK, PI / 2), Vector3(x + 0.27, 0.10 + j * 0.175, r.randf_range(-0.03, 0.03))), [[0.0, 0.02, 0.05], [0.05, 0.09, 0.15], [0.27, 0.105, 0.17], [0.49, 0.09, 0.15], [0.54, 0.02, 0.05]], 10, 9, c)
 	_solid(p, Vector3(wide * 0.52, high * 0.175, 0.38), deg_to_rad(yaw))
+	_shut()
 
 func _jersey(p: Vector3, yaw: float) -> void:
 	var k := _kit(p, yaw)
@@ -822,11 +926,7 @@ func _outbreak() -> void:
 	# olive tent and crates by the block
 	_tent(Vector3(68.5, 0, 9.5), 90)
 	for q in [Vector3(65.3, 0, 7.9), Vector3(65.4, 0, 9.0), Vector3(65.35, 0.55, 8.4)]:
-		var c := _kit(q, k_yaw(q) * 0.1)
-		c.slab(LP.WOOD, Vector3(0, 0.27, 0), Vector3(1.0, 0.52, 0.62), Color("5c6243"))
-		c.box(LP.PAINT, Vector3(0, 0.30, 0.314), Vector3(0.5, 0.14, 0.004), Color("c9c2a4"))
-		if q.y == 0.0:
-			_solid(q, Vector3(1.0, 0.55, 0.65))
+		_crate(q, k_yaw(q) * 0.1)
 	# a barricade of furniture across the side street
 	_barricade(Vector3(0.2, 0.02, -14.5))
 	_fire_drum(Vector3(3.9, 0.02, -9.4)); _fire_drum(Vector3(60.0, 0.02, -4.4)); _fire_drum(Vector3(-22.4, 0.02, -8.6))
@@ -858,6 +958,26 @@ func _big_letters(at: Vector3, text: String) -> void:
 				k.box(LP.ROADPAINT, (a + b) / 2 + off, Vector3(0.11, 0.012, d.length() + r.randf_range(0.0, 0.22)), Color("cfc8b2"), turn)
 		x += 1.06 if ch != " " else 0.6
 
+## An army supply crate, nailed together from boards.
+func _crate(q: Vector3, yaw: float) -> void:
+	_open("crate", q)
+	var k := _kit(q, yaw)
+	var col := Color("5c6243")
+	for s in [-1.0, 1.0]:
+		for i in 4:
+			k.slab(LP.WOOD, Vector3(0, 0.07 + i * 0.133, 0.30 * s), Vector3(0.98, 0.125, 0.025), col.darkened(k.lp.rng.randf() * 0.16), 0.006)
+			k.slab(LP.WOOD, Vector3(0.49 * s, 0.07 + i * 0.133, 0), Vector3(0.025, 0.125, 0.60), col.darkened(k.lp.rng.randf() * 0.16), 0.006)
+		for x in [-0.44, 0.44]:
+			k.slab(LP.WOOD, Vector3(x, 0.27, 0.318 * s), Vector3(0.07, 0.53, 0.02), col.darkened(0.2), 0.004)
+		k.rod(LP.CLOTH, Vector3(0.515 * s, 0.33, -0.1), Vector3(0.515 * s, 0.33, 0.1), 0.012, Color("a08a62"))
+	for i in 4:
+		k.slab(LP.WOOD, Vector3(0, 0.545, -0.228 + i * 0.152), Vector3(1.02, 0.022, 0.146), col.darkened(k.lp.rng.randf() * 0.16), 0.005)
+	k.box(LP.WOOD, Vector3(0, 0.02, 0), Vector3(0.95, 0.03, 0.58), col.darkened(0.3))
+	k.box(LP.PAINT, Vector3(0, 0.27, 0.315), Vector3(0.5, 0.12, 0.004), Color("c9c2a4"))
+	k.box(LP.DIRT, Vector3(0, 0.2, 0), Vector3(0.9, 0.3, 0.55), Color("2a241c"))
+	_solid(q, Vector3(1.0, 0.55, 0.65), deg_to_rad(yaw), q.y == 0.0)
+	_shut()
+
 func _tent(p: Vector3, yaw: float) -> void:
 	var k := _kit(p, yaw)
 	var col := Color("585d40")
@@ -887,6 +1007,7 @@ func _tent(p: Vector3, yaw: float) -> void:
 	k.box(LP.PAINT, Vector3(0, 1.75, 2.42), Vector3(0.5, 0.16, 0.02), Color("a83228")); k.box(LP.PAINT, Vector3(0, 1.75, 2.42), Vector3(0.16, 0.5, 0.02), Color("a83228"))
 
 func _barricade(p: Vector3) -> void:
+	_open("barricade", p)
 	var k := _kit(p)
 	var r := k.lp.rng
 	for i in 9:
@@ -904,6 +1025,7 @@ func _barricade(p: Vector3) -> void:
 	for i in 3:
 		k.box(LP.WOOD, Vector3(-0.4, 0.75 + i * 0.32, 0.42), Vector3(4.6, 0.16, 0.035), Color("8f7a5c").darkened(i * 0.08), Basis(Vector3.BACK, r.randf_range(-0.09, 0.09)))
 	_solid(p + Vector3(-0.35, 0, 0), Vector3(5.2, 1.3, 0.9))
+	_shut()
 
 # === landmarks on the skyline ==============================================
 

@@ -1,7 +1,7 @@
 class_name WeaponArt
 ## Weapons and the hands that hold them. The barrel points along -Z, the grip is at the origin.
 
-static func make(id: String) -> Node3D:
+static func make(id: String, mods := []) -> Node3D:
 	var lp := LP.new(id.hash() % 999)
 	lp.jitter = 0.02
 	var root := Node3D.new()
@@ -9,21 +9,58 @@ static func make(id: String) -> Node3D:
 	match id:
 		"hatchet":
 			_hatchet(lp)
+			if "hatchet_edge" in mods:
+				lp.mat = LP.METAL
+				for s in [-1.0, 1.0]:
+					lp.quad_out(Vector3(0.0030 * s, 0.428, -0.128), Vector3(0.0006 * s, 0.434, -0.1405), Vector3(0.0006 * s, 0.276, -0.1405), Vector3(0.0030 * s, 0.284, -0.128), Vector3(0, 0.36, -0.13), Color("f2f6f7"), Vector3.UP)
 		"pistol":
 			_pistol(lp)
 			muzzle = Vector3(0, 0.068, -0.2)
+			lp.mat = LP.METAL
+			if "pistol_quiet" in mods:
+				lp.rod(Vector3(0, 0.068, -0.185), Vector3(0, 0.068, -0.335), 0.0165, 0.0165, Color("26292b"), 18)
+				for z in [-0.195, -0.26, -0.325]:
+					lp.rod(Vector3(0, 0.068, z), Vector3(0, 0.068, z - 0.006), 0.0172, 0.0172, Color("33373a"), 18)
+				muzzle.z = -0.35
+			if "pistol_mag" in mods:
+				lp.slab(Vector3(0, -0.098, 0.036), Vector3(0.022, 0.055, 0.036), Color("2b2e30"), 0.003)
 		"shotgun":
 			_shotgun(lp)
+			lp.mat = LP.METAL
+			if "shotgun_tube" in mods:
+				lp.rod(Vector3(0, 0.040, -0.50), Vector3(0, 0.040, -0.70), 0.0115, 0.0115, Color("3a3e41"), 14)
+			if "shotgun_choke" in mods:
+				lp.rod(Vector3(0, 0.07, -0.70), Vector3(0, 0.07, -0.765), 0.0165, 0.0140, Color("8d9396"), 16)
 			muzzle = Vector3(0, 0.07, -0.74)
 		"zapper":
 			_zapper(lp, root)
 			muzzle = Vector3(0, 0.05, -0.52)
 		"bat":
 			_bat(lp)
+			if "bat_wire" in mods:
+				lp.mat = LP.METAL
+				var last := Vector3.INF
+				for i in 85:
+					var a := i * TAU / 12.0
+					var q := Vector3(cos(a) * 0.060, 0.40 + i * 0.0033, sin(a) * 0.041)
+					if last.is_finite():
+						lp.rod(last, q, 0.0017, 0.0017, Color("a8a59a"), 5)
+					if i % 5 == 0:
+						var out := Vector3(cos(a), 0.3, sin(a)) * 0.014
+						lp.rod(q - out * 0.3, q + out, 0.0015, 0.0004, Color("c2c8c8"), 4)
+					last = q
 			muzzle = Vector3(0, 0.6, 0)
 		"rifle":
 			_rifle(lp)
 			muzzle = Vector3(0, 0.072, -0.86)
+		"crossbow":
+			_crossbow(lp, "crossbow_crank" in mods)
+			muzzle = Vector3(0, 0.082, -0.46)
+		"sledge":
+			_sledge(lp)
+			muzzle = Vector3(0, 0.6, 0)
+		"bomb":
+			_bomb(lp, root)
 		"molotov":
 			_bottle(lp, root)
 	root.add_child(lp.node())
@@ -93,6 +130,105 @@ static func _bat(lp: LP) -> void:
 		lp.rod(at, at + Vector3(0.006 * s, 0.005, 0.052 * s), 0.0028, 0.0006, Color("9aa0a2"), 6)
 	lp.mat = LP.GORE
 	lp.ball(Vector3(0.0, 0.62, -0.024), Vector3(0.036, 0.055, 0.007), Color("43120f"), 10, 6)
+
+## One bolt, its tip at -Z.
+static func draw_bolt(lp: LP, at: Vector3) -> void:
+	lp.mat = LP.WOOD
+	lp.rod(at + Vector3(0, 0, 0.02), at + Vector3(0, 0, -0.33), 0.0045, 0.0045, Color("b08a58"), 8)
+	lp.mat = LP.METAL
+	lp.rod(at + Vector3(0, 0, -0.33), at + Vector3(0, 0, -0.372), 0.0075, 0.0005, Color("9aa0a2"), 8)
+	lp.mat = LP.PLASTIC
+	for i in 3:
+		var a := TAU * i / 3.0 + PI / 2
+		var o := Vector3(cos(a), sin(a), 0)
+		for s in [1.0, -1.0]:
+			lp.quad_out(at + o * 0.004 + Vector3(0, 0, 0.015), at + o * 0.019 + Vector3(0, 0, 0.018), at + o * 0.015 + Vector3(0, 0, -0.045), at + o * 0.004 + Vector3(0, 0, -0.058), at - o.cross(Vector3.BACK) * s * 0.05, Color("c4513f"), Vector3.BACK)
+
+## Home-made: a timber stock, limbs cut from a leaf spring, and a wire string.
+static func _crossbow(lp: LP, crank: bool) -> void:
+	var wood := Color("7a5230")
+	var steel := Color("4b5054")
+	lp.mat = LP.WOOD
+	lp.slab(Vector3(0, 0.045, -0.20), Vector3(0.042, 0.050, 0.50), wood, 0.008)
+	lp.slab(Vector3(0, 0.022, 0.16), Vector3(0.038, 0.085, 0.24), wood.darkened(0.06), 0.012)
+	lp.slab(Vector3(0, 0.010, 0.285), Vector3(0.042, 0.135, 0.024), Color("2a2522"), 0.006)
+	lp.tube(Transform3D(Basis(Vector3.RIGHT, 0.28), Vector3(0, -0.045, 0.025)), [[-0.055, 0.017, 0.022], [0.0, 0.016, 0.021], [0.06, 0.018, 0.025]], 12, 6, wood.darkened(0.2))
+	lp.mat = LP.METAL
+	for s in [-1.0, 1.0]:                   # the rail the bolt slides along
+		lp.box(Vector3(0.010 * s, 0.073, -0.20), Vector3(0.006, 0.008, 0.48), steel)
+	lp.slab(Vector3(0, 0.075, 0.015), Vector3(0.040, 0.026, 0.07), steel.lightened(0.05), 0.005)
+	lp.slab(Vector3(0, 0.046, -0.435), Vector3(0.066, 0.060, 0.036), steel, 0.005)
+	lp.rod(Vector3(0, 0.02, -0.005), Vector3(0, -0.015, 0.008), 0.004, 0.003, steel, 8)
+	# limbs sweep back; the string is drawn to the catch
+	for s in [-1.0, 1.0]:
+		var last := Vector3(0.03 * s, 0.062, -0.435)
+		for i in range(1, 9):
+			var t := i / 8.0
+			var q := Vector3((0.03 + 0.25 * t) * s, 0.062, -0.435 + 0.15 * t * t)
+			var mid := (last + q) / 2
+			lp.slab(mid, Vector3(last.distance_to(q) + 0.004, lerpf(0.030, 0.016, t), 0.007), steel.lightened(0.04), 0.002, Basis(Vector3.UP, -atan2(q.z - last.z, q.x - last.x)))
+			last = q
+		lp.ball(last, Vector3(0.009, 0.013, 0.009), Color("2c2c2c"), 8, 6)
+		lp.rod(last, Vector3(0.006 * s, 0.082, -0.015), 0.0018, 0.0018, Color("d6cfbd"), 6)
+	# a foot stirrup at the front, and a ring sight
+	var prev := Vector3(-0.035, 0.046, -0.45)
+	for i in range(1, 11):
+		var a := PI * i / 10.0
+		var q := Vector3(-cos(a) * 0.035, 0.046, -0.45 - sin(a) * 0.05)
+		lp.rod(prev, q, 0.0045, 0.0045, Color("33373a"), 8)
+		prev = q
+	lp.rod(Vector3(0, 0.085, 0.03), Vector3(0, 0.118, 0.03), 0.0030, 0.0030, steel, 8)
+	lp.rod(Vector3(0, 0.072, -0.425), Vector3(0, 0.124, -0.425), 0.0024, 0.0020, steel, 8)
+	lp.ball(Vector3(0, 0.125, -0.425), Vector3.ONE * 0.0042, Color("ff8a3a"), 8, 6)
+	if crank:
+		lp.rod(Vector3(-0.045, 0.052, 0.10), Vector3(0.045, 0.052, 0.10), 0.016, 0.016, Color("8d9396"), 14)
+		lp.rod(Vector3(0.045, 0.052, 0.10), Vector3(0.052, 0.100, 0.13), 0.005, 0.005, Color("8d9396"), 8)
+		lp.rod(Vector3(0.052, 0.100, 0.13), Vector3(0.082, 0.100, 0.13), 0.008, 0.008, Color("2a2522"), 10)
+	draw_bolt(lp, Vector3(0, 0.084, -0.06))
+
+static func _sledge(lp: LP) -> void:
+	lp.mat = LP.WOOD
+	var ash := Color("a8814f")
+	lp.tube(Transform3D(), [[-0.20, 0.015, 0.020], [-0.18, 0.018, 0.024], [0.0, 0.0155, 0.020], [0.35, 0.0155, 0.020], [0.60, 0.017, 0.024], [0.70, 0.016, 0.023]], 14, 16, ash,
+		func(p: Vector3, _u: float, _a: float) -> Color: return ash.darkened(0.30 * smoothstep(0.30, 0.10, p.y) + 0.1 * absf(sin(p.x * 300.0))))
+	lp.mat = LP.CLOTH
+	for i in 9:
+		lp.tube(Transform3D(Basis(Vector3.RIGHT, 0.2), Vector3(0, -0.13 + i * 0.019, 0)), [[-0.009, 0.0165, 0.0215], [0.0, 0.0185, 0.0235], [0.009, 0.0165, 0.0215]], 12, 3, Color("5b5f60"))
+	lp.mat = LP.METAL
+	var iron := Color("4a4e51")
+	lp.slab(Vector3(0, 0.66, 0), Vector3(0.068, 0.076, 0.12), iron, 0.012)
+	for s in [-1.0, 1.0]:
+		lp.rod(Vector3(0, 0.66, 0.055 * s), Vector3(0, 0.66, 0.100 * s), 0.040, 0.037, iron.lightened(0.05), 8)
+		lp.rod(Vector3(0, 0.66, 0.100 * s), Vector3(0, 0.66, 0.108 * s), 0.037, 0.030, Color("9aa0a2"), 8)
+	lp.mat = LP.PAINT
+	lp.slab(Vector3(0, 0.66, 0), Vector3(0.0695, 0.030, 0.06), Color("a33a28"), 0.002)
+
+## A fuel tin with an old alarm clock strapped to it.
+static func _bomb(lp: LP, root: Node3D) -> void:
+	lp.mat = LP.PAINT
+	lp.slab(Vector3(0, 0.02, 0), Vector3(0.13, 0.16, 0.10), Color("a8402a"), 0.012)
+	lp.mat = LP.METAL
+	lp.rod(Vector3(0.035, 0.10, 0), Vector3(0.035, 0.122, 0), 0.014, 0.014, Color("c2c8c8"), 12)
+	lp.mat = LP.CLOTH
+	for x in [-0.045, 0.045]:
+		lp.slab(Vector3(x, 0.02, 0), Vector3(0.018, 0.165, 0.106), Color("8b8f8d"), 0.003)
+	lp.mat = LP.METAL
+	lp.rod(Vector3(0, 0.03, 0.05), Vector3(0, 0.03, 0.085), 0.045, 0.045, Color("b8a766"), 24)
+	for s in [-1.0, 1.0]:
+		lp.ball(Vector3(0.025 * s, 0.082, 0.068), Vector3(0.018, 0.014, 0.018), Color("b8a766"), 10, 7)
+	lp.mat = LP.ENAMEL
+	lp.rod(Vector3(0, 0.03, 0.085), Vector3(0, 0.03, 0.0865), 0.039, 0.039, Color("efe8d4"), 24)
+	lp.mat = LP.PLASTIC
+	lp.rod(Vector3(0, 0.03, 0.088), Vector3(0, 0.060, 0.088), 0.0018, 0.0014, Color("1a1b1c"), 6)
+	lp.rod(Vector3(0, 0.03, 0.088), Vector3(0.018, 0.022, 0.088), 0.0022, 0.0016, Color("1a1b1c"), 6)
+	var lamp := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.010
+	sm.height = 0.020
+	lamp.mesh = sm
+	lamp.position = Vector3(-0.035, 0.108, 0)
+	lamp.material_override = LP.glow(Color("ff3a22"), 4.0)
+	root.add_child(lamp)
 
 ## Bolt-action with a timber stock and open sights.
 static func _rifle(lp: LP) -> void:

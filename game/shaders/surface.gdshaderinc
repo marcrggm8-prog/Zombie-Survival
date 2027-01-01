@@ -23,6 +23,8 @@ varying flat int kind;
 varying vec3 world;
 varying float up;
 
+#include "rings.gdshaderinc"
+
 void vertex() {
 	kind = int(COLOR.a * 31.0 + 0.5);
 	COLOR.rgb = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
@@ -136,6 +138,10 @@ void fragment() {
 		shine = mix(shine, 0.5, wet);
 		if (pool > 0.0) {
 			vec2 r = texture(noise_tex, world.xz * 0.9 + gfx_time * 0.11).rg - texture(noise_tex, world.xz * 0.9 - gfx_time * 0.13).rg;
+			float off = length(VERTEX);
+			if (off < 24.0 && gfx_rain > 0.02) {
+				r += drop_rings(world.xz, gfx_time, gfx_rain) * 6.0 * smoothstep(24.0, 12.0, off);
+			}
 			vec3 flat_n = (VIEW_MATRIX * vec4(normalize(vec3(r.x * 0.05 * gfx_rain, 1.0, r.y * 0.05 * gfx_rain)), 0.0)).xyz;
 			n = normalize(mix(n, flat_n, pool));
 			rough = mix(rough, 0.03, pool);
