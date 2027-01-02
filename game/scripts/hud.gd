@@ -9,10 +9,16 @@ const GOALS := [
 	["build", "Build a shelter: press B, place 5 pieces"],
 	["bench", "Build a workbench for the shotgun and Zapper"],
 	["smash", "Smash something for parts: hit a sofa or a bin"],
+	["dig", "Dig a hole: shovel (8). T changes the shape"],
 	["boil", "Keep warm: light a campfire and boil dirty water"],
 	["night", "Survive the first night"],
 	["mod", "Upgrade a weapon at a workbench (Tab)"],
 	["skill", "Level up and pick a skill: press Tab"],
+	["cellar", "Build something down in the ground"],
+	["furnace", "Build a furnace from stone and clay"],
+	["smelt", "Smelt iron: ore is deep down, or in the quarry"],
+	["power", "Put fuel in a generator for lights and fences"],
+	["concrete", "Upgrade a wall twice: metal, then concrete"],
 	["ute", "Get the ute by the servo going again"],
 	["drop", "Reach a supply drop: every second morning"],
 	["fish", "Catch a fish at the dam: make a rod first"],
@@ -39,6 +45,10 @@ var flash: TextureRect
 var build_bar: PanelContainer
 var build_l: Label
 var build_row: HFlowContainer
+var tab_row: HBoxContainer
+var _tab := -1
+var rec_kind := 0
+var rec_tabs: HFlowContainer
 var craft_panel: PanelContainer
 var inv_box: VBoxContainer
 var rec_box: VBoxContainer
@@ -197,8 +207,13 @@ func _ready() -> void:
 	build_row.custom_minimum_size.x = 820
 	build_row.alignment = FlowContainer.ALIGNMENT_CENTER
 	bv.add_child(build_row)
-	for k in Data.PIECE_ORDER:
-		build_row.add_child(UiKit.label(String(Data.PIECES[k].name).split(" (")[0].split(" /")[0], 16))
+	tab_row = HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 26)
+	tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	bv.add_child(tab_row)
+	bv.move_child(tab_row, 0)
+	for t in Data.TABS:
+		tab_row.add_child(UiKit.label(t, 15))
 	build_l = UiKit.label("", 19, UiKit.ACCENT)
 	build_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bv.add_child(build_l)
@@ -394,7 +409,7 @@ func _draw_map() -> void:
 	for i in 4:
 		map.draw_rect(Rect2(_on_map(Vector3(-128 + i * 7.0, 0, 20.0 + 7.0 * (i % 2))), Vector2(12, 6)), Color("f1ead2"))
 		map.draw_rect(Rect2(_on_map(Vector3(-128 + i * 7.0, 0, 20.0 + 7.0 * (i % 2))), Vector2(12, 6)), ink, false, 1.0)
-	for pl in Outskirts.PLACES:
+	for pl in Outskirts.PLACES + Frontier.PLACES:
 		map.draw_string_outline(font, Vector2(pl[1], pl[2]) * k + Vector2(-80, 5), pl[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 14, 5, Color("d9c9a0"))
 		map.draw_string(font, Vector2(pl[1], pl[2]) * k + Vector2(-80, 5), pl[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 14, ink)
 	for i in 4:                                    # compass rose
@@ -545,7 +560,7 @@ func _fill_chest() -> void:
 	if key == _craft_key:
 		return
 	_craft_key = key
-	for side in [[chest_box, c.store, "In the chest", "Take", -1], [bag_box, p.items, "Your bag", "Put", 1]]:
+	for side in [[chest_box, c.store, "In the locker" if c.kind == "locker" else "In the chest", "Take", -1], [bag_box, p.items, "Your bag", "Put", 1]]:
 		var box: VBoxContainer = side[0]
 		for n in box.get_children():
 			n.queue_free()
@@ -554,7 +569,7 @@ func _fill_chest() -> void:
 			box.add_child(UiKit.label("Empty", 18, UiKit.DIM))
 		for id in Data.ITEMS:
 			var n: int = side[1].get(id, 0)
-			if n <= 0 or (side[4] == 1 and id == "hatchet"):
+			if n <= 0 or (side[4] == 1 and id in ["hatchet", "shovel"]):
 				continue
 			var h := HBoxContainer.new()
 			var l := UiKit.label("%s  x%d" % [Data.ITEMS[id].name, n])
@@ -615,7 +630,7 @@ func _fill_upgrades(here: bool) -> void:
 func _fill_craft() -> void:
 	var p := world.me
 	var near := world.nearby(p.global_position)
-	var key := str(p.items) + str(near) + str([p.level, p.xp, p.points, p.skills, p.mods, int(p.armour), p.weapon]) + str(p.cond.values().map(func(v): return int(v / 5.0)))
+	var key := str(p.items) + str(near) + str([p.level, p.xp, p.points, p.skills, p.mods, int(p.armour), p.weapon, rec_kind]) + str(p.cond.values().map(func(v): return int(v / 5.0)))
 	if key == _craft_key:
 		return
 	_craft_key = key
@@ -635,7 +650,7 @@ func _fill_craft() -> void:
 		h.add_child(l)
 		if it.has("use"):
 			h.add_child(UiKit.button("Use", func(): p.use(id)))
-		if id != "hatchet":
+		if not id in ["hatchet", "shovel"]:
 			h.add_child(UiKit.button("Drop" if it.drop == 1 else "Drop %d" % mini(n, it.drop), func():
 				var k := mini(p.count(id), it.drop)
 				if k > 0:
@@ -644,14 +659,25 @@ func _fill_craft() -> void:
 		inv_box.add_child(h)
 	_fill_upgrades(near.workbench)
 	rec_box.add_child(UiKit.label("Craft", 28, UiKit.ACCENT))
+	rec_tabs = HFlowContainer.new()
+	rec_tabs.add_theme_constant_override("h_separation", 6)
+	rec_box.add_child(rec_tabs)
+	for i in Data.KINDS.size():
+		var t := UiKit.button(Data.KINDS[i], func(): rec_kind = i)
+		t.add_theme_font_size_override("font_size", 17)
+		if i == rec_kind:
+			t.add_theme_color_override("font_color", UiKit.ACCENT)
+		rec_tabs.add_child(t)
 	for r in Data.RECIPES:
+		if r.kind != Data.KINDS[rec_kind]:
+			continue
 		var h := HBoxContainer.new()
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_child(UiKit.label(Data.ITEMS[r.out].name + (" x%d" % r.n if r.n > 1 else "")))
 		var here: bool = not r.has("near") or near[r.near]
-		v.add_child(UiKit.label(Data.cost_text(r.cost) + ("" if here else ("   (needs a workbench nearby)" if r.near == "workbench" else "   (needs a lit campfire or stove nearby)")), 16, UiKit.DIM))
+		v.add_child(UiKit.label(Data.cost_text(r.cost) + ("" if here else "   (needs %s nearby)" % Data.STATIONS[r.near]), 16, UiKit.DIM))
 		h.add_child(v)
 		var b := UiKit.button("Craft", func(): p.craft(r))
 		b.disabled = not here or not p.can_pay(r.cost)
@@ -824,11 +850,13 @@ func _process(delta: float) -> void:
 	gun_l.text = Data.ITEMS[p.weapon].name + ("  worn out" if p.condition() < 30.0 else "") + ("  reloading" if p.reload_t > 0.0 else "")
 	ammo_l.text = "" if w.has("melee") else "%d / %d" % [p.mags[p.weapon], p.count(w.ammo)]
 	ammo_l.visible = not w.has("melee")
-	quick_l.text = "Wood %d   Scrap %d   Cloth %d   Electronics %d\n5 Bandage %d   6 Food %d   7 Water %d" % [p.count("wood"), p.count("scrap"), p.count("cloth"), p.count("parts"), p.count("bandage"), p.count("food") + p.count("stew") + p.count("veg") + p.count("grilled_fish") + p.count("berries"), p.count("water") + p.count("tea")]
+	quick_l.text = "Wood %d   Scrap %d   Cloth %d   Electronics %d\n5 Bandage %d   6 Food %d   7 Water %d" % [p.count("wood"), p.count("scrap"), p.count("cloth"), p.count("parts"), p.count("bandage"), p.count("food") + p.count("stew") + p.count("veg") + p.count("grilled_fish") + p.count("berries") + p.count("soup") + p.count("jam") + p.count("damper"), p.count("water") + p.count("tea")]
 	if p.count("molotov") > 0:
 		quick_l.text += "   Q Fire bottle %d" % p.count("molotov")
 	if p.count("bomb") > 0:
 		quick_l.text += "   C Bomb %d" % p.count("bomb")
+	if w.has("dig"):
+		quick_l.text = "Dirt %d   Clay %d   Stone %d\nCoal %d   Iron ore %d   Gold %d" % [p.count("dirt"), p.count("clay"), p.count("stone"), p.count("coal"), p.count("iron_ore"), p.count("gold")]
 	if p.seat == 0:
 		gun_l.text = "The ute"
 		ammo_l.text = "%d km/h" % int(absf(world.ute.speed) * 3.6)
@@ -836,11 +864,20 @@ func _process(delta: float) -> void:
 		quick_l.text = "Fuel %d%%%s" % [ceili(world.ute.fuel), "   Out of fuel! Pour a can in at the back" if world.ute.fuel <= 0.0 else ""]
 	build_bar.visible = p.build_mode
 	if p.build_mode:
-		for i in build_row.get_child_count():
-			(build_row.get_child(i) as Label).add_theme_color_override("font_color", UiKit.ACCENT if i == p.build_i else UiKit.DIM)
 		var k: String = Data.PIECE_ORDER[p.build_i]
+		var tab := p.tab_of()
+		if tab != _tab:
+			_tab = tab
+			for c in build_row.get_children():
+				c.free()
+			for id in Data.TAB_PIECES[tab]:
+				build_row.add_child(UiKit.label(String(Data.PIECES[id].name).split(" (")[0].split(" /")[0], 17))
+			for i in tab_row.get_child_count():
+				(tab_row.get_child(i) as Label).add_theme_color_override("font_color", UiKit.TEXT if i == tab else Color("7d7c72"))
+		for i in build_row.get_child_count():
+			(build_row.get_child(i) as Label).add_theme_color_override("font_color", UiKit.ACCENT if Data.TAB_PIECES[tab][i] == k else UiKit.DIM)
 		var why: String = p.ghost_spec.get("why", "")
-		build_l.text = "%s: %s     %s" % [Data.PIECES[k].name, Data.cost_text(Data.PIECES[k].cost), why if why != "" else "Click to place, R to turn"]
+		build_l.text = "%s: %s     %s" % [Data.PIECES[k].name, Data.cost_text(Data.PIECES[k].cost), why if why != "" else "Click to place, R to turn, T for the next tab"]
 	var ids := world.players.keys().filter(func(i): return i != p.peer)
 	while mates_box.get_child_count() < ids.size():
 		mates_box.add_child(UiKit.label("", 18, UiKit.TEXT, true))

@@ -7,7 +7,7 @@ const WALK := 4.3
 const SPRINT := 6.8
 const CROUCH := 2.2
 const EYE := 1.62
-const FULL_MAGS := {"pistol": 12, "shotgun": 0, "zapper": 0, "rifle": 5, "crossbow": 0}
+const FULL_MAGS := {"pistol": 12, "shotgun": 0, "zapper": 0, "rifle": 5, "crossbow": 0, "nailgun": 0}
 
 var world: Node
 var peer := 1
@@ -80,6 +80,15 @@ var _stats := {}
 var _body_t := 0.0
 var _warm_to := 100.0
 var _by_fire := false
+var pep := 0.0               # seconds of not getting tired
+var trail := PackedVector3Array()      # the way down here, for those who follow
+var mouth := Vector3.ZERO              # where it left the open air
+var dig_mode := 0            # 0 scoop, 1 square, 2 ramp
+var _dig_at := Vector3.INF
+var _dig_n := 0.0
+var _fill_cd := 0.0
+var _ladder: Piece
+const DIG_MODES := ["Scoop", "Square room", "Ramp"]
 
 func setup(p_world: Node, id: int, p_name: String, is_mine: bool, colour: int) -> void:
 	world = p_world
@@ -88,7 +97,7 @@ func setup(p_world: Node, id: int, p_name: String, is_mine: bool, colour: int) -
 	mine = is_mine
 	name = "P%d" % id
 	collision_layer = 2
-	collision_mask = 1 | 8 | 4 | Ute.LAYER if mine else 0
+	collision_mask = 1 | 8 | 4 | World.BARS | Ute.LAYER if mine else 0
 	floor_max_angle = deg_to_rad(50)
 	floor_snap_length = 0.35
 	set_meta("peer", id)
@@ -111,7 +120,7 @@ func setup(p_world: Node, id: int, p_name: String, is_mine: bool, colour: int) -
 		cam = Camera3D.new()
 		cam.fov = 76.0
 		cam.near = 0.03
-		cam.far = 520.0
+		cam.far = 720.0
 		cam.position.y = EYE
 		add_child(cam)
 		cam.current = true
@@ -289,7 +298,7 @@ func learn(id: String) -> void:
 func pack() -> Dictionary:
 	return {"items": items, "mags": mags, "weapon": weapon, "hp": hp, "hunger": hunger, "thirst": thirst, "pos": global_position, "yaw": look.x,
 		"bed": bed, "level": level, "xp": xp, "points": points, "skills": skills, "kills": kills,
-		"warm": warm, "wet": wet, "bleed": bleed, "sick": sick, "armour": armour, "cond": cond, "mods": mods}
+		"warm": warm, "wet": wet, "bleed": bleed, "sick": sick, "armour": armour, "cond": cond, "mods": mods, "pep": pep}
 
 func unpack(d: Dictionary) -> void:
 	items = {}
@@ -297,6 +306,7 @@ func unpack(d: Dictionary) -> void:
 		if Data.ITEMS.has(k):
 			items[k] = d.items[k]
 	items["hatchet"] = 1
+	items["shovel"] = 1
 	mags.merge(d.mags, true)
 	hunger = d.hunger
 	thirst = d.thirst
@@ -312,6 +322,7 @@ func unpack(d: Dictionary) -> void:
 	bleed = d.get("bleed", 0.0)
 	sick = d.get("sick", 0.0)
 	armour = d.get("armour", 0.0)
+	pep = d.get("pep", 0.0)
 	cond = d.get("cond", {}).duplicate()
 	mods = d.get("mods", []).filter(func(m): return Data.MODS.has(m))
 	_stats.clear()
@@ -368,10 +379,10 @@ func equip(id: String) -> void:
 			h2.rotation = Vector3(0.28, -0.42, 0.3)
 			h2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			gun.add_child(h2)
-		elif id == "sledge":
+		elif id in ["sledge", "shovel", "pickaxe", "spear", "axe"]:
 			var h2 := WeaponArt.hand(Color("d9a583"), Color("c8662e"), 0.6)
 			h2.position = Vector3(-0.005, 0.20, 0.02)
-			h2.rotation = Vector3(0.1, -0.5, 0.1)
+			h2.rotation = Vector3({"shovel": 1.25, "spear": 1.35}.get(id, 0.1), -0.5, 0.1)
 			h2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			gun.add_child(h2)
 		_view_layer(gun)
@@ -418,7 +429,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if downed or not e.is_pressed() or e.is_echo():
 		return
-	for i in 4:
+	for i in Data.SLOTS.size():
 		if e.is_action("slot%d" % (i + 1)):
 			if build_mode:
 				toggle_build()
@@ -444,6 +455,15 @@ func _unhandled_input(e: InputEvent) -> void:
 		Game.play("click", -8.0)
 	elif e.is_action("build") and seat < 0:
 		toggle_build()
+	elif e.is_action("mode") and seat < 0:
+		if build_mode:
+			build_tab(1)
+		elif Data.WEAPON[weapon].has("dig"):
+			dig_mode = (dig_mode + 1) % 3
+			ghost.visible = false
+			ghost_key = ""
+			Game.play("click", -10.0)
+			world.hud.toast("Digging: " + DIG_MODES[dig_mode], 1.5)
 	elif e.is_action("reload"):
 		if build_mode:
 			build_rot = (build_rot + 1) % 4
@@ -452,13 +472,14 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action("bandage"):
 		use("medkit" if count("medkit") > 0 and (count("bandage") == 0 or hp < 40.0) else "bandage")
 	elif e.is_action("eat"):
-		_first(["stew", "grilled_fish", "veg", "food", "berries"], "food")
+		_first(["damper", "stew", "soup", "grilled_fish", "jam", "veg", "food", "berries"], "food")
 	elif e.is_action("drink"):
 		_first(["tea", "water"] if warm < 45.0 or sick > 0.0 else ["water", "tea"], "water")
 	elif e.is_action("wheel_up") or e.is_action("wheel_down"):
 		var d := -1 if e.is_action("wheel_up") else 1
 		if build_mode:
-			build_i = posmod(build_i + d, Data.PIECE_ORDER.size())
+			var tab: Array = Data.TAB_PIECES[tab_of()]
+			build_i = Data.PIECE_ORDER.find(tab[posmod(tab.find(Data.PIECE_ORDER[build_i]) + d, tab.size())])
 		else:
 			var i := Data.WEAPONS.find(weapon)
 			for k in Data.WEAPONS.size():
@@ -473,6 +494,17 @@ func _unhandled_input(e: InputEvent) -> void:
 			world.rpc_id(1, "req_dismantle", look_at_info.pid)
 	elif build_mode and e.is_action("fire"):
 		try_place()
+
+func tab_of() -> int:
+	for i in Data.TAB_PIECES.size():
+		if Data.PIECE_ORDER[build_i] in Data.TAB_PIECES[i]:
+			return i
+	return 0
+
+func build_tab(d: int) -> void:
+	var i := posmod(tab_of() + d, Data.TABS.size())
+	build_i = Data.PIECE_ORDER.find(Data.TAB_PIECES[i][0])
+	Game.play("click", -12.0)
 
 func _first(list: Array, otherwise: String) -> void:
 	for id in list:
@@ -539,6 +571,10 @@ func use(id: String) -> bool:
 	hunger = minf(100.0, hunger + u.get("hunger", 0))
 	thirst = minf(100.0, thirst + u.get("thirst", 0))
 	warm = minf(100.0, warm + u.get("warm", 0))
+	if u.has("pep"):
+		pep = u.pep
+		stamina = 100.0
+		world.hud.toast("You could run all day", 3.0)
 	if u.has("armour"):
 		armour = u.armour
 		world.hud.toast("You put the vest on")
@@ -554,7 +590,7 @@ func use(id: String) -> bool:
 
 func craft(r: Dictionary) -> bool:
 	if r.has("near") and not world.nearby(global_position)[r.near]:
-		world.hud.toast("Stand near a workbench" if r.near == "workbench" else "Stand near a burning campfire or stove")
+		world.hud.toast("Stand near " + Data.STATIONS[r.near])
 		return false
 	if not can_pay(r.cost):
 		world.hud.toast("You need " + Data.cost_text(r.cost))
@@ -567,6 +603,8 @@ func craft(r: Dictionary) -> bool:
 	Game.play("craft", -4.0)
 	world.hud.toast("Made %s%s" % [Data.ITEMS[r.out].name, " x%d" % r.n if r.n > 1 else ""])
 	world.progress("craft")
+	if r.near == "furnace" if r.has("near") else false:
+		world.progress("smelt")
 	if r.out == "water":
 		world.progress("boil")
 	return true
@@ -632,7 +670,7 @@ func _physics_process(delta: float) -> void:
 		shape.position.y = 0.6 if crouching else 0.875
 	sprinting = Input.is_action_pressed("sprint") and wish.y < -0.3 and not crouching and stamina > 1.0 and not frozen and not Input.is_action_pressed("aim")
 	var starving := hunger <= 0.0 or thirst <= 0.0
-	stamina = clampf(stamina + delta * (-14.0 / (1.0 + skill("fit")) if sprinting else (9.0 if starving or warm < 30.0 or sick > 0.0 else 18.0)), 0.0, 100.0)
+	stamina = clampf(stamina + delta * (-14.0 * (0.25 if pep > 0.0 else 1.0) / (1.0 + skill("fit")) if sprinting else (9.0 if starving or warm < 30.0 or sick > 0.0 else 18.0)), 0.0, 100.0)
 	var sp := CROUCH if crouching else (SPRINT * (1.0 + 0.18 * skill("fit")) if sprinting else WALK)
 	if world.wire_at(global_position):
 		sp *= 0.45
@@ -647,8 +685,9 @@ func _physics_process(delta: float) -> void:
 			stamina -= 8.0
 	else:
 		velocity.y -= 18.0 * delta
+	_climb(wish)
 	move_and_slide()
-	if global_position.y < -5.0:
+	if global_position.y < Dig.Y0:
 		global_position = world.town.spawn_point
 	shown_speed = Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and shown_speed > 1.0:
@@ -657,6 +696,46 @@ func _physics_process(delta: float) -> void:
 			step_acc = 0.0
 			Game.play("step", -16.0 if crouching else (-7.0 if sprinting else -11.0))
 	_work_gun(delta, frozen)
+
+## Walk into a ladder to go up it, look down to go down it, let go of the keys to hang on.
+func _climb(wish: Vector2) -> void:
+	_ladder = world.ladder_at(global_position)
+	if _ladder == null or velocity.y > 5.0:
+		return
+	var at: Vector3 = _ladder.global_transform.affine_inverse() * global_position
+	var into := (_ladder.global_basis.inverse() * (transform.basis * Vector3(wish.x, 0, wish.y))).z
+	if is_on_floor() and at.y < 0.25 and into > -0.3:
+		return
+	var v := 0.0
+	if wish.y != 0.0:
+		v = -signf(wish.y) * Data.LADDER_SPEED
+		if look.y < -0.55 and at.y > 0.15:
+			v = -v
+	if v > 0.0 and at.y > 3.25:        # at the top: step off
+		v = 0.6
+	elif v != 0.0:
+		velocity.x *= 0.35
+		velocity.z *= 0.35
+	if not is_on_floor() or v > 0.0 or at.y > 0.3:
+		velocity.y = v
+
+## Remembers the way in from the open air, without the loops.
+func leave_trail(dig: Dig) -> void:
+	var at := global_position
+	if at.y > -0.5 or dig.tiles.is_empty():
+		mouth = at
+		trail.clear()
+		return
+	if trail.is_empty():
+		trail.append(mouth)
+	if trail[-1].distance_to(at) < 0.9:
+		return
+	for i in trail.size():
+		if trail[i].distance_to(at) < 0.8:
+			trail.resize(i + 1)
+			return
+	if trail.size() < 400:
+		trail.append(at)
 
 ## In the ute: carried along, and looking around turns with it.
 func _ride(delta: float, frozen: bool) -> void:
@@ -673,6 +752,9 @@ func _ride(delta: float, frozen: bool) -> void:
 
 func _work_gun(delta: float, frozen: bool) -> void:
 	cooldown -= delta
+	_fill_cd -= delta
+	if not frozen and not build_mode and _fill_cd <= 0.0 and Input.is_action_pressed("aim") and Data.WEAPON[weapon].has("dig"):
+		fill_in()
 	if reload_t > 0.0:
 		reload_t -= delta
 		if reload_t <= 0.0:
@@ -686,6 +768,7 @@ func _head_room() -> bool:
 func _needs(delta: float) -> void:
 	if dead:
 		return
+	pep = maxf(0.0, pep - delta)
 	var normal: bool = world.options.needs == "normal"
 	var slow := 1.0 - 0.4 * skill("medic")
 	hunger = maxf(0.0, hunger - slow * delta * (100.0 / 720.0 if normal else 100.0 / 1800.0))
@@ -748,6 +831,8 @@ func hurt(dmg: float, from: Vector3) -> void:
 		dmg *= 0.65
 		if armour == 0.0:
 			world.hud.toast("Your vest is in shreds")
+	if count("hardhat"):
+		dmg *= 0.88
 	var easy: bool = world.options.needs != "normal"
 	if dmg >= (6.0 if armour > 0.0 else 9.0) and randf() < (0.10 if easy else 0.18) and world.bitten(from):
 		if bleed <= 0.0:
@@ -776,7 +861,9 @@ func fire() -> void:
 		if stamina < 6.0:
 			cooldown = 0.2
 			return
-		stamina -= 6.0
+		if w.has("dig") and count("gloves"):
+			cooldown *= 0.72
+		stamina -= (6.0 if not w.has("dig") else 2.5) * (0.3 if pep > 0.0 else 1.0)
 		swing_t = 1.0
 		Game.play("swing", -6.0)
 		world.rpc("fx_swing", peer)
@@ -857,11 +944,12 @@ func _melee_hit() -> void:
 			return
 		if hit.has("hid"):
 			_wear()
-			if weapon == "bat" or weapon == "sledge" and world.harvest[hit.hid].spec.kind == "tree":
+			var tree: bool = world.harvest[hit.hid].spec.kind == "tree"
+			if not weapon in (["hatchet", "axe"] if tree else ["hatchet", "axe", "sledge", "pickaxe"]):
 				Game.play("bat", -6.0)
 				world.hud.toast("The hatchet is the tool for that (1)")
 				return
-			world.rpc_id(1, "req_harvest", hit.hid, hit.pos)
+			world.rpc_id(1, "req_harvest", hit.hid, hit.pos, w.get("chop", 1) if tree else 1)
 			return
 		if hit.has("prop"):
 			_wear()
@@ -875,9 +963,110 @@ func _melee_hit() -> void:
 			world.rpc_id(1, "req_wall", hit.wid, w.wall * worn(), hit.pos)
 			world.rpc_id(1, "req_noise", hit.pos, 14.0)
 			return
+		if hit.has("dirt") and off == 0.0 and w.has("dig"):
+			dig_here(hit.pos, hit.normal, w)
+			return
 		if hit.has("solid") and off == 0.0:
 			Game.play("thud", -8.0)
 			return
+
+## The hole this swing is working on: [shape, numbers, how many swings more than a scoop it takes]
+func dig_plan(at: Vector3, normal: Vector3) -> Array:
+	match dig_mode:
+		1:
+			var c := ((at - normal * 0.35) / 1.5).floor() * 1.5
+			return [Dig.BOX, PackedFloat32Array([c.x, c.y, c.z, c.x + 1.5, c.y + 1.5, c.z + 1.5]), 1]
+		2:
+			var turn := posmod(roundi(look.x / (PI / 2)), 4)
+			var f := Basis(Vector3.UP, turn * PI / 2) * Vector3.FORWARD
+			var near := global_position + f * 2.0
+			var c := Vector3(floorf(near.x / 3.0) * 3.0 + 1.5, roundf(global_position.y / 3.0) * 3.0, floorf(near.z / 3.0) * 3.0 + 1.5) - f * 1.5
+			if look.y < 0.05:        # looking down: it goes down from here
+				c += f * 6.0 + Vector3.DOWN * 3.0
+				turn = (turn + 2) % 4
+			return [Dig.RAMP, PackedFloat32Array([c.x, c.y, c.z, turn]), 5]
+	var r := 1.15 if stats().has("big") else 0.95
+	var p := at - normal * 0.25
+	return [Dig.BALL, PackedFloat32Array([p.x, p.y, p.z, r]), 1]
+
+func dig_here(at: Vector3, normal: Vector3, w: Dictionary) -> void:
+	var plan := dig_plan(at, normal)
+	var why: String = world.dig_why(false, plan[0], plan[1])
+	if why != "":
+		Game.play("thud", -8.0)
+		world.hud.toast(why, 2.0)
+		return
+	_wear()
+	var key := Dig.bounds(plan[0], plan[1]).get_center()
+	if key.distance_to(_dig_at) > (1.1 if plan[0] == Dig.BALL else 0.2):
+		_dig_at = key
+		_dig_n = 0.0
+	_dig_n += 1.0
+	var what := Dig.soil(at - normal * 0.3)
+	Game.play("step" if what in ["dirt", "clay"] else "clang", -4.0 if what in ["dirt", "clay"] else -9.0)
+	world.burst(at, Dig.SOIL[what], 5, 1.8)
+	if _dig_n >= w.dig[what] * plan[2]:
+		_dig_at = Vector3.INF
+		world.rpc_id(1, "req_dig", false, plan[0], plan[1], 0)
+		world.progress("dig")
+
+## Right click with a shovel: pile earth up again.
+func fill_in() -> void:
+	_fill_cd = 0.45
+	var hit: Dictionary = world.shoot_ray(cam.global_position, aim_dir(), 4.2, self)
+	if not hit.has("dirt"):
+		return
+	var q := PackedFloat32Array([hit.pos.x + hit.normal.x * 0.1, hit.pos.y + hit.normal.y * 0.1, hit.pos.z + hit.normal.z * 0.1, 0.85])
+	var shape_ := Dig.BALL
+	if dig_mode == 1:
+		var c: Vector3 = ((hit.pos + hit.normal * 0.35) / 1.5).floor() * 1.5
+		q = PackedFloat32Array([c.x, c.y, c.z, c.x + 1.5, c.y + 1.5, c.z + 1.5])
+		shape_ = Dig.BOX
+	if count("dirt") < 3:
+		world.hud.toast("You need 3 dirt to pile up. Dig some first", 2.0)
+		_fill_cd = 1.0
+		return
+	var why: String = world.dig_why(true, shape_, q)
+	if why != "":
+		world.hud.toast(why, 2.0)
+		_fill_cd = 0.8
+		return
+	add("dirt", -3)
+	swing_t = 0.7
+	world.rpc("fx_swing", peer)
+	world.rpc_id(1, "req_dig", true, shape_, q, 3)
+
+## What the screen says when you look at the ground, and the outline of what you would dig.
+func look_dirt(h: Dictionary) -> Dictionary:
+	if build_mode or not Data.WEAPON[weapon].has("dig"):
+		return {}
+	var what := Dig.soil(h.position - h.normal * 0.3)
+	var n: int = stats().dig[what]
+	var names := {"dirt": "dirt", "clay": "clay", "stone": "stone", "coal": "COAL", "iron_ore": "IRON ORE", "gold": "GOLD"}
+	return {"text": "%s: %s%s     T  Change     Right click  Pile up" % [DIG_MODES[dig_mode], names[what], "" if n < 3 else ("   (slow going, use a pickaxe)" if weapon == "shovel" else "")], "dirt": [h.position, h.normal]}
+
+func _dig_ghost() -> void:
+	var on: bool = dig_mode > 0 and look_at_info.has("dirt")
+	ghost.visible = on
+	if not on:
+		return
+	var plan := dig_plan(look_at_info.dirt[0], look_at_info.dirt[1])
+	var key := "dig%d" % plan[0]
+	if ghost_key != key:
+		ghost_key = key
+		for c in ghost.get_children():
+			c.queue_free()
+		var lp := LP.new(2)
+		if plan[0] == Dig.BOX:
+			lp.box(Vector3.ONE * 0.75, Vector3.ONE * 1.5, Color.WHITE)
+		else:
+			for i in 6:
+				lp.box(Vector3(0, 0.25 + i * 0.5, -0.5 - i), Vector3(3.0, 0.06, 1.0), Color.WHITE)
+				for s in [-1.47, 1.47]:
+					lp.box(Vector3(s, 1.45 + i * 0.5, -0.5 - i), Vector3(0.06, 2.4, 1.0), Color.WHITE)
+		ghost.mesh = lp.mesh()
+	ghost.global_transform = Transform3D(Basis(Vector3.UP, plan[1][3] * PI / 2 if plan[0] == Dig.RAMP else 0.0), Vector3(plan[1][0], plan[1][1], plan[1][2]))
+	ghost_mat.albedo_color = Color(0.95, 0.80, 0.45, 0.20) if world.dig_why(false, plan[0], plan[1]) == "" else Color(1.0, 0.35, 0.25, 0.25)
 
 func _process(delta: float) -> void:
 	if not mine:
@@ -912,18 +1101,31 @@ func _process(delta: float) -> void:
 	_scan(delta)
 	if build_mode:
 		_update_ghost()
+	elif Data.WEAPON[weapon].has("dig"):
+		_dig_ghost()
+	elif ghost.visible:
+		ghost.visible = false
 
 func _pose_gun(k: float, aiming := false) -> void:
 	if not gun:
 		return
 	var p := Vector3(0.2, -0.2, -0.42)
 	var r := Vector3.ZERO
-	if weapon in ["hatchet", "bat", "sledge"]:
+	if Data.WEAPON[weapon].has("melee"):
 		p = Vector3(0.28, -0.26, -0.45)
 		r = Vector3(-0.35, 0.25, -0.15)
 		var s := sin(swing_t * PI)
 		p += Vector3(-0.22, 0.02, -0.16) * s
 		r += Vector3(-1.0, 0.5, 0.5) * s
+		if weapon == "spear":
+			p = Vector3(0.24, -0.20, -0.25) + Vector3(-0.10, 0.06, -0.62) * s
+			r = Vector3(-1.38, 0.06, 0.0)
+		elif weapon == "shovel":
+			p = Vector3(0.22, -0.30, -0.36) + Vector3(-0.10, -0.06, -0.30) * s
+			r = Vector3(-1.05, 0.22, 0.0) + Vector3(-0.75, 0.0, 0.25) * s
+		elif weapon in ["pickaxe", "axe"]:
+			p += Vector3(-0.06, -0.08, 0.02)
+			r.x += 0.50 * sin(clampf(swing_t * 1.6 - 0.6, 0.0, 1.0) * PI)
 		if weapon == "sledge":
 			p += Vector3(-0.06, -0.06, 0.02)
 			r.x += 0.55 * sin(clampf(swing_t * 1.6 - 0.6, 0.0, 1.0) * PI)
@@ -932,7 +1134,7 @@ func _pose_gun(k: float, aiming := false) -> void:
 	if swing_t > 0.0 and not Data.WEAPON[weapon].has("melee"):      # throwing a bottle
 		p += Vector3(-0.05, -0.22, 0.05) * sin(swing_t * PI)
 	if aiming:
-		p = {"pistol": Vector3(0, -0.098, -0.4), "shotgun": Vector3(0, -0.135, -0.3), "zapper": Vector3(0, -0.2, -0.36), "rifle": Vector3(0, -0.135, -0.3), "crossbow": Vector3(0, -0.125, -0.3)}.get(weapon, p)
+		p = {"pistol": Vector3(0, -0.098, -0.4), "shotgun": Vector3(0, -0.135, -0.3), "zapper": Vector3(0, -0.2, -0.36), "rifle": Vector3(0, -0.135, -0.3), "crossbow": Vector3(0, -0.125, -0.3), "nailgun": Vector3(0, -0.11, -0.4)}.get(weapon, p)
 	if sprinting:
 		r += Vector3(-0.45, 0.5, 0.0)
 		p += Vector3(0, -0.04, 0)
@@ -979,7 +1181,16 @@ func _update_ghost() -> void:
 	var kind: String = Data.PIECE_ORDER[build_i]
 	if ghost_key != kind:
 		ghost_key = kind
-		ghost.mesh = Piece.make_mesh(kind, false)
+		ghost.mesh = Piece.make_mesh(kind, 0)
+		for c in ghost.get_children():
+			c.queue_free()
+		if kind in Data.DOORS:
+			var l := MeshInstance3D.new()
+			l.mesh = Piece.leaf_mesh(0) if kind == "door" else PieceArt.leaf(kind, 0)
+			l.position = {"door": Vector3(0.8, 0.02, 0), "gate": Vector3(0.14, 0, 0), "hatch": Vector3(0, 0.08, -1.46)}[kind]
+			l.material_override = ghost_mat
+			l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ghost.add_child(l)
 	ghost_spec = world.aim_piece(self, kind)
 	ghost.visible = alive()
 	ghost.global_transform = Piece.place_xform(kind, ghost_spec.x, ghost_spec.l, ghost_spec.z, ghost_spec.r)
@@ -1011,8 +1222,11 @@ func _upgrade() -> void:
 		else:
 			world.hud.toast("Repair needs " + Data.cost_text(Data.REPAIR_COST))
 	elif p.can_metal():
-		if can_pay(Data.METAL_COST):
-			pay(Data.METAL_COST)
+		var next: Dictionary = Data.GRADES[p.metal + 1]
+		if can_pay(next.cost):
+			pay(next.cost)
 			world.rpc_id(1, "req_upgrade", p.pid, true)
+			if p.metal == 1:
+				world.progress("concrete")
 		else:
-			world.hud.toast("Metal upgrade needs " + Data.cost_text(Data.METAL_COST))
+			world.hud.toast("Upgrading to %s needs %s" % [next.name, Data.cost_text(next.cost)])

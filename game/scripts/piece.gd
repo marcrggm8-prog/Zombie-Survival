@@ -9,7 +9,9 @@ var level := 0
 var gx := 0
 var gz := 0
 var rot := 0        # wall: 0 along x, 1 along z. object: quarter turns
-var metal := false
+var metal := 0         # 0 wood, 1 metal, 2 concrete
+var flat := false      # floors, trapdoors and roofs: nobody bumps into them
+var powered := false
 var hp := 100.0
 var max_hp := 100.0
 var is_open := false
@@ -32,21 +34,28 @@ static func place_xform(p_kind: String, x: int, lvl: int, z: int, r: int) -> Tra
 	var o := Vector3(x * Data.CELL, lvl * Data.CELL, z * Data.CELL)
 	match Data.PIECES[p_kind].slot:
 		"w": return BuildKit.edge_xform(o, r)
-		"f": return Transform3D(Basis(), o + Vector3(1.5, 0, 1.5))
+		"f": return Transform3D(Basis(Vector3.UP, r * PI / 2), o + Vector3(1.5, 0, 1.5))
 	return Transform3D(Basis(Vector3.UP, r * PI / 2), o + Vector3(1.5, 0.1 if lvl > 0 else 0.0, 1.5))
 
-static func make_mesh(p_kind: String, is_metal: bool) -> ArrayMesh:
+static func make_mesh(p_kind: String, grade: int) -> ArrayMesh:
+	var is_metal := grade > 0
 	var lp := LP.new(p_kind.hash() % 5000)
 	var wood := Color("a07a4c") if not is_metal else Color("7f8a8e")
 	var trim := Color("6f5233") if not is_metal else Color("565f63")
 	var I := Transform3D()
 	lp.mat = LP.METAL if is_metal else LP.WOOD
+	if grade > 1:
+		wood = Color("9b968b")
+		trim = Color("6f6c66")
+		lp.mat = LP.CONCRETE
+	if PieceArt.draw(lp, p_kind, grade, wood, trim):
+		return lp.mesh()
 	match p_kind:
 		"wall", "window", "door":
-			BuildKit.draw_wall(lp, I, p_kind, wood, trim, 0.3 if not is_metal else 0.6)
+			BuildKit.draw_wall(lp, I, p_kind, wood, trim, [0.3, 0.6, 1.5][grade])
 			for x in [0.07, 2.93]:
 				lp.box(Vector3(x, 1.5, 0), Vector3(0.14, 3.0, 0.26), trim)
-			if p_kind == "wall":
+			if p_kind == "wall" and grade < 2:
 				lp.box(Vector3(1.5, 1.5, 0), Vector3(3.35, 0.13, 0.25), trim, Basis(Vector3.BACK, 0.72))
 			if is_metal:
 				for x in [0.35, 2.65]:
@@ -247,7 +256,8 @@ static func make_mesh(p_kind: String, is_metal: bool) -> ArrayMesh:
 			lp.box(Vector3(0.35, 0.18, 0.2), Vector3(0.42, 0.34, 0.3), Color("a33a28"))
 	return lp.mesh()
 
-static func leaf_mesh(is_metal: bool) -> ArrayMesh:
+static func leaf_mesh(grade: int) -> ArrayMesh:
+	var is_metal := grade > 0
 	var lp := LP.new(42)
 	lp.mat = LP.METAL if is_metal else LP.WOOD
 	var col := Color("7d5a38") if not is_metal else Color("6d777b")
@@ -258,8 +268,9 @@ static func leaf_mesh(is_metal: bool) -> ArrayMesh:
 	lp.box(Vector3(1.22, 1.05, 0), Vector3(0.06, 0.16, 0.2), Color("b8a766"))
 	return lp.mesh()
 
-func setup(p_kind: String, x: int, lvl: int, z: int, r: int, is_metal: bool) -> void:
+func setup(p_kind: String, x: int, lvl: int, z: int, r: int, grade: int) -> void:
 	kind = p_kind
+	flat = Data.PIECES[kind].slot == "f"
 	gx = x
 	level = lvl
 	gz = z
@@ -273,7 +284,7 @@ func setup(p_kind: String, x: int, lvl: int, z: int, r: int, is_metal: bool) -> 
 	_visual = MeshInstance3D.new()
 	add_child(_visual)
 	match kind:
-		"wall", "window", "door", "lowwall":
+		"wall", "window", "door", "lowwall", "arch", "fence":
 			for b in BuildKit.wall_boxes(kind):
 				BuildKit.add_box_shape(self, Transform3D(), b[0], b[1])
 		"floor":
@@ -341,16 +352,40 @@ func setup(p_kind: String, x: int, lvl: int, z: int, r: int, is_metal: bool) -> 
 		leaf.position = Vector3(0.8, 0.02, 0)
 		add_child(leaf)
 		_leaf_shape = BuildKit.add_box_shape(self, Transform3D(), Vector3(1.5, 1.1, 0), Vector3(1.4, 2.2, 0.12))
-	if kind in ["campfire", "stove", "lantern"]:
+	for b in PieceArt.SOLID.get(kind, []):
+		BuildKit.add_box_shape(self, Transform3D(), b[0], b[1])
+	for b in PieceArt.BARRED.get(kind, []):
+		_also(World.BARS, b)
+	for b in PieceArt.TOUCH.get(kind, []):
+		_also(16, b)
+	match kind:
+		"roof":
+			BuildKit.add_box_shape(self, Transform3D(Basis(Vector3.RIGHT, atan(0.5)), Vector3(0, 0.78, 0)), Vector3.ZERO, Vector3(3.0, 0.1, 3.36))
+		"gate":
+			leaf = MeshInstance3D.new()
+			leaf.position = Vector3(0.14, 0.0, 0)
+			add_child(leaf)
+			_leaf_shape = BuildKit.add_box_shape(self, Transform3D(), Vector3(1.5, 1.2, 0), Vector3(2.7, 2.4, 0.14))
+		"hatch":
+			leaf = MeshInstance3D.new()
+			leaf.position = Vector3(0, 0.08, -1.46)
+			add_child(leaf)
+			_leaf_shape = BuildKit.add_box_shape(self, Transform3D(), Vector3(0, 0.05, -0.84), Vector3(1.4, 0.1, 1.28))
+		"lamp", "pump", "generator", "flame_trap", "efence":
+			_part = PieceArt.extra(kind)
+			add_child(_part)
+			if kind == "generator" and Gfx.screen:
+				_hiss = _loop_sound("engine", -9.0, 30.0)
+	if kind in ["campfire", "stove", "lantern", "furnace"]:
 		var l := OmniLight3D.new()
 		l.light_color = Color("ffb061") if kind == "lantern" else Color("ff9a48")
 		l.light_energy = 1.9
-		l.omni_range = {"campfire": 12.0, "stove": 8.0, "lantern": 9.0}[kind]
+		l.omni_range = {"campfire": 12.0, "stove": 8.0, "lantern": 9.0, "furnace": 9.0}[kind]
 		l.shadow_enabled = kind == "campfire"
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 80.0
 		l.light_volumetric_fog_energy = 0.45
-		l.position = {"campfire": Vector3(0.05, 0.5, 0.2), "stove": Vector3(0, 0.55, 0.62), "lantern": Vector3(0.28, 1.6, 0)}[kind]
+		l.position = {"campfire": Vector3(0.05, 0.5, 0.2), "stove": Vector3(0, 0.55, 0.62), "lantern": Vector3(0.28, 1.6, 0), "furnace": Vector3(0, 0.6, 0.85)}[kind]
 		l.name = "Light"
 		add_child(l)
 		if kind == "lantern":
@@ -373,12 +408,12 @@ func setup(p_kind: String, x: int, lvl: int, z: int, r: int, is_metal: bool) -> 
 			else:
 				for i in 2:
 					var f := Marks.flame(0.34, 0.34, i * 0.4)
-					f.position = Vector3(-0.09 + i * 0.18, 0.35, 0.30)
+					f.position = Vector3(-0.09 + i * 0.18, 0.35, 0.30 if kind == "stove" else 0.50)
 					_part.add_child(f)
 			# embers underneath
 			var em := LP.new(8)
 			for i in 9:
-				em.ball(Vector3(cos(i * 2.4) * 0.06 * sqrt(i), 0.07, sin(i * 2.4) * 0.06 * sqrt(i)) * (1.0 if kind == "campfire" else 0.8) + (Vector3.ZERO if kind == "campfire" else Vector3(0, 0.27, 0.16)), Vector3(0.05, 0.03, 0.05), Color.WHITE, 7, 5)
+				em.ball(Vector3(cos(i * 2.4) * 0.06 * sqrt(i), 0.07, sin(i * 2.4) * 0.06 * sqrt(i)) * (1.0 if kind == "campfire" else 0.8) + (Vector3.ZERO if kind == "campfire" else Vector3(0, 0.27, 0.16 if kind == "stove" else 0.42)), Vector3(0.05, 0.03, 0.05), Color.WHITE, 7, 5)
 			var eg := MeshInstance3D.new()
 			eg.mesh = em.mesh()
 			eg.material_override = LP.glow(Color("ff5a1e"), 2.2)
@@ -394,8 +429,42 @@ func setup(p_kind: String, x: int, lvl: int, z: int, r: int, is_metal: bool) -> 
 				_hiss.max_distance = 18.0
 				_hiss.autoplay = true
 				add_child(_hiss)
-	set_metal(is_metal)
+	set_metal(grade)
 	set_num(0.0)
+	set_power(false)
+
+## A second body on its own layer: bars that stop people but not bullets, or something only there to be looked at.
+func _also(layer: int, b: Array) -> void:
+	var s: StaticBody3D = get_node_or_null("L%d" % layer)
+	if s == null:
+		s = StaticBody3D.new()
+		s.name = "L%d" % layer
+		s.collision_layer = layer
+		s.collision_mask = 0
+		s.set_meta("pid", pid)
+		add_child(s)
+	BuildKit.add_box_shape(s, Transform3D(), b[0], b[1])
+
+func _loop_sound(what: String, db: float, far: float) -> AudioStreamPlayer3D:
+	var a := AudioStreamPlayer3D.new()
+	var st := (Game.stream(what) as AudioStreamWAV).duplicate() as AudioStreamWAV
+	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	st.loop_end = int(st.get_length() * st.mix_rate)
+	a.stream = st
+	a.volume_db = db
+	a.max_distance = far
+	a.autoplay = true
+	add_child(a)
+	return a
+
+func set_power(on: bool) -> void:
+	if not kind in Data.POWERED or _part == null or on == powered and has_meta("lit"):
+		return
+	powered = on
+	set_meta("lit", true)
+	var l := _part.get_node_or_null("On") as Node3D
+	if l:
+		l.visible = on
 
 ## The barrels, and the box of rounds that feeds them.
 static func _turret_head() -> Node3D:
@@ -457,7 +526,9 @@ static func _plants() -> Node3D:
 
 func set_num(v: float) -> void:
 	num = v
-	if kind in ["campfire", "stove"] and _part:
+	if kind == "generator" and _hiss:
+		_hiss.stream_paused = v <= 0.0
+	if kind in Data.FIRES and _part:
 		_part.visible = v > 0.0
 		($Light as OmniLight3D).visible = v > 0.0
 		if _hiss:
@@ -479,24 +550,25 @@ func turn_to(at: Vector3) -> Vector3:
 func middle() -> Vector3:
 	return global_transform * Vector3(1.5 if pid.begins_with("w") else 0.0, 0.0, 0)
 
-func set_metal(on: bool) -> void:
-	metal = on
-	max_hp = Data.PIECES[kind].hp * (Data.METAL_HP if on else 1.0)
+func set_metal(on: int) -> void:
+	metal = clampi(on, 0, 2)
+	max_hp = Data.PIECES[kind].hp * Data.GRADES[metal].hp
 	hp = max_hp
 	_visual.mesh = make_mesh(kind, on)
 	if leaf:
-		(leaf as MeshInstance3D).mesh = leaf_mesh(on)
+		(leaf as MeshInstance3D).mesh = leaf_mesh(on) if kind == "door" else PieceArt.leaf(kind, on)
 
 func set_open(on: bool, instant := false) -> void:
 	is_open = on
 	if not leaf:
 		return
 	_leaf_shape.set_deferred("disabled", on)
-	var target := -1.75 if on else 0.0
+	var target := (-1.75 if kind != "hatch" else -1.75) if on else 0.0
+	var axis := "rotation:y" if kind != "hatch" else "rotation:x"
 	if instant:
-		leaf.rotation.y = target
+		leaf.set_indexed(axis, target)
 	else:
-		create_tween().tween_property(leaf, "rotation:y", target, 0.25)
+		create_tween().tween_property(leaf, axis, target, 0.25 if kind == "door" else 0.5)
 
 func shake() -> void:
 	var t := create_tween()
@@ -504,14 +576,17 @@ func shake() -> void:
 	t.tween_property(_visual, "position", Vector3.ZERO, 0.1)
 
 func can_metal() -> bool:
-	return not metal and kind in ["wall", "door", "window", "floor", "stairs"]
+	return metal < 2 and kind in Data.GRADED
 
 func _process(_d: float) -> void:
-	if kind in ["campfire", "stove"]:
+	if kind in Data.FIRES:
 		var t := Time.get_ticks_msec() * 0.001
 		var k := 0.85 + 0.12 * sin(t * 11.0) + 0.08 * sin(t * 27.0)
 		($Light as OmniLight3D).light_energy = (2.8 if kind == "campfire" else 2.0) * k * clampf(0.45 + num * 0.2, 0.0, 1.0)
 		_part.scale = Vector3.ONE * clampf(0.55 + num * 0.09, 0.6, 1.0)
+	elif kind == "pump" and _part:
+		if powered and is_visible_in_tree():
+			_part.get_node("Beam").rotation.x = sin(Time.get_ticks_msec() * 0.003) * 0.28
 	elif kind == "flood":
 		var w := get_parent() as World
 		_part.visible = w == null or Data.is_night(w.clock) or w.clock > 18.5
@@ -520,14 +595,13 @@ func _process(_d: float) -> void:
 
 ## What could hold this piece up: [[slot id, extra reach used], ...]
 func supports() -> Array:
-	if level == 0:
-		return []
 	var s := Data.PIECES[kind].slot as String
 	var l := level
 	if s == "f":
 		var out := []
 		for e in [[gx, gz, 0], [gx, gz + 1, 0], [gx, gz, 1], [gx + 1, gz, 1]]:
 			out.append(["w:%d:%d:%d:%d" % [e[0], l - 1, e[1], e[2]], 0])
+		out.append(["o:%d:%d:%d:0" % [gx, l - 1, gz], 0])
 		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
 			out.append(["f:%d:%d:%d:0" % [gx + d[0], l, gz + d[1]], 1])
 			out.append(["o:%d:%d:%d:0" % [gx + d[0], l - 1, gz + d[1]], 1])

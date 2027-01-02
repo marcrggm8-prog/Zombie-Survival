@@ -9,6 +9,8 @@ global uniform vec3 gfx_player;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform float sway = 1.0;
 uniform float reach = 70.0;
+uniform sampler2D dug_tex : repeat_disable, filter_nearest;      // white where somebody has dug
+const float MAP = 456.0;
 
 void vertex() {
 	COLOR.rgb = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
@@ -26,6 +28,7 @@ void vertex() {
 	float k = h * h / (h + 0.25);
 	vec3 push = vec3(bend.x, -0.35 * dot(bend, bend), bend.y) * k * 1.6;
 	float shrink = smoothstep(reach, reach * 0.72, distance(root, CAMERA_POSITION_WORLD));
+	shrink *= step(textureLod(dug_tex, root.xz / MAP + 0.5, 0.0).r, 0.5);
 	VERTEX *= shrink;
 	VERTEX += (transpose(mat3(MODEL_MATRIX)) * push) / max(dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz), 0.01) * shrink;
 }

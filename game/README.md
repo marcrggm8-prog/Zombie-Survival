@@ -16,9 +16,11 @@ The **Build Windows demo** workflow (Actions tab) makes one for every change. Op
 | `scripts/player.gd`, `scripts/zombie.gd` | The player, and zombie behaviour |
 | `scripts/town_map.gd` | The town, built in code from a fixed seed |
 | `scripts/outskirts.gd` | The places further out: clinic, hardware yard, caravan park, oval, corn, crash site, army camp, and who waits there |
+| `scripts/frontier.gd` | The places at the edge of the map: quarry, diggings, church, motel, rail siding, sawmill, lookout, bunker |
+| `scripts/dig.gd` | The ground as voxels: digging, filling, what it is made of, and its mesh. Only the 12 m tiles someone has dug in are kept in memory and in the save |
 | `scripts/lowpoly.gd` | The model maker: every shape in the game is built with it, and it lists the materials |
 | `scripts/body_art.gd`, `humanoid.gd` | Zombies and friends: faces, hair, hats, clothes and hands, and how they move |
-| `scripts/weapon_art.gd`, `piece.gd` | Weapons and gloved hands, and player-built pieces |
+| `scripts/weapon_art.gd`, `piece.gd`, `piece_art.gd` | Weapons and gloved hands, and player-built pieces |
 | `scripts/dressing.gd` | Everything that makes the town look lived in: furniture, yards, roadblock, landmarks, street lamps, fires, smoke, crows |
 | `scripts/gfx.gd` | Every graphics switch, the Low to Ultra presets, and saving them |
 | `scripts/sky_rig.gd`, `shaders/sky.gdshader`, `shaders/rain.gdshader` | Sun, moon, stars, clouds, weather, haze, colour styles. Weather is worked out from the game clock, so every player sees the same |
@@ -48,6 +50,7 @@ The host's PC decides what happens to zombies, buildings and loot. Each player's
 godot --headless --path game --import
 godot --headless --fixed-fps 60 --path game res://tests/test_solo.tscn
 godot --headless --fixed-fps 60 --path game res://tests/test_v05.tscn
+godot --headless --fixed-fps 60 --path game res://tests/test_v07.tscn
 godot --headless --fixed-fps 60 --path game res://tests/test_tour.tscn
 godot --headless --path game res://tests/test_net.tscn -- host    # run these two
 godot --headless --path game res://tests/test_net.tscn -- join    # at the same time

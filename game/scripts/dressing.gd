@@ -24,11 +24,15 @@ func build(p_town: TownMap) -> void:
 	_landmarks()
 	_street_lamps()
 
-## Called once the outskirts have added their share.
-func finish() -> void:
+## Turns what has been drawn so far into meshes.
+func flush() -> void:
 	for k in _areas:
 		add_child(_areas[k].node())
 	_areas.clear()
+
+## Called once the outskirts have added their share.
+func finish() -> void:
+	flush()
 	_birds()
 	_dust = _leaves_in_wind()
 	add_child(_dust)
@@ -1386,6 +1390,8 @@ func _process(delta: float) -> void:
 			4:   # fire burns by day too
 				k = 0.78 + 0.16 * sin(_t * 9.0 + l.seed) + 0.12 * sin(_t * 23.0 + l.seed * 2.0)
 				on = maxf(0.35, dark)
+		if l.has("always"):
+			on = 0.85
 		l.light.light_energy = l.base * k * on
 		l.light.visible = on * k > 0.02
 		if l.bulb:

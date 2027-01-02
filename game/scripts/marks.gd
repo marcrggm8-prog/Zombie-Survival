@@ -95,7 +95,7 @@ func splat(at: Vector3, size: float) -> void:
 func muzzle(from: Vector3, dir: Vector3, wpn: String) -> void:
 	if not Gfx.screen or dir.length() < 0.5:
 		return
-	var big: float = {"pistol": 0.16, "shotgun": 0.34, "rifle": 0.30}.get(wpn, 0.16)
+	var big: float = {"pistol": 0.16, "shotgun": 0.34, "rifle": 0.30, "nailgun": 0.05}.get(wpn, 0.16)
 	var lp := LP.new(randi())
 	var b := Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT)
 	lp.cyl(Vector3.ZERO, b * Vector3(0, 0, -big * 1.5), big * 0.16, 0.002, 6, Color.WHITE)
@@ -109,7 +109,7 @@ func muzzle(from: Vector3, dir: Vector3, wpn: String) -> void:
 	add_child(f)
 	f.global_position = from
 	get_tree().create_timer(0.045).timeout.connect(f.queue_free)
-	if Gfx.v.air > 0:
+	if Gfx.v.air > 0 and wpn != "nailgun":
 		_smoke(from + dir * big, big * 0.9, dir * 1.3, 0.55, 5, 0.16)
 
 static var _smoke_mat: StandardMaterial3D

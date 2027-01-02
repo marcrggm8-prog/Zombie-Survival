@@ -44,15 +44,16 @@ The host's PC holds the save, including what each friend carries. Friends get th
 | W A S D, mouse | Move, look |
 | Shift / Ctrl / Space | Sprint / crouch (harder to spot) / jump |
 | Left / right click | Attack or shoot / aim |
-| 1 2 3 4 or wheel | Hatchet, bat or sledgehammer; pistol; shotgun or rifle; Zapper or crossbow. The same number again swaps to the next one |
+| 1 2 3 4 or wheel | Hand weapons; pistol or nail gun; shotgun or rifle; Zapper or crossbow. The same number again swaps to the next one |
+| 8 | Shovel or pickaxe. Click digs, right click piles earth up, **T** changes the shape: scoop, square room or ramp |
 | R | Reload |
 | E | Use. Hold it to search or to help a friend up |
 | 5 6 7 | Bandage, eat, drink |
 | Q / C | Throw a fire bottle / a ticking bomb |
 | Tab | Bag, crafting, weapon upgrades and skills |
 | M | Map |
-| B | Build mode: wheel picks a piece, R turns it, click places it |
-| G / X (in build mode) | Repair or upgrade to metal / take apart |
+| B | Build mode: wheel picks a piece, T goes to the next tab, R turns it, click places it |
+| G / X (in build mode) | Repair, or upgrade to metal and then concrete / take apart |
 | F | Torch, or the lights of the ute |
 | In the ute | W A S D drive, Space brakes, click for the horn, E gets out |
 | Esc | Menu |
@@ -65,6 +66,32 @@ A day lasts about 7 minutes and a night about 4. A horde comes on night 1, then 
 3. Build a shelter on your block: floors, walls, a door, and a ceiling. Put spike traps outside.
 4. Build a workbench. Next to it you can make the shotgun, and the Zapper, whose lightning jumps between zombies.
 5. Be inside by 20:00. Zombies go for the weakest way in, usually the door, so keep some wood for repairs (G).
+
+## Dig
+The ground is real now. You start with a shovel (8).
+
+- **Scoop** digs a rough hole, **Square room** digs neat blocks that fit the walls and floors you build, and **Ramp** cuts a way down in the direction you face. Look up a little to cut a ramp back up.
+- Dirt is on top, clay under it, then stone. Coal, iron ore and gold are in the stone, and the old quarry in the north-east has the most. A shovel is slow in stone, so make a **pickaxe** (5 wood, 6 scrap).
+- Right click with the shovel piles dirt up again: banks, ditches, a filled-in mistake.
+- Roads and the ground under houses are too hard from above. Go down beside them and tunnel under.
+- Walls, floors and traps fit underground, two storeys down. A **ladder** under a **trapdoor** makes a proper cellar. Anything left with nothing under it falls.
+- Zombies follow you down, climb out of pits, and tear at the earth when they can't reach you. A ditch of **pit spikes** slows them down nicely.
+- Ticking bombs and boom traps leave craters.
+
+## Build a proper base
+The build menu (B) has five tabs. New this time: archway, barred window you can shoot through, palisade, wide gate for the ute, railing, sloping roof, trapdoor, ladder, support post, furnace, steel locker, alarm bell, pit spikes, shotgun trap and scarecrow.
+
+- **Three strengths**: wood, metal, then concrete, which takes about five times as much as wood. Concrete needs stone, bricks and an iron bar.
+- **Power**: a generator runs on fuel cans and powers everything within 24 m: electric lamps, electric fence, flame trap and a water bore that fills itself. It makes noise, and noise brings company.
+- **Alarm bell** rings when a zombie comes within 15 m. **Scarecrow** keeps them busy. **Shotgun trap** holds 12 shells.
+
+## Make things
+The Tab panel sorts recipes into Basics, Weapons, Ammo, Food, Gear and Furnace.
+
+- A **furnace** (12 stone, 6 clay) turns ore into iron bars, clay into bricks and wood into coal. It burns wood or coal.
+- New tools and weapons: pickaxe, felling axe (twice the wood), spear with a long reach, machete, and a nail gun that fires nails.
+- **Work gloves** dig faster, a **hard hat** takes some of each hit.
+- New food: veggie soup, berry jam, fish damper, and an energy tonic that lets you run and run.
 
 ## Break things
 Almost everything in town can be smashed now: furniture, fences, bins, rainwater tanks, shelving, even the crashed helicopter, one piece at a time. Each thing gives back what it is made of, and bins, bags and suitcases sometimes hide something better. The sledgehammer is the quickest.
@@ -98,7 +125,9 @@ At the workbench each weapon also takes upgrades you can see on it: a silencer a
 | Riot armour (from day 3) | The vest stops most bullets. The first headshot knocks the helmet off, the second drops it. Fire, the Zapper and the bat work too |
 | Brute | Orange shirt, very tough, smashes through walls |
 
-## New things to make and build
+**No two are the same any more.** Bodies, clothes, height and walk are mixed for every zombie, and from day 1 on some have a quirk: limping, quick, tough, scrawny, huge, sharp-eyed, fast asleep until you make a noise, armoured, glowing, burning, furious when hurt, healing, digging, or carrying loot. Hordes now come in waves from one side after another, and later ones can have a theme, such as a fast pack, a riot squad or diggers. During the day a pack may pass through, or a few may come up out of the ground.
+
+## More to make and build
 - **Cricket bat**: hits harder than the hatchet and knocks them back. **Hunting rifle**: right-click looks through the scope, and one round goes through a line of zombies. **Fire bottles**: three from two cloth and a can of fuel.
 - **Crossbow**: nearly silent, hits hard, one bolt at a time. Pick your bolts up again. **Sledgehammer**: slow and heavy, opens walls and wrecks. **Ticking bombs**: they hear the beep and come to look.
 - **Padded vest** soaks up part of each hit until it is worn through. **Warm coat** for cold nights.
@@ -116,7 +145,7 @@ Zombies, searching, building and the TO DO list all give XP. Each level gives a 
 The yellow ute by the servo can go again. Fix it with 2 electronics and 6 scrap. It takes a driver, a passenger and two more in the tray, who can shoot from there. Hitting zombies works. Pour in fuel cans at the back; toolboxes and camps sometimes have one.
 
 ## Further out
-The map (M) shows places worth the trip: a clinic, a hardware yard, a caravan park, the footy oval, a corn field, a helicopter crash and an army camp. The better the loot, the worse the company. Every second morning a plane also drops supplies somewhere: follow the orange smoke or the compass. In co-op everyone gets their own share.
+The map (M) shows places worth the trip: a clinic, a hardware yard, a caravan park, the footy oval, a corn field, a helicopter crash and an army camp. Further out, on the edges of the bigger map: a quarry, old gold diggings, a church, a motel, a rail siding, a sawmill, a lookout, and something marked only "Bunker?". The better the loot, the worse the company. Every second morning a plane also drops supplies somewhere: follow the orange smoke or the compass. In co-op everyone gets their own share.
 
 The town breaks too. Windows shatter, walls can be hacked or shot through, and a house whose outer walls are mostly gone loses its roof. Brutes do the same to get at you, so a town house is not a safe place to sit out a horde. Knocked-down houses stay down for the rest of that game.
 

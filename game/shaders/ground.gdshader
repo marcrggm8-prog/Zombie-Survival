@@ -8,6 +8,8 @@ global uniform float gfx_detail;
 global uniform float gfx_bumps;
 uniform sampler2DArray surfaces : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform bool dug = false;      // earth walls and holes: colour = what it is made of, alpha = how much sky it sees
+varying vec4 soil;
 varying vec3 world;
 varying vec3 mask;
 varying vec3 smooth_up;
@@ -18,6 +20,10 @@ void vertex() {
 	mask = COLOR.rgb;
 	world = VERTEX;
 	smooth_up = NORMAL;
+	if (dug) {
+		soil = vec4(pow(COLOR.rgb, vec3(2.2)), COLOR.a);
+		mask = vec3(0.0);
+	}
 	float lump = textureLod(noise_tex, VERTEX.xz * 0.031, 0.0).r + textureLod(noise_tex, VERTEX.xz * 0.11, 0.0).r * 0.5 - 0.75;
 	VERTEX.y += clamp(lump * 0.18, -0.07, 0.03) * mask.r * gfx_bumps * (1.0 - mask.b);
 	VERTEX.y += lump * 2.2 * mask.g * gfx_bumps;
@@ -28,6 +34,9 @@ void fragment() {
 	vec3 up = (vec4(face, 0.0) * VIEW_MATRIX).xyz;
 	// the hills keep a hint of their facets, but light rolls over them
 	up = normalize(mix(up, normalize(smooth_up), 0.72 * mask.g));
+	if (dug) {
+		up = normalize(mix(up, normalize(smooth_up), 0.45));
+	}
 	float big = texture(noise_tex, world.xz * 0.0047).r;
 	float mid = texture(noise_tex, world.xz * 0.028 + 0.3).r;
 	float fine = texture(noise_tex, world.xz * 0.21).b;
@@ -71,22 +80,45 @@ void fragment() {
 
 	vec3 n = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
 	float rough = 0.96;
-	if (gfx_detail > 0.5) {
+	float fresh = 0.0;
+	if (dug) {
+		// fresh earth wherever the old surface is gone; layers, stones and spade marks on the sides
+		fresh = max(smoothstep(0.03, 0.16, abs(world.y)), smoothstep(0.96, 0.86, up.y));
+		vec3 w = pow(abs(up), vec3(4.0));
+		w /= w.x + w.y + w.z;
+		float grain = texture(noise_tex, world.xz * 0.31).b * w.y + texture(noise_tex, world.zy * 0.31).b * w.x + texture(noise_tex, world.xy * 0.31).b * w.z;
+		float lumpy = texture(noise_tex, world.xz * 0.9 + 0.2).r * w.y + texture(noise_tex, world.zy * 0.9 + 0.2).r * w.x + texture(noise_tex, world.xy * 0.9 + 0.2).r * w.z;
+		float band = texture(noise_tex, vec2(world.y * 0.23 + texture(noise_tex, world.xz * 0.02).r * 0.25, 0.4)).r;
+		vec3 earth = soil.rgb * (0.62 + grain * 0.55 + (lumpy - 0.5) * 0.55) * mix(1.0, 0.72 + band * 0.55, 1.0 - w.y);
+		// pale stones sticking out
+		earth = mix(earth, vec3(0.24, 0.19, 0.145), smoothstep(0.66, 0.72, lumpy) * smoothstep(0.50, 0.60, grain) * 0.8);
+		col = mix(col, earth, fresh);
+		if (gfx_detail > 0.5 && fresh > 0.0) {
+			vec3 tx = vec3(texture(surfaces, vec3(world.zy * 0.72, 6.0)).rg * 2.0 - 1.0, 0.0) * w.x;
+			vec3 tz = vec3(texture(surfaces, vec3(world.xy * 0.72, 6.0)).rg * 2.0 - 1.0, 0.0) * w.z;
+			vec2 ty = (texture(surfaces, vec3(world.xz * 0.72, 6.0)).rg * 2.0 - 1.0) * w.y;
+			up = normalize(up + (vec3(0.0, tx.y, tx.x) + vec3(tz.x, tz.y, 0.0) + vec3(ty.x, 0.0, ty.y)) * 0.85 * fresh);
+			n = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+		}
+		AO = soil.a;
+		AO_LIGHT_AFFECT = 0.25 * (1.0 - soil.a);
+	}
+	if (gfx_detail > 0.5 && fresh < 1.0) {
 		vec4 a = texture(surfaces, vec3(world.xz * 0.72, 6.0));
 		vec4 b = texture(surfaces, vec3(world.zx * 0.093 + 0.37, 6.0));
 		vec4 f = texture(surfaces, vec3(world.xz * 2.1 + 0.13, 6.0));
 		float close = smoothstep(14.0, 2.0, dist);
 		float tone = (a.b - 0.5) * fade * 0.7 + (b.b - 0.5) * 0.7 + (f.b - 0.5) * close * 0.6;
-		col *= 1.0 + tone * 0.75;
+		col *= 1.0 + tone * 0.75 * (1.0 - fresh);
 		vec2 bump = ((a.rg * 2.0 - 1.0) * 0.6 * fade + (f.rg * 2.0 - 1.0) * 0.5 * close + (b.rg * 2.0 - 1.0).yx * 0.45) * mix(0.9, 0.35, mask.g);
-		vec3 wn = normalize(up + vec3(bump.x, 0.0, bump.y) + rock_bump * mask.g);
+		vec3 wn = normalize(up + vec3(bump.x, 0.0, bump.y) * (1.0 - fresh) + rock_bump * mask.g);
 		n = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 		rough = clamp(0.9 + (a.a - 0.5) * 0.3, 0.0, 1.0);
 	}
-	float wet = max(gfx_wet, damp * 0.75);
+	float wet = max(gfx_wet, damp * 0.75) * (dug ? smoothstep(0.25, 0.6, soil.a) : 1.0);
 	col *= mix(1.0, 0.52, wet);
 	rough = mix(rough, 0.55, wet);
-	float pool = smoothstep(0.55, 0.64, texture(noise_tex, world.xz * 0.03 + 0.61).r + (gfx_wet - 1.0) * 0.3) * step(0.5, gfx_wet) * smoothstep(0.97, 0.995, up.y) * (1.0 - mask.g);
+	float pool = smoothstep(0.55, 0.64, texture(noise_tex, world.xz * 0.03 + 0.61).r + (gfx_wet - 1.0) * 0.3) * step(0.5, gfx_wet) * smoothstep(0.97, 0.995, up.y) * (1.0 - mask.g) * (1.0 - fresh);
 	if (pool > 0.0) {
 		vec2 r = texture(noise_tex, world.xz * 0.9 + gfx_time * 0.11).rg - texture(noise_tex, world.xz * 0.9 - gfx_time * 0.13).rg;
 		if (dist < 24.0 && gfx_rain > 0.02) {
