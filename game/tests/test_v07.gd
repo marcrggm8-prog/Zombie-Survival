@@ -155,11 +155,11 @@ func _ready() -> void:
 	z = w.spawn_zombie("walker", c + Vector3(0.4, -2.9, 1.4), false)
 	await stand(c + Vector3(1, 0.1, 8.0))
 	var out_y := -9.0
-	for i in 80:
-		z.target_id = 1
-		await wait(0.5)
+	for i in 800:
+		z.target_id = 1          # it can't see out, so it would lose interest between looks
+		await wait(0.05)
 		out_y = z.global_position.y
-		if i % 6 == 0 and OS.has_environment("DBG"):
+		if i % 20 == 0 and OS.has_environment("DBG"):
 			print("pit ", z.global_position, z.velocity, " st ", z.state, " tgt ", z.target_id, " head ", z._heading, " sink ", z._sink, " cd ", z.cooldown, " wall ", z.is_on_wall(), " claw ", z.clawed)
 		if out_y > -0.6:
 			break
@@ -289,6 +289,8 @@ func _ready() -> void:
 
 	# --- no two zombies alike
 	w.day = 6
+	w._event_on = 6              # no surprises: a supply plane is noisy enough to wake a sleeper
+	w._dropped_on = 6
 	var seen := {}
 	for i in 400:
 		var m := w.roll_mix()
@@ -320,7 +322,7 @@ func _ready() -> void:
 				ok_quiet(Data.ZOMBIES.has(w.pick_kind(t)), "horde of %s" % t.name)
 	w.come_up(p.global_position + Vector3(-12, 0, -12))
 	await wait(0.3)
-	ok(w.zombies.size() == 1 and w.zombies.values()[0].traits.has("digger") or w.zombies.size() == 1, "one climbs out of the ground")
+	ok(w.zombies.values().any(func(o): return Vector2(o.global_position.x - p.global_position.x + 12.0, o.global_position.z - p.global_position.z + 12.0).length() < 4.0), "one climbs out of the ground")
 	clear_zombies()
 
 	# --- saving
