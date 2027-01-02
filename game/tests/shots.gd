@@ -163,7 +163,7 @@ func _ready() -> void:
 				look(Vector3(3.0, 0.1, 331.6), Vector3(-0.3, 0.9, 334.6))
 			else:
 				look(Vector3(4.9, 0.1, 330), Vector3(-0.3, 1.1, 335))
-			await frames(6)
+			await frames(30)
 			await snap(k)
 	if want("street"):
 		look(Vector3(5, 0.1, 5.5), Vector3(-30, 2, -8))
