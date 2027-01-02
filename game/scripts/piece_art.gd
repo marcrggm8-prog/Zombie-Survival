@@ -290,7 +290,7 @@ static func _bricks(lp: LP, foot: Vector3, size: Vector3, mouth: bool) -> void:
 				var y := h * (i + 0.5)
 				if mouth and side == 0 and absf(x) < 0.38 and y > 0.24 and y < 0.86:
 					continue
-				var c := Color("8d4f38").lerp(Color("77706a"), lp.rng.randf() * 0.7).darkened(lp.rng.randf() * 0.15)
+				var c := Color("744434").lerp(Color("6d665f"), lp.rng.randf() * 0.8).darkened(lp.rng.randf() * 0.15)
 				lp.box(foot + b * Vector3(x, y, deep / 2 - 0.05), Vector3(wide / n * 0.94, h * 0.90, 0.10 + lp.rng.randf() * 0.02), c, b)
 
 static func leaf(kind: String, grade: int) -> ArrayMesh:

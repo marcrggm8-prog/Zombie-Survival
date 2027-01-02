@@ -132,7 +132,7 @@ func _physics_process(delta: float) -> void:
 		global_position = global_position.lerp(net_pos, minf(1.0, delta * 10.0)) if global_position.distance_to(net_pos) < 6.0 else net_pos
 		rotation.y = lerp_angle(rotation.y, net_yaw, minf(1.0, delta * 10.0))
 		shown_speed = lerpf(shown_speed, before.distance_to(global_position) / delta, 0.2)
-	if asleep and shown_speed > 0.4:          # on a friend's PC: it has got going
+	if asleep and shown_speed > 0.4 and not world.is_host():          # on a friend's PC: it has got going
 		wake()
 	body.animate(delta, shown_speed, state >= CHASE)
 

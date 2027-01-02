@@ -110,10 +110,29 @@ func _ready() -> void:
 	p.fill_in()
 	await wait(0.2)
 	ok(p.count("dirt") == 17, "filling in costs dirt (%d left)" % p.count("dirt"))
+	var t0 := Time.get_ticks_usec()
+	for i in 10:
+		w._all("ground", [false, Dig.BALL, PackedFloat32Array([c.x + 1.0 + i * 0.1, -1.0, c.z + 1.5, 0.9])])
+	print("   one scoop takes %.1f ms" % ((Time.get_ticks_usec() - t0) / 10000.0))
 	# a tunnel has a roof
 	w._all("ground", [false, Dig.BOX, PackedFloat32Array([c.x - 1.5, -4.5, c.z - 9, c.x + 1.5, -2.25, c.z])])
 	await wait(0.1)
 	ok(dig.covered(c + Vector3(0, -3.5, -6)) and dig.top(c.x, c.z - 6) == 0.0, "a tunnel leaves the grass on top alone")
+
+	# no cracks anywhere: every edge of the dug ground is shared by two triangles, apart from the rim
+	var sides := {}
+	for t in dig._nodes:
+		var arr: Array = (dig._nodes[t].get_node("Mesh") as MeshInstance3D).mesh.surface_get_arrays(0)
+		var at: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		for i in range(0, ix.size(), 3):
+			for k in 3:
+				var a := (at[ix[i + k]] * 64.0).round()
+				var b := (at[ix[i + (k + 1) % 3]] * 64.0).round()
+				var key := [a, b] if a < b else [b, a]
+				sides[key] = sides.get(key, 0) + 1
+	var cracks := sides.keys().filter(func(q): return sides[q] % 2 == 1 and (q[0].y < -8.0 or q[0].y > 8.0))
+	ok(cracks.is_empty(), "no cracks in the dug ground (%d) %s" % [cracks.size(), cracks.slice(0, 6).map(func(q): return q[0] / 64.0)])
 
 	# --- zombies come down after you
 	await stand(c + Vector3(0, -2.9, 1.0))
@@ -290,7 +309,7 @@ func _ready() -> void:
 	w._all("piece_num", [gen.pid, 0.0])
 	z = w.spawn_zombie("walker", p.global_position + Vector3(-9, 0.1, 0), false, Data.TRAITS.keys().find("sleepy") + 1 | 5 << 8)
 	await wait(1.0)
-	ok(z.asleep, "some are asleep")
+	ok(z.asleep, "some are asleep (%s %s %s %s)" % [z.traits, z.has_goal, z.goal, z.global_position.distance_to(p.global_position)])
 	w.req_noise(z.global_position, 20.0)
 	await wait(1.0)
 	ok(not z.asleep, "a noise wakes them")

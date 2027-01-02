@@ -382,7 +382,7 @@ func equip(id: String) -> void:
 		elif id in ["sledge", "shovel", "pickaxe", "spear", "axe"]:
 			var h2 := WeaponArt.hand(Color("d9a583"), Color("c8662e"), 0.6)
 			h2.position = Vector3(-0.005, 0.20, 0.02)
-			h2.rotation = Vector3(0.1, -0.5, 0.1)
+			h2.rotation = Vector3({"shovel": 1.25, "spear": 1.35}.get(id, 0.1), -0.5, 0.1)
 			h2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			gun.add_child(h2)
 		_view_layer(gun)
@@ -1054,6 +1054,8 @@ func _dig_ghost() -> void:
 	var key := "dig%d" % plan[0]
 	if ghost_key != key:
 		ghost_key = key
+		for c in ghost.get_children():
+			c.queue_free()
 		var lp := LP.new(2)
 		if plan[0] == Dig.BOX:
 			lp.box(Vector3.ONE * 0.75, Vector3.ONE * 1.5, Color.WHITE)
@@ -1180,6 +1182,15 @@ func _update_ghost() -> void:
 	if ghost_key != kind:
 		ghost_key = kind
 		ghost.mesh = Piece.make_mesh(kind, 0)
+		for c in ghost.get_children():
+			c.queue_free()
+		if kind in Data.DOORS:
+			var l := MeshInstance3D.new()
+			l.mesh = Piece.leaf_mesh(0) if kind == "door" else PieceArt.leaf(kind, 0)
+			l.position = {"door": Vector3(0.8, 0.02, 0), "gate": Vector3(0.14, 0, 0), "hatch": Vector3(0, 0.08, -1.46)}[kind]
+			l.material_override = ghost_mat
+			l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ghost.add_child(l)
 	ghost_spec = world.aim_piece(self, kind)
 	ghost.visible = alive()
 	ghost.global_transform = Piece.place_xform(kind, ghost_spec.x, ghost_spec.l, ghost_spec.z, ghost_spec.r)

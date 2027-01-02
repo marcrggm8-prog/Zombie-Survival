@@ -432,6 +432,131 @@ func _ready() -> void:
 		await snap("upgrades")
 		w.hud.close_panels()
 		w.me.bleed = 0.0
+	# version 0.7: the far places, the ground, the new pieces and the odd ones
+	w.clock = 10.0
+	for k in [["quarry", Vector3(162, 0.1, -156), Vector3(182, -3, -184)], ["quarry_in", Vector3(177, -5.8, -180), Vector3(184, -4.5, -196)], ["diggings", Vector3(-170, 0.1, -169), Vector3(-181, 0, -181)], ["church", Vector3(1, 0.1, -184), Vector3(20, 4, -197)],
+		["church_in", Vector3(21, 0.2, -190.2), Vector3(21, 1.2, -202)], ["graves", Vector3(39, 0.1, -184), Vector3(36, 0.5, -200)], ["motel", Vector3(-8, 0.1, 196), Vector3(-24, 1.5, 175)], ["siding", Vector3(-176, 0.1, -50), Vector3(-187, 1.5, -26)],
+		["sawmill", Vector3(178, 0.1, -8), Vector3(190, 2, -28)], ["lookout", Vector3(172, 0.1, 196), Vector3(186, 5, 183)], ["bunker", Vector3(-183, 0.1, 205), Vector3(-183, -1.5, 188)], ["bunker_in", Vector3(-183, -5.85, 190.3), Vector3(-184, -5.0, 180)],
+		["edge", Vector3(200, 0.1, 100), Vector3(260, 6, 130)]]:
+		if want(k[0]):
+			clear()
+			w.hud.visible = false
+			w.me.view.visible = false
+			look(k[1], k[2])
+			await frames(10)
+			await snap(k[0])
+			w.hud.visible = true
+			w.me.view.visible = true
+	var g := Vector3(150, 0, 120)
+	if want("dig") or want("pit") or want("cellar") or want("ramp"):
+		for q in [[Dig.BOX, [g.x, -3, g.z, g.x + 9, 0, g.z + 6]], [Dig.RAMP, [g.x + 4.5, -3, g.z + 6, 2]], [Dig.BOX, [g.x + 9, -6, g.z + 1.5, g.x + 18, -3.4, g.z + 4.5]], [Dig.BALL, [g.x - 3, -0.3, g.z + 9, 1.3]], [Dig.BALL, [g.x - 1.6, -0.2, g.z + 10, 1.0]]]:
+			w.ground(false, q[0], PackedFloat32Array(q[1]))
+		w.ground(true, Dig.BALL, PackedFloat32Array([g.x - 5.5, 0.1, g.z + 7.5, 1.25]))
+		w.ground(true, Dig.BALL, PackedFloat32Array([g.x - 6.6, 0.1, g.z + 8.8, 1.0]))
+		w.me.items.merge({"shovel": 1, "pickaxe": 1, "dirt": 34, "clay": 12, "stone": 9, "coal": 4, "iron_ore": 6}, true)
+	if want("dig"):
+		w.me.equip("shovel")
+		w.me.dig_mode = 0
+		look(g + Vector3(-3.5, 0.1, 14.0), g + Vector3(-3, -0.4, 9.0))
+		await frames(12)
+		await snap("dig")
+	if want("pit"):
+		w.me.equip("pickaxe")
+		look(g + Vector3(1.2, -2.9, 1.2), g + Vector3(8.5, -2.2, 4.5))
+		await frames(12)
+		await snap("pit")
+	if want("ramp"):
+		w.hud.visible = false
+		w.me.view.visible = false
+		look(g + Vector3(-5, 0.1, 13), g + Vector3(5, -2.5, 4.0))
+		await frames(12)
+		await snap("ramp")
+		w.hud.visible = true
+		w.me.view.visible = true
+	if want("cellar"):
+		var cx := 50
+		var cz := 40
+		for p in [["wall", 0, -1, 0, 0], ["wall", 1, -1, 0, 0], ["wall", 2, -1, 0, 0], ["wall", 0, -1, 0, 1], ["arch", 0, -1, 1, 1], ["pillar", 1, -1, 1, 0], ["floor", 0, 0, 0, 0], ["floor", 1, 0, 0, 0], ["hatch", 2, 0, 0, 1], ["ladder", 2, -1, 0, 1],
+			["furnace", 0, -1, 0, 1], ["locker", 1, -1, 0, 0], ["lamp", 2, -1, 1, 0], ["floor", 0, -1, 0, 0], ["floor", 1, -1, 0, 0], ["floor", 2, -1, 0, 0]]:
+			w.add_piece(p[0], cx + p[1], p[2], cz + p[3], p[4], 0, true)
+		for p in w.pieces.values():
+			p.set_power(true)
+			if p.kind == "furnace":
+				p.set_num(9.0)
+		w.hud.visible = false
+		w.me.view.visible = false
+		look(g + Vector3(8.0, -2.9, 5.2), g + Vector3(2.5, -1.9, 0.5))
+		await frames(14)
+		await snap("cellar")
+		w.hud.visible = true
+		w.me.view.visible = true
+	if want("base7") or want("buildbar") or want("power"):
+		for p in [["fence", 0, 0, 0, 0, 0], ["fence", 1, 0, 0, 0, 0], ["gate", 2, 0, 0, 0, 0], ["fence", 3, 0, 0, 0, 0], ["fence", 4, 0, 0, 0, 1], ["fence", 0, 0, 0, 1, 0],
+			["wall", 1, 0, -4, 0, 2], ["bars", 2, 0, -3, 0, 0], ["wall", 1, 0, -3, 0, 2], ["arch", 3, 0, -3, 0, 2], ["floor", 1, 0, -4, 0, 0], ["floor", 2, 0, -4, 0, 0], ["floor", 3, 0, -4, 0, 0], ["wall", 1, 0, -4, 1, 2], ["wall", 4, 0, -4, 1, 1],
+			["roof", 1, 1, -4, 0, 0], ["roof", 2, 1, -4, 0, 1], ["roof", 3, 1, -4, 0, 1], ["generator", 4, 0, -2, 1, 0], ["lamp", 0, 0, -2, 0, 0], ["pump", 5, 0, -3, 0, 0], ["bell", 0, 0, -3, 0, 0], ["decoy", 1, 0, 1, 0, 0], ["shotgun_trap", 3, 0, 1, 2, 0], ["punji", 5, 0, 1, 0, 0], ["efence", 4, 0, 1, 0, 0], ["flame_trap", 2, 0, 1, 0, 0], ["rail", 2, 0, 3, 0, 0], ["furnace", 2, 0, -2, 0, 0]]:
+			w.add_piece(p[0], 50 + p[1], p[2], 34 + p[3], p[4], p[5], true)
+		for p in w.pieces.values():
+			if p.kind in ["generator", "furnace"]:
+				p.set_num(12.0)
+			p.set_power(true)
+		w.hud.visible = false
+		w.me.view.visible = false
+		if want("base7"):
+			look(Vector3(165.5, 0.1, 114), Vector3(157, 1.3, 99))
+			await frames(14)
+			await snap("base7")
+		if want("power"):
+			look(Vector3(160, 0.1, 99.5), Vector3(158.5, 1.2, 92))
+			await frames(14)
+			await snap("power")
+		w.hud.visible = true
+		w.me.view.visible = true
+		if want("buildbar"):
+			w.me.items.merge({"wood": 40, "rope": 3, "iron": 3}, true)
+			look(Vector3(146, 0.1, 108), Vector3(150, 1.0, 102))
+			w.me.build_mode = true
+			w.me.view.visible = false
+			w.me.build_i = Data.PIECE_ORDER.find("gate")
+			await frames(14)
+			await snap("buildbar")
+			w.me.toggle_build()
+	if want("odd"):
+		clear()
+		look(Vector3(-130, 0.1, 150), Vector3(-130, 1.1, 144))
+		w.me.view.visible = false
+		w.hud.visible = false
+		for i in 9:
+			w.z_spawn(700 + i, ["walker", "walker", "runner", "walker", "walker", "spitter", "walker", "walker", "runner"][i], Vector3(-134.0 + i * 1.0, 0, 145.4 - (i % 2) * 1.3), false, [0x3A1, 0x77109, 0x52402, 0x9910A, 0x1235505, 0x88206, 0x3331D0D, 0x71717, 0x4204C][i])
+			var z: Zombie = w.zombies[700 + i]
+			z.set_physics_process(false)
+			z.rotation.y = PI + 0.25 * sin(i)
+			for q in 14 + i * 3:
+				z.body.animate(0.05, z.stats.speed, i % 3 == 0)
+		await frames(10)
+		await snap("odd")
+		clear()
+		w.hud.visible = true
+		w.me.view.visible = true
+	if want("crafts"):
+		look(Vector3(146, 0.1, 108), Vector3(150, 1.0, 102))
+		w.me.items.merge({"wood": 20, "scrap": 30, "iron": 3, "clay": 9, "iron_ore": 4, "coal": 3, "stone": 8, "rope": 2, "gold": 1}, true)
+		w.hud.rec_kind = 1
+		w.hud.craft_panel.visible = true
+		await frames(8)
+		await snap("crafts")
+		w.hud.close_panels()
+	if want("map7"):
+		w.hud.map.visible = true
+		await frames(8)
+		await snap("map7")
+		w.hud.map.visible = false
+	for id in ["shovel", "pickaxe", "spear", "machete", "axe", "nailgun"]:
+		if want("hold_" + id):
+			look(Vector3(-130, 0.1, 150), Vector3(-130, 1.3, 140))
+			w.me.add(id, 1)
+			w.me.equip(id)
+			await frames(12)
+			await snap("hold_" + id)
 	# sky and weather: [name, day, clock, look from, look at, rain]
 	for k in [["sky_morning", 1, 7.2, Vector3(0, 0.1, 20), Vector3(60, 14, 10), -1.0], ["sky_noon", 1, 11.0, Vector3(5, 0.1, 5.5), Vector3(-30, 14, -20), -1.0],
 		["sky_sunset", 1, 19.7, Vector3(3, 0.1, 5.5), Vector3(-30, 8, 12), -1.0], ["sky_stars", 1, 23.5, Vector3(0, 0.1, 40), Vector3(-5, 30, 75), -1.0],

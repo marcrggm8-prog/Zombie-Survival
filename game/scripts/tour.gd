@@ -5,7 +5,7 @@ extends Node
 
 signal done
 
-const TITLES := ["Morning in town", "Houses and yards", "The farm dam", "The helicopter crash", "Main street, late light", "Things that blow up", "A storm rolls in", "Horde night", "Stars over the outback"]
+const TITLES := ["Morning in town", "Houses and yards", "The farm dam", "The helicopter crash", "Main street, late light", "Things that blow up", "A storm rolls in", "The quarry", "Horde night", "Stars over the outback"]
 const TEXT := [
 	"Sunlight scattered through the air, clouds with depth, soft shadows and haze",
 	"Nearly everything can be smashed: fences, furniture, walls and windows",
@@ -14,6 +14,7 @@ const TEXT := [
 	"Light shafts, sun glare and long shadows",
 	"Red drums and gas bottles set each other off",
 	"Rain you can see coming, puddles, and drops on your eyes",
+	"Ground you can dig into: layers of dirt, clay, stone and ore",
 	"The hardest part for your PC: fires, lights and a crowd of them",
 	"The real night sky, as seen from inland Australia"]
 ## clock, rain, camera from, camera to, looking from, looking to, seconds
@@ -25,6 +26,7 @@ const SHOTS := [
 	[18.4, 0.0, Vector3(4, 1.7, 3.5), Vector3(-5, 1.8, 1.0), Vector3(20, 2.0, -13), Vector3(-40, 5.0, -2), 9.0],
 	[17.9, 0.0, Vector3(66.0, 1.9, -3.2), Vector3(64.2, 1.8, -2.0), Vector3(60.7, 1.6, 6.2), Vector3(60.0, 2.0, 5.0), 8.0],
 	[14.5, 1.0, Vector3(5, 1.7, 5.5), Vector3(-4, 1.7, 3.5), Vector3(-30, 3.5, -8), Vector3(-34, 4.5, -4), 11.0],
+	[10.5, 0.0, Vector3(170, 2.2, -160), Vector3(176, -3.0, -174), Vector3(182, -4.0, -186), Vector3(184, -4.5, -196), 9.0],
 	[21.5, 0.0, Vector3(3, 1.8, 3.4), Vector3(0.5, 2.0, 2.2), Vector3(-10, 1.3, -1), Vector3(-10, 1.3, 0.5), 14.0],
 	[23.5, 0.0, Vector3(0, 1.7, 40), Vector3(1.5, 1.7, 41), Vector3(-5, 18, 75), Vector3(10, 34, 66), 8.0],
 ]
@@ -54,7 +56,7 @@ func start(w: World) -> void:
 	w.me.invulnerable = 1e9
 	w.me.view.visible = false
 	w._dropped_on = w.day
-	for i in Outskirts.HAUNTS.size():
+	for i in Outskirts.HAUNTS.size() + Frontier.HAUNTS.size():
 		w._visited[i] = true
 	_cam = Camera3D.new()
 	_cam.fov = 70.0
@@ -132,7 +134,7 @@ func _next() -> void:
 		5:
 			for i in 5:
 				world.spawn_zombie("walker", Vector3(56.5 + i * 2.2, 0.1, [2.5, 8.0, 3.5, 1.0, 9.0][i]), false)
-		7:
+		8:
 			world.hazard("fire", Vector3(-7, 0.03, 0.4), 2.7, 60.0, 0)
 			world.hazard("fire", Vector3(-15, 0.03, -2.4), 2.4, 60.0, 0)
 			world.hazard("goo", Vector3(-3.6, 0.03, 3.6), 1.3, 60.0, 0)

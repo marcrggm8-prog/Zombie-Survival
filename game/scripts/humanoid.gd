@@ -144,8 +144,8 @@ func shine(col: Color, flames: bool) -> void:
 		return
 	var l := OmniLight3D.new()
 	l.light_color = col
-	l.omni_range = 4.5
-	l.light_energy = 1.1
+	l.omni_range = 4.0
+	l.light_energy = 0.45
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 40.0
 	l.position = Vector3(0, 0.35, -0.25)

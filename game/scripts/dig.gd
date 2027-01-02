@@ -16,7 +16,7 @@ const SIDE := R * 2 * N             # columns across the whole map
 const MOST_TILES := 420
 enum {BALL, BOX, RAMP}
 
-const SOIL := {"dirt": Color("7a4428"), "clay": Color("a8603a"), "stone": Color("8c8377"), "coal": Color("24211f"), "iron_ore": Color("8f4220"), "gold": Color("d9a52e")}
+const SOIL := {"dirt": Color("7a4428"), "clay": Color("a8603a"), "stone": Color("8c8377"), "coal": Color("24211f"), "iron_ore": Color("8f4220"), "gold": Color("b28a3a")}
 
 var town: TownMap
 var tiles := {}                     # Vector2i -> PackedByteArray, solid above 100
@@ -420,7 +420,7 @@ func _remesh(t: Vector2i) -> void:
 				var b: int = spot[(k * 17 + i) * 16 + j]
 				var d: int = spot[((k + 1) * 17 + i) * 16 + j]
 				var e: int = spot[((k + 1) * 17 + i) * 16 + j - 1]
-				_quad(idx, v, a, b, d, e, 1 - (me >> j & 1))
+				_quad(idx, v, a, b, d, e, me >> j & 1)
 			flip = me ^ bits[c - W]
 			while flip:
 				var j := 0
@@ -431,7 +431,7 @@ func _remesh(t: Vector2i) -> void:
 				var b: int = spot[(k * 17 + i + 1) * 16 + j - 1]
 				var d: int = spot[(k * 17 + i + 1) * 16 + j]
 				var e: int = spot[(k * 17 + i) * 16 + j]
-				_quad(idx, v, a, b, d, e, 1 - (me >> j & 1))
+				_quad(idx, v, a, b, d, e, me >> j & 1)
 	var body: StaticBody3D = _nodes.get(t)
 	if body == null:
 		body = StaticBody3D.new()
