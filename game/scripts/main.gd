@@ -8,6 +8,7 @@ var page: VBoxContainer
 var cam: Camera3D
 var status: Label
 var _t := 0.0
+var tour: Tour
 
 func _ready() -> void:
 	Game.joined.connect(_start_world)
@@ -22,6 +23,9 @@ func _ready() -> void:
 
 func to_menu(message: String) -> void:
 	get_tree().paused = false
+	if tour:
+		tour.queue_free()
+		tour = null
 	if world and world.save_now():
 		message = "Game saved." if message == "" else message
 	Game.save_slot = 0
@@ -122,6 +126,7 @@ func _home() -> void:
 	_btn("Play solo", func(): _setup(true))
 	_btn("Host a game", func(): _setup(false))
 	_btn("Join a game", _join)
+	_btn("Test my PC", _test_page)
 	_btn("Controls and settings", _settings)
 	_btn("Graphics", _graphics)
 	_btn("Quit", func(): get_tree().quit())
@@ -265,6 +270,74 @@ func _graphics() -> void:
 	_title("Graphics")
 	page.add_child(UiKit.graphics_box(420))
 	_btn("Back", _home)
+
+func _test_page() -> void:
+	_clear()
+	_title("Test my PC")
+	var l := UiKit.label("A minute and a half through the whole game: town, dam, helicopter, explosions, a storm and a horde night. Just watch. It measures how fast your PC draws each scene, then suggests the best graphics setting.", 21)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 640
+	page.add_child(l)
+	page.add_child(UiKit.label("Graphics setting to test", 22))
+	page.add_child(UiKit.choice(Gfx.PRESET_NAMES, Gfx.preset(), func(p): Gfx.use_preset(p)))
+	_btn("Start the test", func(): _run_test())
+	_btn("Back", _home)
+	_status()
+
+func _run_test(quick := 1.0) -> void:
+	Game.start_solo()
+	Game.save_slot = 0
+	Game.loading = {}
+	await _loading("Building the town...")
+	tour = Tour.new()
+	tour.quick = quick
+	add_child(tour)
+	tour.done.connect(_test_over)
+	tour.start(world)
+
+func _test_over() -> void:
+	var t := tour
+	tour = null
+	to_menu("")
+	if t.results.is_empty():
+		_test_page()
+		t.queue_free()
+		return
+	_clear()
+	_title("How your PC did")
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 34)
+	g.add_theme_constant_override("v_separation", 4)
+	for c in ["Scene", "Frames a second", "Slowest moments"]:
+		g.add_child(UiKit.label(c, 18, UiKit.DIM))
+	for i in t.results.size():
+		g.add_child(UiKit.label(Tour.TITLES[i], 19))
+		for k in 2:
+			var v: float = t.results[i][k]
+			g.add_child(UiKit.label(str(roundi(v)), 19, Color("a8e08a") if v >= 50.0 else Color("ffd27a") if v >= 30.0 else Color("ff8f6a")))
+	page.add_child(g)
+	var now := Gfx.preset()
+	var best := t.advice
+	var nice := func(p: String) -> String: return p.capitalize()
+	var say := ""
+	if best == now:
+		say = "%s suits this PC. Keep it." % nice.call(best) if t.hardest()[1] >= 50.0 else "This is the gentlest setting. In Graphics, lower Render size for more speed."
+	else:
+		say = "Try %s: %s" % [nice.call(best), "there is speed to spare." if t.hardest()[1] >= 120.0 else "it will feel smoother."]
+	page.add_child(UiKit.label(say, 24, UiKit.ACCENT))
+	page.add_child(UiKit.label("60 or more feels smooth. Hardest: %s." % Tour.TITLES[t.hardest()[0]], 17, UiKit.DIM))
+	var text := t.report()
+	if best != now:
+		_btn("Use %s" % nice.call(best), func():
+			Gfx.use_preset(best)
+			status.text = "%s is on." % nice.call(best))
+	_btn("Copy results", func():
+		DisplayServer.clipboard_set(text)
+		status.text = "Copied. Paste them anywhere.")
+	_btn("Back", _home)
+	_status()
+	t.queue_free()
 
 func _loading(text: String) -> void:
 	_clear()

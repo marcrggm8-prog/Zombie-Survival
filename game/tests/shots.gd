@@ -397,6 +397,24 @@ func _ready() -> void:
 		w.me.equip("hatchet")
 		await frames(20, 3)
 		await snap("base_night")
+	if want("glare"):
+		clear()
+		w.clock = 17.2
+		await frames(2, 0)
+		w.me.equip("hatchet")
+		look(Vector3(5, 0.1, 5.0), Vector3(5, 1.7, 5.0) + w.weather.sun_dir * 30.0 + Vector3(6, -5, 0))
+		await frames(6, 3)
+		await snap("glare")
+	if want("torch"):
+		clear()
+		w.clock = 23.0
+		w._was_night = true
+		look(Vector3(-22.0, 0.1, 17.6), Vector3(-26.0, 1.3, 12.6))
+		pose("walker", Vector3(-24.6, 0, 14.2), 50)
+		w.me.equip("pistol")
+		w.me.torch.visible = true
+		await frames(10, 3)
+		await snap("torch")
 	if want("upgrades"):
 		clear()
 		w.clock = 9.0

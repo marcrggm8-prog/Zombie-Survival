@@ -141,8 +141,9 @@ func _ready() -> void:
 	await stand(fire.global_position + Vector3(1.4, 0.1, 0))
 	ok(w.nearby(p.global_position).campfire, "you can cook at it")
 	p.add("dirty_water", 1)
+	var dirty := p.count("dirty_water")          # a smashed bin may have held some already
 	var clean := p.count("water")
-	ok(p.craft(recipe("water")) and p.count("water") == clean + 1 and p.count("dirty_water") == 0, "dirty water boils clean")
+	ok(p.craft(recipe("water")) and p.count("water") == clean + 1 and p.count("dirty_water") == dirty - 1, "dirty water boils clean")
 	w.clock = 1.0
 	p.warm = 20.0
 	await wait(4.0)

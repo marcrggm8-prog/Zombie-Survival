@@ -176,6 +176,7 @@ func _ready() -> void:
 	_make_film()
 	if not backdrop:
 		_make_lens()
+		_make_glare()
 	Gfx.changed.connect(_apply)
 	_apply()
 
@@ -271,6 +272,42 @@ func _make_lens() -> void:
 	cl.add_child(_lens)
 	add_child(cl)
 
+var _glare: ColorRect
+func _make_glare() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = -3
+	_glare = ColorRect.new()
+	_glare.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glare.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/glare.gdshader")
+	_glare.material = m
+	_glare.visible = false
+	cl.add_child(_glare)
+	add_child(cl)
+
+func _sun_glare(cam: Camera3D) -> void:
+	var far := cam.global_position + sun_dir * 400.0
+	_glare.visible = Gfx.v.glare == 1 and sun_dir.y > 0.01 and -cam.global_basis.z.dot(sun_dir) > 0.35
+	if not _glare.visible:
+		return
+	var s := cam.get_viewport().get_visible_rect().size
+	var m := _glare.material as ShaderMaterial
+	m.set_shader_parameter("sun", cam.unproject_position(far) / s)
+	m.set_shader_parameter("aspect", s.x / maxf(s.y, 1.0))
+	var c := sunlight(sun_dir.y)
+	m.set_shader_parameter("tint", Vector3(c.r, c.g, c.b) / maxf(c.r, 0.01))
+	m.set_shader_parameter("power", clampf(1.0 - rain * 1.2, 0.0, 1.0))
+
+## Eyes take a moment to get used to the light: dim rooms brighten once you are
+## in, and the street is dazzling for a second when you come out.
+var _dark := 0.0
+func _eyes(delta: float) -> void:
+	var q := PhysicsRayQueryParameters3D.create(viewer, viewer + Vector3.UP * 12.0, 1 | 8)
+	under_roof = not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	_dark = move_toward(_dark, 1.0 if under_roof and sun_dir.y > 0.02 else 0.0, delta * (0.7 if under_roof else 1.1))
+	env.tonemap_exposure = (1.0 if Gfx.v.tone < 2 else 1.25) * (1.0 + 0.55 * smoothstep(0.0, 1.0, _dark) * Gfx.v.eyes)
+
 ## Out in the rain the drops gather on your eyes; under a roof they dry off.
 func _wet_lens(delta: float) -> void:
 	_drops = move_toward(_drops, 0.0 if under_roof or Gfx.v.rain_near == 0 else clampf(rain, 0.0, 1.0), delta * 0.22)
@@ -363,6 +400,9 @@ func _process(delta: float) -> void:
 		_sky_numbers()
 	if fill_rain:
 		_follow(delta)
+		_eyes(delta)
+		if cam:
+			_sun_glare(cam)
 
 func set_clock(p_day: int, p_clock: float) -> void:
 	# a jump in time should show straight away, not half a second later
@@ -384,10 +424,6 @@ func _follow(delta: float) -> void:
 		var at := Vector3(snappedf(viewer.x, 4.0), 7.0, snappedf(viewer.z, 4.0))
 		if roof.global_position.distance_to(at) > 1.0:
 			roof.global_position = at
-	under_roof = false
-	if rain > 0.02:
-		var q := PhysicsRayQueryParameters3D.create(viewer, viewer + Vector3.UP * 12.0, 1 | 8)
-		under_roof = not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 	var loud := linear_to_db(maxf(rain * (0.28 if under_roof else 0.55), 0.0001))
 	rain_sound.volume_db = lerpf(rain_sound.volume_db, loud, minf(1.0, delta * 2.0))
 

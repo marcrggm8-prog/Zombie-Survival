@@ -106,6 +106,7 @@ func setup(p_world: Node, id: int, p_name: String, is_mine: bool, colour: int) -
 	torch.light_color = Color("fff0d2")
 	torch.shadow_enabled = true
 	torch.visible = false
+	torch.light_projector = _torch_glass()
 	if mine:
 		cam = Camera3D.new()
 		cam.fov = 76.0
@@ -178,6 +179,27 @@ func stats(id := weapon) -> Dictionary:
 					w[k] *= d.mul[k]
 		_stats[id] = w
 	return _stats[id]
+
+## What the torch throws on the wall: a hot middle, rings from the reflector, a soft rim.
+static var _glass: ImageTexture
+static func _torch_glass() -> ImageTexture:
+	if _glass or not Gfx.screen:
+		return _glass
+	const N := 128
+	var im := Image.create(N, N, false, Image.FORMAT_RGB8)
+	for y in N:
+		for x in N:
+			var p := Vector2(x + 0.5, y + 0.5) / N * 2.0 - Vector2.ONE
+			var r := p.length()
+			var a := p.angle()
+			var k := 0.42 + 0.58 * exp(-r * r * 9.0)
+			k *= 1.0 + 0.10 * sin(r * 34.0) * smoothstep(0.15, 0.4, r) + 0.05 * sin(a * 5.0 + r * 6.0)
+			k *= smoothstep(1.0, 0.80, r)
+			k = clampf(k, 0.0, 1.0)
+			im.set_pixel(x, y, Color(k, k * lerpf(0.97, 0.90, r), k * lerpf(0.92, 0.72, r)))
+	im.generate_mipmaps()
+	_glass = ImageTexture.create_from_image(im)
+	return _glass
 
 func condition(id := weapon) -> float:
 	return cond.get(id, 100.0)

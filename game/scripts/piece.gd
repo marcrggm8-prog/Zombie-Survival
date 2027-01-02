@@ -349,6 +349,7 @@ func setup(p_kind: String, x: int, lvl: int, z: int, r: int, is_metal: bool) -> 
 		l.shadow_enabled = kind == "campfire"
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 80.0
+		l.light_volumetric_fog_energy = 0.45
 		l.position = {"campfire": Vector3(0.05, 0.5, 0.2), "stove": Vector3(0, 0.55, 0.62), "lantern": Vector3(0.28, 1.6, 0)}[kind]
 		l.name = "Light"
 		add_child(l)

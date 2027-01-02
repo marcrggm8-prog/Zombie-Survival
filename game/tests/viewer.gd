@@ -126,6 +126,21 @@ func _stage(shot: String, s: Node3D, cam: Camera3D) -> void:
 			c.set_num(9.0)
 			c.position = Vector3(0, 0, 1.6)
 			_aim(cam, Vector3(0, 1.7, 5.6), Vector3(0, 0.35, 0), 50)
+		"sky", "sky_low", "sky_late", "sun":
+			for c in cam.get_parent().get_children():
+				if c is WorldEnvironment or c is DirectionalLight3D:
+					c.queue_free()
+			var r := SkyRig.new()
+			r.backdrop = true
+			s.add_child(r)
+			r.set_clock(1, 18.9 if shot == "sky_late" else 10.0)
+			if shot == "sun":
+				r.set_clock(1, 9.0)
+				r._make_glare()
+				_aim(cam, Vector3(0, 1.7, 0), Vector3(0, 1.7, 0) + r.sun_dir * 30.0 + Vector3(7, -6, 7), 74)
+				r._sun_glare(cam)
+				return
+			_aim(cam, Vector3(0, 1.7, 0), Vector3(-30, 14 if shot != "sky_low" else 6, -20), 74)
 		"arms":
 			var i := 0
 			for id in ["bat", "rifle", "molotov"]:

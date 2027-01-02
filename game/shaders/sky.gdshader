@@ -116,15 +116,19 @@ float cover_at(vec2 p) {
 	return max(c, smoothstep(0.05, 0.7, cell_cover(p)));
 }
 
-float cloud(vec3 p, float cov, bool fine) {
+// size: how long the step is, so detail too small to catch is smoothed over instead of turning into streaks
+float cloud(vec3 p, float cov, bool fine, float size) {
 	float h = clamp((p.y - BASE) / (TOP - BASE), 0.0, 1.0);
 	vec3 q = vec3(p.x - cloud_shift.x - wind.x * (gfx_time - shot_time), p.y, p.z - cloud_shift.y - wind.y * (gfx_time - shot_time));
-	float shape = textureLod(cloud_noise, q * 0.31, 0.0).r;
+	float shape = textureLod(cloud_noise, q * 0.31, max(0.0, log2(size * 19.8) - 0.8)).r;
 	float profile = smoothstep(0.0, 0.1, h) * smoothstep(1.0, mix(0.2, 0.65, cov), h);
-	float d = clamp((shape * profile - (1.0 - cov) * 0.72 - 0.12) * 2.6, 0.0, 1.0);
+	// big cauliflower lobes bite into the shape, then a ragged edge
+	float b = textureLod(cloud_noise, q * 0.66 + 0.37, max(0.0, log2(size * 42.0) - 1.2)).g;
+	float b2 = !fine ? 0.5 : textureLod(cloud_noise, q * 1.35 + 0.11, max(0.0, log2(size * 86.0) - 1.2)).g;
+	float d = clamp((shape * profile - (1.0 - cov) * 0.66 - 0.05 - (b * 0.30 + b2 * 0.14) * (0.45 + h)) * 3.4, 0.0, 1.0);
 	if (fine && d > 0.0) {
-		float e = textureLod(cloud_noise, q * 1.45 + vec3(0.0, gfx_time * 0.004, 0.0), 0.0).g;
-		d = clamp(d - e * 0.32 * (1.0 - d * 0.7), 0.0, 1.0);
+		float e = textureLod(cloud_noise, q * 2.9 + vec3(0.0, gfx_time * 0.004, 0.0), max(0.0, log2(size * 185.0) - 1.2)).g;
+		d = clamp(d - e * 0.26 * (1.0 - d * 0.7), 0.0, 1.0);
 	}
 	return d;
 }
@@ -153,26 +157,41 @@ vec4 clouds(vec3 dir, vec3 cam, float jitter, vec3 haze) {
 		return vec4(mix(haze, col, far) * c * 0.92, c * 0.92);
 	}
 	float t = BASE / dir.y;
-	float end = min(TOP / dir.y, t + float(cloud_steps) * 0.30);
-	float ds = (end - t) / float(cloud_steps);
+	float end = min(TOP / dir.y, t + 11.0);
+	// long strides through clear air, short ones once inside a cloud
+	float stride = (end - t) / float(cloud_steps) * 1.5;
+	float ds = stride;
+	bool inside = false;
 	float first = t;
-	t += ds * jitter;
+	t += ds * jitter * 0.8;
 	float seen = 1.0;
 	vec3 sum = vec3(0.0);
 	float where = 0.0;
 	float weight = 0.0;
-	for (int i = 0; i < cloud_steps; i++) {
+	for (int i = 0; i < cloud_steps * 2; i++) {
+		if (t > end) {
+			break;
+		}
 		vec3 p = cam + dir * t;
+		bool hit = false;
 		float cov = cover_at(p.xz);
 		if (cov > 0.02) {
-			float d = cloud(p, cov, t < 9.0);
+			float d = cloud(p, cov, t < 12.0, ds);
+			if (d > 0.01 && !inside) {
+				// just crossed the edge: step back and go in slowly
+				inside = true;
+				t -= ds * 0.75;
+				ds = stride * 0.30;
+				continue;
+			}
+			hit = d > 0.004;
 			if (d > 0.01) {
 				float shade = 0.0;
 				float ls = 0.12;
 				vec3 q = p;
 				for (int k = 0; k < 4; k++) {
 					q += light_dir * ls;
-					shade += cloud(q, cov, false) * ls;
+					shade += cloud(q, cov, false, max(ls * 0.5, ds)) * ls;
 					ls *= 1.7;
 				}
 				float tau = shade * 7.5;
@@ -190,6 +209,10 @@ vec4 clouds(vec3 dir, vec3 cam, float jitter, vec3 haze) {
 					break;
 				}
 			}
+		}
+		if (inside && !hit) {
+			inside = false;
+			ds = stride;
 		}
 		t += ds;
 	}
@@ -232,12 +255,12 @@ vec4 rain_curtains(vec3 dir, vec3 cam) {
 		float off = dot(to, vec2(-f.y, f.x));
 		float body = exp(-off * off / (r * r) * 1.15);
 		float under = smoothstep(BASE * 1.12, BASE * 0.72, y);
-		float bearing = atan(f.y, f.x);
 		float lean = off / r + y * 0.35;
-		float streak = textureLod(noise_tex, vec2(bearing * 1.9 + y * 0.12, y * 0.10 + gfx_time * 0.010), 0.0).r;
-		streak = streak * 0.6 + textureLod(noise_tex, vec2(lean * 0.9, y * 0.05 + gfx_time * 0.016), 1.0).b * 0.6;
+		float streak = textureLod(noise_tex, vec2(lean * 0.37 + 0.3, gfx_time * 0.010), 0.0).r;
+		streak = streak * 0.6 + textureLod(noise_tex, vec2(lean * 0.9, gfx_time * 0.016), 1.0).b * 0.6;
+		streak = mix(0.55, streak, smoothstep(BASE * 0.18, BASE * 0.5, y) * 0.8);      // it turns to mist lower down
 		float near = smoothstep(r * 0.6, r * 1.6, along);
-		float a = body * under * cells[i].w * smoothstep(0.12, 0.85, streak + body * 0.30) * 0.95 * near;
+		float a = body * under * cells[i].w * smoothstep(0.05, 0.95, streak + body * 0.34) * 0.95 * near;
 		hidden = 1.0 - (1.0 - hidden) * (1.0 - a * exp(-along / 14.0));
 	}
 	vec3 col = ambient_col * 0.40 + light_col * 0.04 + vec3(0.6, 0.65, 0.8) * gfx_flash * 0.5;

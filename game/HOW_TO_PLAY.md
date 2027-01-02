@@ -5,6 +5,9 @@
 2. The first time, Windows may say "Windows protected your PC", because the demo isn't signed. Click **More info**, then **Run anyway**.
 3. Pick **Play solo**, or host a game for up to 4 players.
 
+## Test your PC first
+Pick **Test my PC** in the main menu, then **Start the test**. It is a minute and a half through everything in the game: town, dam, helicopter, explosions, a storm and a horde night. You only have to watch. At the end it shows how fast each scene ran and suggests a graphics setting, with a button to switch to it. **Copy results** puts the numbers on the clipboard so you can paste them to someone.
+
 ## Play together at home
 1. Copy the same zip to both PCs. Both need the same version.
 2. On the gaming PC: **Host a game**, choose the options, **Start**. If Windows asks about the firewall, allow **Private networks**.
@@ -31,7 +34,7 @@ The host's PC holds the save, including what each friend carries. Friends get th
 - Start with a preset. **High** suits a gaming PC. If a laptop feels slow, try **Medium**, then **Low**.
 - **Render size** gives back the most speed for the least change in looks.
 - **Motion blur** is a slider. All the way left is off.
-- Every other effect has its own switch: sky, stars, clouds, rain, haze, shadows, light shafts, bloom, colour, water, grass, smoke and fire, raindrops on your eyes, bullet marks, film look and more.
+- Every other effect has its own switch: sky, stars, clouds, rain, haze, shadows, light shafts, bloom, colour, water, grass, smoke and fire, raindrops on your eyes, sun glare, eyes that adjust to the light, bullet marks, film look and more.
 - **Show frame rate** puts the number on screen, so you can compare. 60 or more feels smooth.
 - Each PC keeps its own graphics settings, also in the same co-op game.
 

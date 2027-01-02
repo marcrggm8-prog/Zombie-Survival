@@ -58,7 +58,7 @@ func _ground() -> void:
 		for ix in N:
 			var a := iz * (N + 1) + ix
 			idx.append_array([a, a + 1, a + N + 2, a, a + N + 2, a + N + 1])
-	_ground_mesh(v, c, idx, true)
+	_ground_mesh(v, c, idx, true, N)
 
 var _noise: FastNoiseLite
 func _height(x: float, z: float) -> float:
@@ -95,10 +95,11 @@ func _hills() -> void:
 				continue
 			var a := iz * (N + 1) + ix
 			idx.append_array([a, a + 1, a + N + 2, a, a + N + 2, a + N + 1])
-	_ground_mesh(v, c, idx, false)
+	_ground_mesh(v, c, idx, false, N)
+	_scrub()
 
 static var _ground_mat: ShaderMaterial
-func _ground_mesh(v: PackedVector3Array, c: PackedColorArray, idx: PackedInt32Array, shadow: bool) -> void:
+func _ground_mesh(v: PackedVector3Array, c: PackedColorArray, idx: PackedInt32Array, shadow: bool, side: int) -> void:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
@@ -107,6 +108,11 @@ func _ground_mesh(v: PackedVector3Array, c: PackedColorArray, idx: PackedInt32Ar
 	var n := PackedVector3Array()
 	n.resize(v.size())
 	n.fill(Vector3.UP)
+	for z in range(1, side):
+		for x in range(1, side):
+			var i := z * (side + 1) + x
+			if c[i].g > 0.0:
+				n[i] = (v[i + side + 1] - v[i - side - 1]).cross(v[i + 1] - v[i - 1]).normalized()
 	arr[Mesh.ARRAY_NORMAL] = n
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
@@ -120,6 +126,83 @@ func _ground_mesh(v: PackedVector3Array, c: PackedColorArray, idx: PackedInt32Ar
 	mi.mesh = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if not shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+## Mulga and mallee dotted over the hills, thickest in the gullies.
+func _scrub() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 417
+	var thick := FastNoiseLite.new()
+	thick.seed = 31
+	thick.frequency = 0.014
+	var spots := []
+	for i in 9000:
+		var x := rng.randf_range(-400.0, 400.0)
+		var z := rng.randf_range(-400.0, 400.0)
+		var d := maxf(absf(x), absf(z)) - EDGE
+		if d < 9.0 or rng.randf() > 0.42 + thick.get_noise_2d(x, z) * 1.5:
+			continue
+		# not on the cliffs
+		var cx := floorf(x / 7.0) * 7.0          # the hills are drawn on a 7 m grid: stand on its lowest corner
+		var cz := floorf(z / 7.0) * 7.0
+		var h := [_height(cx, cz), _height(cx + 7.0, cz), _height(cx, cz + 7.0), _height(cx + 7.0, cz + 7.0)]
+		var y: float = h.min()
+		if h.max() - y > 5.0:
+			continue
+		var s := rng.randf_range(0.7, 1.7)
+		spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.25), s)), Vector3(x, y - 0.25, z)))
+	for look in 2:
+		var mine := []
+		for i in range(look, spots.size(), 2):
+			mine.append(spots[i])
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _mulga(look)
+		mm.instance_count = mine.size()
+		for i in mine.size():
+			mm.set_instance_transform(i, mine[i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		var m := plant_material(0.12)
+		m.set_shader_parameter("reach", 900.0)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.set_meta("all", mine.size())
+		add_child(mi)
+		_far_scrub.append(mi)
+
+var _far_scrub := []
+
+## A small round-topped tree that only has to look right from far off.
+static func _mulga(look: int) -> ArrayMesh:
+	var r := RandomNumberGenerator.new()
+	r.seed = 77 + look
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	for i in 3:                       # a few thin stems
+		var a := TAU * i / 3.0 + look
+		var top := Vector3(cos(a) * 0.7, 1.7, sin(a) * 0.7)
+		for s in [Vector3(0.07, 0, 0), Vector3(0, 0, 0.07)]:
+			for q in [-s, s, top]:
+				v.append(q)
+				n.append(Vector3(0, 0.5, 0.8))
+				c.append(Color("4a3a2c"))
+				uv.append(Vector2(0, 1.0))
+	var wide := 1.5 if look == 0 else 1.15
+	var tall := 0.85 if look == 0 else 1.25
+	for i in 62:
+		var d := Vector3(r.randf_range(-1, 1), r.randf_range(-0.55, 1), r.randf_range(-1, 1)).normalized()
+		var p := d * Vector3(wide, tall, wide) * r.randf_range(0.55, 1.0) + Vector3(0, 1.9, 0)
+		var side := d.cross(Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1))).normalized() * r.randf_range(0.22, 0.42)
+		var up := (d.cross(side).normalized() + d * 0.4).normalized() * r.randf_range(0.35, 0.6)
+		var col := Color("3f4a2c").lerp(Color("7d8453"), clampf(0.5 + d.y * 0.5 + r.randf_range(-0.2, 0.2), 0, 1))
+		for q in [p - side, p + side, p + up]:
+			v.append(q)
+			n.append((d + Vector3.UP * 0.3).normalized())
+			c.append(col)
+			uv.append(Vector2(0, 1.0))
+	return _plain_mesh(v, n, c, uv)
 
 func _dam() -> void:
 	# a real bowl to wade in; World lets anyone inside it sink below ground level
@@ -192,6 +275,15 @@ func plants() -> void:
 		var s := rng.randf_range(0.65, 1.25) * (1.0 + maxf(n, 0.0) * 0.8)
 		spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.25), s)), Vector3(x, 0, z)))
 	_scatter(_tuft(1, 9, 0.42, 0.030, Color("7d7a45"), Color("c2b06c")), spots, 21.0, 70.0, plant_material(1.0))
+	# tall spear grass gone to seed, in loose drifts
+	spots = []
+	while spots.size() < 7000:
+		var x := rng.randf_range(-GROW, GROW)
+		var z := rng.randf_range(-GROW, GROW)
+		if patch.get_noise_2d(x * 1.3 - 300.0, z * 1.3) < 0.16 or not _free(x, z) or in_dam(Vector3(x, 0, z)):
+			continue
+		spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.75, 1.3)), Vector3(x, 0, z)))
+	_scatter(_spear(), spots, 21.0, 70.0, plant_material(1.25))
 	# saltbush and spinifex
 	spots = []
 	while spots.size() < 980:
@@ -314,6 +406,8 @@ func _scatter(mesh: Mesh, spots: Array, tile: float, reach: float, mat: Material
 func _apply() -> void:
 	for f in _fields:
 		f.multimesh.visible_instance_count = int(f.get_meta("all") * DENSITY[Gfx.v.plants])
+	for f in _far_scrub:
+		f.multimesh.visible_instance_count = int(f.get_meta("all") * [0.3, 0.7, 1.0][Gfx.v.plants])
 
 ## Curved blades. UV.y is height up the blade, which the shader bends.
 static func _tuft(seed_value: int, blades: int, tall: float, wide: float, low: Color, high: Color) -> ArrayMesh:
@@ -341,6 +435,38 @@ static func _tuft(seed_value: int, blades: int, tall: float, wide: float, low: C
 			var col := low.lerp(high, p[1])
 			c.append(Color(col.r * k, col.g * k, col.b * k))
 			uv.append(Vector2(0, p[1] * h))
+	return _plain_mesh(v, n, c, uv)
+
+## Thin stalks with a drooping, feathery head.
+static func _spear() -> ArrayMesh:
+	var r := RandomNumberGenerator.new()
+	r.seed = 14
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var tri := func(pts: Array, col: Color, out: Vector3) -> void:
+		for p in pts:
+			v.append(p)
+			n.append((out * 0.5 + Vector3.UP).normalized())
+			c.append(col)
+			uv.append(Vector2(0, p.y))
+	for i in 7:
+		var a := TAU * i / 7.0 + r.randf()
+		var o := Vector3(cos(a), 0, sin(a))
+		var s := Vector3(-o.z, 0, o.x)
+		var h := r.randf_range(0.62, 0.98)
+		var root := o * r.randf_range(0.01, 0.10)
+		var neck := root + o * h * 0.20 + Vector3(0, h, 0)
+		tri.call([root - s * 0.007, root + s * 0.007, neck], Color("a8965a"), o)
+		# the head: small barbs either side, nodding over
+		for k in 5:
+			var p := neck + o * 0.035 * k + Vector3(0, 0.030 * k - 0.0065 * k * k, 0)
+			for side in [-1.0, 1.0]:
+				tri.call([p, p + s * 0.026 * side + Vector3(0, 0.022, 0), p + o * 0.022 + Vector3(0, 0.065, 0) + s * 0.006 * side], Color("dcc890") if k % 2 else Color("c8ae72"), o)
+		# a couple of low leaves
+		if i % 2 == 0:
+			tri.call([root - s * 0.012, root + s * 0.012, root + o * 0.22 + Vector3(0, h * 0.42, 0)], Color("8f8a52"), o)
 	return _plain_mesh(v, n, c, uv)
 
 func _outdoors(x: float, z: float) -> bool:

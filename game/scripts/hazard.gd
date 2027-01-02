@@ -46,6 +46,7 @@ func setup(p_world: Node, p_kind: String, pos: Vector3, r: float, secs: float, p
 	_light.position.y = 0.7
 	_light.light_energy = 2.6 if fire else 0.6
 	_light.shadow_enabled = false
+	_light.light_volumetric_fog_energy = 0.3
 	add_child(_light)
 	if fire:
 		var f := Dressing._puffs(40, 0.7, 0.5, true)

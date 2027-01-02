@@ -1985,9 +1985,8 @@ func dust(pos: Vector3, size: float) -> void:
 	ramp.set_color(1, Color(0.62, 0.55, 0.46, 0.0))
 	p.color_ramp = ramp
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.position = pos
 	add_child(p)
-	p.global_position = pos
-	p.emitting = true
 	p.finished.connect(p.queue_free)
 
 func burst(pos: Vector3, col: Color, n: int, speed: float, bright := false) -> void:
@@ -1996,6 +1995,9 @@ func burst(pos: Vector3, col: Color, n: int, speed: float, bright := false) -> v
 	bm.size = Vector3.ONE * 0.045
 	p.mesh = bm
 	if bright:
+		# sparks: thin streaks along the way they fly
+		bm.size = Vector3(0.016, 0.15, 0.016)
+		p.particle_flag_align_y = true
 		p.material_override = LP.glow(col, 3.0)
 	else:
 		var m := StandardMaterial3D.new()
