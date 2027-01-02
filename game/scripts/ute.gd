@@ -198,7 +198,7 @@ func _roll(delta: float) -> void:
 				world.rpc_id(1, "req_ram", who.get_meta("pid"), absf(speed) * 14.0)
 		speed = move_toward(speed, 0.0, maxf(absf(into) * 0.7, delta * 20.0))
 		break
-	if global_position.y < -5.0:
+	if global_position.y < Dig.Y0:
 		place(PARKED, PARKED_YAW)
 
 func _run_over() -> void:

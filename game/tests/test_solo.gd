@@ -236,7 +236,7 @@ func _ready() -> void:
 	var lit: int = w.town.dressing._lamps.filter(func(l): return l.light.visible and l.light is SpotLight3D).size()
 	w.clock = 12.0
 	await wait(0.6)
-	ok(lit > 3 and w.town.dressing._lamps.all(func(l): return not l.light.visible or l.faulty == 4), "street lamps come on after dark (%d) and go off by day" % lit)
+	ok(lit > 3 and w.town.dressing._lamps.all(func(l): return not l.light.visible or l.faulty == 4 or l.has("always")), "street lamps come on after dark (%d) and go off by day" % lit)
 	w.clock = noon
 
 	await _save_and_load(p)
@@ -508,7 +508,7 @@ func _breakables(p: Player) -> void:
 			w.damage_wall(x.wid, 999.0, x.centre())
 	ok(h.fallen, "the roof comes down when the walls are gone")
 
-	ok(w.town.houses.filter(func(x): return x.boards).size() == 6, "each shop sign hangs on its own building")
+	ok(w.town.houses.filter(func(x): return x.boards).size() == 9, "each shop sign hangs on its own building (%s)" % [w.town.houses.filter(func(x): return x.boards).map(func(x): return [x.position, x.boards.size()])])
 
 	# a brute goes through a wall to get to you
 	var target: TownWall = w.town.walls.filter(func(x): return x.type == "wall" and not x.inner and not x.house.fallen)[0]

@@ -4,6 +4,7 @@ extends Node3D
 ## Players ask the host with req_* calls; the host tells everyone the result.
 
 const MAX_ZOMBIES := 46
+const BARS := 512                 # stops bodies, not bullets
 const NAV_R := int(Data.MAP_HALF / Data.NAV)
 
 var backdrop := false            # true = just scenery behind the main menu
@@ -22,6 +23,15 @@ var clock := 8.0
 var day := 1
 var nav := AStarGrid2D.new()
 var _nav_touched := []
+var _nav_dug := {}                # path cells with a hole or a heap in them -> how much they put them off
+var _last_dug := {}               # what the last bit of digging brought up (host only)
+var _power_t := 0.0
+var _gloom := 0.0                 # 1 when you are under the ground
+var theme := {}                  # what tonight's horde is made of (host only)
+var _wave_dir := 0.0
+var _wave_left := 0
+var _event_on := 0               # the day of the last odd happening
+var _ring_ms := -99999
 var _next_zid := 1
 var _next_bag := 1
 var _send_p := 0.0
@@ -146,7 +156,7 @@ func hello(p_name: String) -> void:
 		d.players[k] = players[k].pname
 	d.zombies = []
 	for z in zombies.values():
-		d.zombies.append([z.zid, z.type, z.global_position, z.horde, z.helmet])
+		d.zombies.append([z.zid, z.type, z.global_position, z.horde, z.helmet, z.mix])
 	d.drops = []
 	for k in drops:
 		d.drops.append([k, drops[k].node.land, drops[k].node._t])
@@ -159,7 +169,7 @@ func hello(p_name: String) -> void:
 
 ## Everything about the world that lasts. Sent to someone joining, and saved to disk.
 func state() -> Dictionary:
-	var d := {"options": options, "day": day, "clock": clock, "pieces": [], "open": [], "hits": {}, "bags": [], "walls": {}, "props": {}, "v": 5}
+	var d := {"options": options, "day": day, "clock": clock, "pieces": [], "open": [], "hits": {}, "bags": [], "walls": {}, "props": {}, "v": 6, "dug": town.dig.pack()}
 	for p in pieces.values():
 		d.pieces.append([p.kind, p.gx, p.level, p.gz, p.rot, p.metal, p.is_open, p.hp, p.num, p.store])
 	for i in containers.size():
@@ -184,10 +194,12 @@ func load_state(d: Dictionary) -> void:
 	day = d.day
 	clock = d.clock
 	_was_night = Data.is_night(clock)
+	town.dig.unpack(d.get("dug", {}))
+	_nav_dig(town.dig.tiles.keys())
 	for p in d.pieces:
 		if not Data.PIECES.has(p[0]):
 			continue
-		add_piece(p[0], p[1], p[2], p[3], p[4], p[5], true)
+		add_piece(p[0], p[1], p[2], p[3], p[4], int(p[5]), true)
 		var pc: Piece = pieces.get(Piece.slot_id(p[0], p[1], p[2], p[3], p[4]))
 		if pc:
 			pc.hp = p[7]
@@ -219,7 +231,7 @@ func snapshot(d: Dictionary) -> void:
 		_add_player(id, d.players[id])
 	load_state(d)
 	for z in d.zombies:
-		z_spawn(z[0], z[1], z[2], z[3])
+		z_spawn(z[0], z[1], z[2], z[3], z[5])
 		if z[4] <= 0.0:
 			zombies[z[0]].lose_helmet(false)
 	for q in d.drops:
@@ -325,6 +337,8 @@ func _physics_process(delta: float) -> void:
 			_wade(b)
 	_wade(ute)
 	if is_host():
+		for q in players.values():
+			q.leave_trail(town.dig)
 		_host_tick(delta, night)
 	elif me:
 		_send_p += delta
@@ -356,6 +370,13 @@ func water_depth(pos: Vector3) -> float:
 func _process(delta: float) -> void:
 	if me:
 		RenderingServer.global_shader_parameter_set("gfx_player", me.global_position)
+		var in_ground := town.dig.covered(me.global_position + Vector3.UP) or me.global_position.y < -2.0 and under_roof(me.global_position)
+		_gloom = move_toward(_gloom, 1.0 if in_ground else 0.0, delta * 1.3)
+		weather.gloom = _gloom
+	_power_t -= delta
+	if _power_t <= 0.0 and not backdrop:
+		_power_t = 0.5
+		_share_power()
 	_sky_t += delta
 	if _sky_t > 0.1 and not backdrop:
 		_sky_t = 0.0
@@ -367,14 +388,17 @@ func _process(delta: float) -> void:
 func _host_tick(delta: float, night: bool) -> void:
 	if night and not _was_night:
 		if Data.is_horde_night(day):
-			_horde_left = mini(34, 8 + 4 * players.size() + 3 * day)
+			_horde_left = mini(40, 8 + 4 * players.size() + 3 * day)
 			_horde_t = 4.0
-			_all("announce", ["THE HORDE IS COMING", "Get inside and hold on until 6:00", "siren"])
+			_wave_left = 0
+			theme = pick_theme()
+			_all("announce", ["THE HORDE IS COMING", "Get inside and hold on until 6:00" if theme.name == "" else "%s. Hold on until 6:00" % theme.name, "siren"])
 		else:
 			_all("announce", ["Night falls", "More of them wander in the dark", ""])
 	elif not night and _was_night:
 		day += 1
 		_horde_left = 0
+		theme = {}
 		_visited.clear()
 		for id in drops.keys():
 			_all("drop_gone", [id])
@@ -399,6 +423,7 @@ func _host_tick(delta: float, night: bool) -> void:
 	if day % 2 == 0 and _dropped_on != day and clock > 9.5 and clock < 16.0:
 		_dropped_on = day
 		call_drop(_drop_spot())
+	_odd_things()
 	_send_t += delta
 	if _send_t > 2.0:
 		_send_t = 0.0
@@ -424,7 +449,7 @@ func _host_tick(delta: float, night: bool) -> void:
 		var roam := 0
 		for z in zombies.values():
 			roam += 0 if z.horde else 1
-		var want := (13 if night else 8) + 2 * (players.size() - 1) + mini(day, 5)
+		var want := (14 if night else 9) + 2 * (players.size() - 1) + mini(day, 6)
 		if roam < want and _horde_left == 0:
 			_spawn_roamers(1)
 	if _horde_left > 0:
@@ -432,7 +457,13 @@ func _host_tick(delta: float, night: bool) -> void:
 		if _horde_t <= 0.0 and zombies.size() < MAX_ZOMBIES:
 			_horde_t = randf_range(0.8, 2.2)
 			_horde_left -= 1
-			spawn_zombie(_roll_type(true), _spawn_spot(42.0, 60.0), true)
+			# they come in waves, each from its own side
+			if _wave_left <= 0:
+				_wave_left = randi_range(4, 9)
+				_wave_dir = randf() * TAU
+				_horde_t = randf_range(3.0, 7.0)
+			_wave_left -= 1
+			spawn_zombie(_roll_type(true), _spawn_spot(42.0, 60.0, _wave_dir), true, roll_mix(theme.get("trait", "")))
 
 func _send_zombies() -> void:
 	var buf := PackedFloat32Array()
@@ -482,6 +513,8 @@ func new_day(d: int) -> void:
 # === zombies (host) =====================================================
 
 func _roll_type(is_horde: bool) -> String:
+	if is_horde and theme.has("kinds") and randf() < 0.85:
+		return pick_kind(theme)
 	var r := randf()
 	var night := Data.is_night(clock)
 	var brute := 0.07 + 0.02 * day if is_horde else (0.05 if night else 0.02)
@@ -502,12 +535,100 @@ func _roll_type(is_horde: bool) -> String:
 		return "runner"
 	return "walker"
 
-func _spawn_spot(near: float, far: float) -> Vector3:
+func pick_kind(t: Dictionary) -> String:
+	var left := randi() % 100
+	for k in t.kinds:
+		left -= t.kinds[k]
+		if left < 0:
+			return k
+	return "walker"
+
+func pick_theme() -> Dictionary:
+	return Data.THEMES.filter(func(t): return day >= t.day).pick_random()
+
+## A number that every PC turns into the same odd zombie. 0 = nothing special about this one.
+## Bits: 1 to 255 which two traits, then a seed for its looks.
+func roll_mix(first := "", chance := 0.0) -> int:
+	var all_ := Data.TRAITS.keys()
+	var some := all_.filter(func(t): return day >= Data.TRAITS[t].day)
+	var pick := func() -> int:
+		var sum := 0
+		for t in some:
+			sum += Data.TRAITS[t].share
+		var left := randi() % maxi(1, sum)
+		for t in some:
+			left -= Data.TRAITS[t].share
+			if left < 0:
+				return all_.find(t) + 1
+		return 0
+	var odds := chance if chance > 0.0 else minf(0.75, 0.38 + 0.05 * day)
+	var a := 0
+	if first != "" and randf() < 0.8:
+		a = all_.find(first) + 1
+	elif randf() < odds:
+		a = pick.call()
+	var b: int = pick.call() if a and randf() < 0.10 + 0.04 * day else 0
+	return a | (0 if b == a else b) << 4 | (randi() % 0xffffff + 1) << 8
+
+## Now and then something out of the ordinary, so no two days go the same.
+func _odd_things() -> void:
+	if _event_on == day or day < 2 or players.is_empty() or _horde_left > 0:
+		return
+	if clock < 10.0 or clock > 23.0 or randf() > 0.00035:
+		return
+	_event_on = day
+	var who: Player = players.values().pick_random()
+	match randi() % 4:
+		0:          # a pack on the move, all of a kind
+			var t := pick_theme()
+			while not t.has("kinds"):
+				t = Data.THEMES[2] if day < 2 else pick_theme()
+			var at := _spawn_spot(55.0, 75.0)
+			for i in 6 + mini(day, 6):
+				if zombies.size() < MAX_ZOMBIES:
+					var z := spawn_zombie(pick_kind(t), _near_open(at, 5.0), false, roll_mix(t.get("trait", "")))
+					z.wander_to(who.global_position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
+			_all("announce", ["A pack is on the move", t.name, "scream"])
+		1:          # they come up out of the ground
+			var spots := 0
+			for i in 24:
+				var p := _near_open(who.global_position, 16.0)
+				if spots < 3 + mini(3, day / 2) and nearest_dist(p) > 7.0 and town.dig.why_not(false, Dig.BALL, PackedFloat32Array([p.x, -0.2, p.z, 1.0])) == "" and _dig_block(AABB(p - Vector3.ONE, Vector3.ONE * 2)) == "":
+					spots += 1
+					come_up(p)
+			if spots:
+				_all("announce", ["The ground is moving", "They dug their way here", "thunder"])
+		2:          # one enormous one with company
+			var at := _spawn_spot(48.0, 65.0)
+			spawn_zombie("brute", at, false, (Data.TRAITS.keys().find("huge") + 1) | (Data.TRAITS.keys().find("loaded") + 1) << 4 | (randi() % 0xffff + 1) << 8).wander_to(who.global_position)
+			for i in 3:
+				spawn_zombie("walker", _near_open(at, 4.0), false, roll_mix()).wander_to(who.global_position)
+			_all("announce", ["Something big is out there", "It carries what it has taken", "groan1"])
+		3:          # a second plane, if nothing is waiting already
+			if drops.is_empty() and clock < 18.0:
+				call_drop(_drop_spot())
+			else:
+				_event_on = 0
+
+func _near_open(at: Vector3, r: float) -> Vector3:
+	for i in 12:
+		var p := at + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
+		if absf(p.x) < Data.MAP_HALF - 5 and absf(p.z) < Data.MAP_HALF - 5 and not nav.is_point_solid(_nav_id(p)):
+			return Vector3(p.x, maxf(town.dig.top(p.x, p.z), -Dig.TILE) + 0.1, p.z)
+	return at
+
+## Breaks the surface here and climbs out.
+func come_up(p: Vector3) -> void:
+	_all("ground", [false, Dig.BALL, PackedFloat32Array([p.x, -0.35, p.z, 1.05])])
+	spawn_zombie("walker" if randf() < 0.7 else "runner", Vector3(p.x, town.dig.top(p.x, p.z) + 0.1, p.z), false, roll_mix("digger"))
+
+func _spawn_spot(near: float, far: float, toward := INF) -> Vector3:
 	var who: Array = players.values()
 	var c: Vector3 = who[randi() % who.size()].global_position if who else Vector3.ZERO
 	for i in 30:
-		var a := randf() * TAU
+		var a := randf() * TAU if toward == INF or i > 20 else toward + randf_range(-0.45, 0.45)
 		var p := c + Vector3(cos(a), 0, sin(a)) * randf_range(near, far)
+		p.y = 0.0
 		if absf(p.x) > Data.MAP_HALF - 5 or absf(p.z) > Data.MAP_HALF - 5 or nav.is_point_solid(_nav_id(p)):
 			continue
 		var ok := true
@@ -515,25 +636,26 @@ func _spawn_spot(near: float, far: float) -> Vector3:
 			if q.global_position.distance_to(p) < near * 0.9:
 				ok = false
 		if ok:
-			return p + Vector3.UP * 0.1
+			return Vector3(p.x, maxf(0.0, town.dig.top(p.x, p.z)) + 0.1, p.z)
 	return Vector3(90 if c.x < 0 else -90, 0.1, 2)
 
 func _spawn_roamers(n: int) -> void:
 	for i in n:
-		spawn_zombie(_roll_type(false), _spawn_spot(32.0, 75.0), false)
+		spawn_zombie(_roll_type(false), _spawn_spot(32.0, 75.0), false, roll_mix())
 
-func spawn_zombie(type: String, pos: Vector3, is_horde: bool) -> Zombie:
+## mix: 0 for a plain one, or a number from roll_mix().
+func spawn_zombie(type: String, pos: Vector3, is_horde: bool, mix := 0) -> Zombie:
 	var id := _next_zid
 	_next_zid += 1
-	_all("z_spawn", [id, type, pos, is_horde])
+	_all("z_spawn", [id, type, pos, is_horde, mix])
 	return zombies[id]
 
 @rpc("authority", "reliable")
-func z_spawn(id: int, type: String, pos: Vector3, is_horde: bool) -> void:
+func z_spawn(id: int, type: String, pos: Vector3, is_horde: bool, mix := 0) -> void:
 	if zombies.has(id):
 		return
 	var z := Zombie.new()
-	z.setup(self, id, type, pos, is_horde)
+	z.setup(self, id, type, pos, is_horde, mix)
 	zombies[id] = z
 	add_child(z)
 
@@ -572,7 +694,7 @@ func z_scream(id: int) -> void:
 		Game.play_at(self, "scream", zombies[id].global_position + Vector3.UP * 1.6, 2.0, 80.0)
 
 func spike_hit(z: Zombie, pid: String) -> void:
-	_hit_zombie(z, 24.0, z.global_position + Vector3.UP * 0.4, "spikes", z.global_position + z.transform.basis.z)
+	_hit_zombie(z, 24.0 if not pieces.has(pid) or pieces[pid].kind != "punji" else 62.0, z.global_position + Vector3.UP * 0.4, "spikes", z.global_position + z.transform.basis.z)
 	if pid == "":
 		return
 	damage_piece(pid, 5.0)
@@ -606,7 +728,8 @@ func req_hit(id: int, dmg: float, pos: Vector3, wpn: String, head := false) -> v
 func _hit_zombie(z: Zombie, dmg: float, pos: Vector3, wpn: String, from: Vector3, who := 0, head := false) -> void:
 	if z.dead:
 		return
-	var bullet := wpn in ["pistol", "shotgun", "rifle", "turret", "hatchet"]
+	var bullet := wpn in ["pistol", "shotgun", "rifle", "turret", "hatchet", "nailgun", "machete", "axe", "spear"]
+	z.wake()
 	if head and z.helmet > 0.0:
 		z.helmet -= dmg
 		_all("z_helmet", [z.zid, z.helmet <= 0.0, from])
@@ -625,7 +748,11 @@ func _hit_zombie(z: Zombie, dmg: float, pos: Vector3, wpn: String, from: Vector3
 		var bang: float = z.stats.get("burst", 0.0)
 		_all("z_die", [z.zid, from])
 		if who and players.has(who):
-			rpc_id(who, "gain_xp", Data.XP[z.type], true)
+			rpc_id(who, "gain_xp", Data.XP[z.type] + z.bonus, true)
+		if z.traits.has("loaded"):
+			req_bag(at + Vector3(0, 0.05, 0), _roll_loot("pockets"))
+		if z.traits.has("burning"):
+			_all("hazard", ["fire", at + Vector3(0, 0.03, 0), 1.2, 4.0, who])
 		if bang > 0.0:
 			_burst_open(at, bang, who)
 
@@ -640,9 +767,9 @@ func _burst_open(at: Vector3, r: float, who: int) -> void:
 		if o.global_position.distance_to(at) < r:
 			_hit_zombie(o, 60.0, o.global_position + Vector3.UP, "goo", at, who)
 	for p in pieces.values():
-		if p.level == 0 and p.kind != "floor" and p.middle().distance_to(at) < r:
+		if not p.flat and p.middle().distance_to(at) < r:
 			damage_piece(p.pid, 45.0)
-	_all("hazard", ["goo", at * Vector3(1, 0, 1) + Vector3(0, maxf(0.03, at.y), 0), 1.9, 4.0, 0])
+	_all("hazard", ["goo", at + Vector3(0, 0.03, 0), 1.9, 4.0, 0])
 
 @rpc("authority", "reliable")
 func z_pop(at: Vector3) -> void:
@@ -699,13 +826,14 @@ func req_noise(pos: Vector3, radius: float) -> void:
 		return
 	for z in zombies.values():
 		if z.target_id == 0 and z.global_position.distance_to(pos) < minf(radius, 80.0):
+			z.wake()
 			z.wander_to(pos + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3)))
 
 func target_info(id: int):
 	var p: Player = players.get(id)
 	if p == null or not p.alive():
 		return null
-	return {"pos": p.global_position}
+	return {"pos": p.global_position, "who": p}
 
 func nearest_player(pos: Vector3, reach: float) -> int:
 	var best := 0
@@ -767,13 +895,13 @@ func clear_line(a: Vector3, b: Vector3) -> bool:
 	return _ray(a, b, 1 | 8).is_empty()
 
 func piece_between(a: Vector3, b: Vector3) -> String:
-	var h := _ray(a, b, 8)
+	var h := _ray(a, b, 8 | BARS)
 	return h.collider.get_meta("pid") if h else ""
 
 func clear_walk(a: Vector3, b: Vector3) -> bool:
 	var side := (b - a).cross(Vector3.UP).normalized() * 0.36
 	for s in [side, -side]:
-		if not clear_line(a + s + Vector3.UP * 0.5, b + s + Vector3.UP * 0.5):
+		if not _ray(a + s + Vector3.UP * 0.5, b + s + Vector3.UP * 0.5, 1 | 8 | BARS).is_empty():
 			return false
 	return true
 
@@ -789,6 +917,8 @@ func shoot_ray(from: Vector3, dir: Vector3, reach: float, who: Player) -> Dictio
 		return out
 	out.solid = true
 	out.normal = h.normal
+	if h.collider.has_meta("dirt"):
+		out.dirt = true
 	var c: Object = h.collider
 	if c.has_meta("prop"):
 		out.prop = c.get_meta("prop")
@@ -804,7 +934,7 @@ func shoot_ray(from: Vector3, dir: Vector3, reach: float, who: Player) -> Dictio
 
 func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 	var reach := 7.0 if who.build_mode else 3.0
-	var h := _ray(from, from + dir * reach, 1 | 2 | 8 | 16 | Ute.LAYER | Prop.LOOSE, [who.get_rid()])
+	var h := _ray(from, from + dir * reach, 1 | 2 | 8 | 16 | BARS | Ute.LAYER | Prop.LOOSE, [who.get_rid()])
 	if not who.build_mode:
 		var wet := _look_water(from, dir, h.position if h else from + dir * 11.0, who)
 		if wet:
@@ -813,13 +943,15 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 		return {}
 	var c: Object = h.collider
 	if c.has_meta("pid"):
-		var p := c as Piece
+		var p: Piece = pieces.get(c.get_meta("pid"))
+		if p == null:
+			return {}
 		var out := {"pid": p.pid, "text": ""}
 		if who.build_mode:
-			var fix := "G repair (%s)" % Data.cost_text(Data.REPAIR_COST) if p.hp < p.max_hp - 1 else ("G upgrade to metal (%s)" % Data.cost_text(Data.METAL_COST) if p.can_metal() else "")
+			var fix := "G repair (%s)" % Data.cost_text(Data.REPAIR_COST) if p.hp < p.max_hp - 1 else ("G upgrade to %s (%s)" % [Data.GRADES[p.metal + 1].name, Data.cost_text(Data.GRADES[p.metal + 1].cost)] if p.can_metal() else "")
 			out.text = "%s  %d/%d    X take apart    %s" % [Data.PIECES[p.kind].name, p.hp, p.max_hp, fix]
-		elif p.kind == "door":
-			out.merge({"act": "door", "id": p.pid, "text": "E  %s door" % ("Close" if p.is_open else "Open")}, true)
+		elif p.kind in Data.DOORS:
+			out.merge({"act": "door", "id": p.pid, "text": "E  %s %s" % ["Close" if p.is_open else "Open", {"door": "door", "gate": "gate", "hatch": "trapdoor"}[p.kind]]}, true)
 		elif p.kind in ["bedroll", "bed"]:
 			out.merge({"act": "bed", "id": p.pid, "text": "E  Respawn here"}, true)
 			if who.bed == p.pid:
@@ -829,15 +961,32 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 					out.erase("act")
 		elif p.kind == "workbench":
 			out.text = "Tab  Craft, upgrade and fix weapons here"
+		elif p.kind == "furnace":
+			var left := "burns %d more hours" % ceili(p.num) if p.num > 0.0 else "it is out"
+			out.text = "Tab  Smelt here     %s" % left
+			if p.num < Data.FIRE.most - 1.0 and (who.count("coal") > 0 or who.count("wood") > 0):
+				out.merge({"act": "stoke", "id": p.pid, "text": "E  Add %s (%s)     Tab  Smelt" % ["coal" if who.count("coal") > 0 else "wood", left]}, true)
+		elif p.kind == "generator":
+			out.text = "Generator: %s" % ("%d hours of fuel" % ceili(p.num) if p.num > 0.0 else "out of fuel. It needs a fuel can")
+			if who.count("fuel") > 0 and p.num < Data.GENERATOR.holds - 4.0:
+				out.merge({"act": "gen", "id": p.pid, "hold": 1.0, "text": "Hold E  Pour in a can of fuel (%d hours left)" % ceili(p.num)}, true)
+		elif p.kind == "shotgun_trap":
+			out.text = "Shotgun trap: %d shells" % int(p.num)
+			if who.count("shells") > 0 and p.num < Data.SHOT_TRAP.holds:
+				out.merge({"act": "shells", "id": p.pid, "text": "E  Load shells (%d inside)" % int(p.num)}, true)
+		elif p.kind == "ladder":
+			out.text = "Walk into the ladder to climb. Look down to climb down"
+		elif p.kind in Data.POWERED and p.kind != "pump":
+			out.text = "%s: %s" % [Data.PIECES[p.kind].name, "on" if p.powered else "no power. Put a fuelled generator within %d m" % int(Data.GENERATOR.reach)]
 		elif p.kind in ["campfire", "stove"]:
 			var left := "burns %d more hours" % ceili(p.num) if p.num > 0.0 else "it has gone out"
 			out.text = "Tab  Cook here     %s" % left
 			if who.count("wood") > 0 and p.num < Data.FIRE.most - 1.0:
 				out.merge({"act": "stoke", "id": p.pid, "text": "E  Add wood (%s)     Tab  Cook" % left}, true)
-		elif p.kind == "chest":
-			out.merge({"act": "chest", "id": p.pid, "text": "E  Open chest"}, true)
-		elif p.kind == "tank":
-			out.text = "Rain tank: %d of %d bottles" % [int(p.num), int(Data.TANK_HOLDS)]
+		elif p.kind in Data.CHESTS:
+			out.merge({"act": "chest", "id": p.pid, "text": "E  Open %s" % p.kind}, true)
+		elif p.kind in ["tank", "pump"]:
+			out.text = "Rain tank: %d of %d bottles" % [int(p.num), int(Data.TANK_HOLDS)] if p.kind == "tank" else "Water bore: %d of %d bottles%s" % [int(p.num), int(Data.PUMP_HOLDS), "" if p.powered else ". It needs power"]
 			if p.num >= 1.0:
 				out.merge({"act": "tank", "id": p.pid, "text": "E  Fill a bottle (%d left)" % int(p.num)}, true)
 		elif p.kind == "garden":
@@ -853,6 +1002,8 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 		return out
 	if who.build_mode and h.position.distance_to(from) > 3.0:
 		return {}
+	if c.has_meta("dirt"):
+		return who.look_dirt(h)
 	if c == ute:
 		return _look_ute(h.position, who)
 	if c.has_meta("drop"):
@@ -869,7 +1020,7 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 		var t: String = harvest[c.get_meta("hid")].spec.kind
 		if t == "berries":
 			return {"act": "pick", "id": c.get_meta("hid"), "hold": 0.6, "text": "Hold E  Pick berries"}
-		return {"text": "Hit with the hatchet (1) for %s" % ("wood" if t == "tree" else "scrap metal")}
+		return {"text": "Hit with the hatchet or axe (1) for %s" % ("wood" if t == "tree" else "scrap metal")}
 	if c.has_meta("prop"):
 		var q := town.props[c.get_meta("prop")]
 		if not Data.WEAPON[who.weapon].has("melee"):
@@ -928,8 +1079,20 @@ func interact(info: Dictionary) -> void:
 		"loot": rpc_id(1, "req_loot", info.id)
 		"pick": rpc_id(1, "req_harvest", info.id, harvest[info.id].node.global_position + Vector3.UP * 0.5)
 		"stoke":
-			me.add("wood", -1)
-			rpc_id(1, "req_stoke", info.id)
+			var coal: bool = pieces.has(info.id) and pieces[info.id].kind == "furnace" and me.count("coal") > 0
+			if me.count("coal" if coal else "wood") > 0:
+				me.add("coal" if coal else "wood", -1)
+				rpc_id(1, "req_stoke", info.id, coal)
+		"gen":
+			if me.count("fuel") > 0:
+				me.add("fuel", -1)
+				rpc_id(1, "req_gen", info.id)
+				progress("power")
+		"shells":
+			var k := mini(me.count("shells"), Data.SHOT_TRAP.holds - int(pieces[info.id].num) if pieces.has(info.id) else 0)
+			if k > 0:
+				me.add("shells", -k)
+				rpc_id(1, "req_shells", info.id, k)
 		"sleep": rpc_id(1, "req_sleep", true)
 		"scoop":
 			me.add("dirty_water", 1)
@@ -1103,7 +1266,7 @@ func blast(at: Vector3, kind: String, who := 0) -> void:
 			_hit_zombie(z, most * (0.35 + 0.65 * k), z.global_position + Vector3.UP, "blast", at, who)
 	for p in pieces.values():
 		var k: float = near.call(p.middle() + Vector3.UP * 0.8)
-		if k > 0.0 and p.kind != "floor":
+		if k > 0.0 and not p.flat:
 			damage_piece(p.pid, most * 0.7 * k)
 	for w in town.walls:
 		var k: float = near.call(w.centre())
@@ -1115,7 +1278,14 @@ func blast(at: Vector3, kind: String, who := 0) -> void:
 			if k > 0.0:
 				damage_prop(p.id, most * (0.3 + k), at)
 	if kind in ["fuel_drum", "gas"]:
-		_all("hazard", ["fire", Vector3(at.x, 0.05 if at.y < 1.4 else at.y - 0.6, at.z), 2.0 if kind == "fuel_drum" else 1.3, 6.0, who])
+		var g := _ray(at + Vector3.UP * 0.2, at + Vector3.DOWN * 3.0, 1 | 8)
+		_all("hazard", ["fire", (g.position if g else Vector3(at.x, 0.0, at.z)) + Vector3.UP * 0.04, 2.0 if kind == "fuel_drum" else 1.3, 6.0, who])
+	# and it leaves a hole in the ground
+	var hole := {"bomb": 1.9, "mine": 1.4, "fuel_drum": 1.5}.get(kind, 0.0) as float
+	if hole > 0.0:
+		var q := PackedFloat32Array([at.x, at.y + hole * 0.25, at.z, hole])
+		if town.dig.why_not(false, Dig.BALL, q) == "" and _dig_block(Dig.bounds(Dig.BALL, q)) == "":
+			_all("ground", [false, Dig.BALL, q])
 
 @rpc("authority", "reliable")
 func boom(at: Vector3, r: float, _kind: String) -> void:
@@ -1150,13 +1320,14 @@ func _look_water(from: Vector3, dir: Vector3, until: Vector3, who: Player) -> Di
 
 func fire_near(pos: Vector3, reach: float) -> Piece:
 	for p in pieces.values():
-		if p.kind in ["campfire", "stove"] and p.num > 0.0 and p.global_position.distance_to(pos) < reach:
+		if p.kind in Data.FIRES and p.num > 0.0 and p.global_position.distance_to(pos) < reach:
 			return p
 	return null
 
 ## What you can make here: {"workbench": true, "campfire": false}
 func nearby(pos: Vector3) -> Dictionary:
-	return {"workbench": piece_kind_near(pos, "workbench", 4.0), "campfire": fire_near(pos, 4.0) != null}
+	return {"workbench": piece_kind_near(pos, "workbench", 4.0), "campfire": pieces.values().any(func(p): return p.kind in ["campfire", "stove"] and p.num > 0.0 and p.global_position.distance_to(pos) < 4.0),
+		"furnace": pieces.values().any(func(p): return p.kind == "furnace" and p.num > 0.0 and p.global_position.distance_to(pos) < 4.0)}
 
 func hazards_near(pos: Vector3) -> bool:
 	return get_tree().get_nodes_in_group("fires").any(func(h): return h.global_position.distance_to(pos) < 4.0)
@@ -1169,9 +1340,9 @@ func under_roof(pos: Vector3) -> bool:
 	return not _ray(pos + Vector3.UP * 1.0, pos + Vector3.UP * 12.0, 1 | 8).is_empty()
 
 @rpc("any_peer", "call_local", "reliable")
-func req_stoke(pid: String) -> void:
-	if is_host() and pieces.has(pid) and pieces[pid].kind in ["campfire", "stove"]:
-		_all("piece_num", [pid, minf(Data.FIRE.most, pieces[pid].num + Data.FIRE.wood)])
+func req_stoke(pid: String, coal := false) -> void:
+	if is_host() and pieces.has(pid) and pieces[pid].kind in Data.FIRES:
+		_all("piece_num", [pid, minf(Data.FIRE.most, pieces[pid].num + (Data.FIRE.coal if coal else Data.FIRE.wood))])
 		_all("fx_stoke", [pid])
 
 @rpc("authority", "reliable")
@@ -1339,21 +1510,22 @@ func give(got: Dictionary, why: String) -> void:
 	if me == null:
 		return
 	var parts := PackedStringArray()
-	if why in ["loot", "harvest", "smash"]:
+	if why in ["loot", "harvest", "smash", "dig"]:
 		got = got.duplicate()
 		for k in got:
 			if not Data.single(k):
 				var more: float = got[k] * me.skill("scav")
 				got[k] += int(more) + int(randf() < fposmod(more, 1.0))
-		me.gain(4 if why == "loot" else 1)
+		if why != "dig" or randf() < 0.34:
+			me.gain(4 if why == "loot" else 1)
 	for k in got:
 		if Data.single(k) and me.count(k) > 0:
 			parts.append("spare %s (left behind)" % String(Data.ITEMS[k].name).to_lower())
 			continue
 		me.add(k, got[k])
 		parts.append("+%d %s" % [got[k], String(Data.ITEMS[k].name).to_lower()])
-	hud.toast("  ".join(parts), 3.5)
-	Game.play("pickup", -6.0)
+	hud.toast("  ".join(parts), 3.5 if why != "dig" else 1.3)
+	Game.play("pickup", -6.0 if why != "dig" else -14.0)
 	if why == "loot":
 		progress("loot")
 	elif why == "harvest" and me.count("wood") >= 16:
@@ -1364,17 +1536,19 @@ func give(got: Dictionary, why: String) -> void:
 		progress("smash")
 
 @rpc("any_peer", "call_local", "reliable")
-func req_harvest(i: int, pos: Vector3) -> void:
+func req_harvest(i: int, pos: Vector3, hard := 1) -> void:
 	if not is_host() or i < 0 or i >= harvest.size():
 		return
 	var h: Dictionary = harvest[i]
 	var info: Dictionary = Data.HARVEST[h.spec.kind]
+	var times := clampi(hard, 1, 2)
 	if h.hits >= info.hits:
 		if h.spec.kind != "tree":
 			rpc_id(_from(), "note", "Nothing useful left on this wreck today" if h.spec.kind == "wreck" else "Picked bare. More tomorrow")
 		return
-	_all("set_harvest", [i, h.hits + 1, pos])
-	rpc_id(_from(), "give", {info.item: info.per_hit}, "harvest")
+	times = mini(times, info.hits - h.hits)
+	_all("set_harvest", [i, h.hits + times, pos])
+	rpc_id(_from(), "give", {info.item: info.per_hit * times}, "harvest")
 	req_noise(pos, 12.0)
 
 @rpc("authority", "call_local", "reliable")
@@ -1472,9 +1646,18 @@ func aim_piece(p: Player, kind: String) -> Dictionary:
 		l = floori((at.y + 0.4) / 3.0)
 		if slot == "w" and hit_wall and at.y - (h.collider as Piece).level * 3.0 > 1.8:
 			l = (h.collider as Piece).level + 1
-	l = clampi(l, 0, 4)
+	# from up here a floor goes over the hole, not into it
+	if slot == "f" and l < 0 and from.y > 0.7 and dir.y < -0.05:
+		var over := from + dir * (from.y / -dir.y)
+		if over.distance_to(from) < 7.0:
+			l = 0
+			x = floori(over.x / 3.0)
+			z = floori(over.z / 3.0)
+	elif slot != "f" and l == -1 and at.y > -1.4:
+		l = 0
+	l = clampi(l, -2, 4)
 	if slot != "w":
-		return {"x": x, "l": l, "z": z, "r": p.build_rot if slot == "o" else 0}
+		return {"x": x, "l": l, "z": z, "r": p.build_rot if slot == "o" or kind in ["roof", "hatch"] else 0}
 	if hit_wall and l == (h.collider as Piece).level + 1:
 		var w := h.collider as Piece
 		return {"x": w.gx, "l": l, "z": w.gz, "r": w.rot}
@@ -1485,14 +1668,23 @@ func aim_piece(p: Player, kind: String) -> Dictionary:
 	return {"x": opts[0][1], "l": l, "z": opts[0][2], "r": opts[0][3]}
 
 func why_not(kind: String, x: int, l: int, z: int, r: int) -> String:
-	if absi(x) > 48 or absi(z) > 48 or l < 0 or l > 4:
+	if absi(x) > 74 or absi(z) > 74 or l < -2 or l > 4:
 		return "Too far out"
 	if pieces.has(Piece.slot_id(kind, x, l, z, r)):
 		return "Something is already there"
-	if l > 0 and not _held_up(kind, x, l, z, r):
-		return "Needs a wall or floor to hold it up"
 	var slot: String = Data.PIECES[kind].slot
 	var t := Piece.place_xform(kind, x, l, z, r)
+	# earth in the way?
+	for c in {"w": [[0.5, 1.0], [1.5, 1.0], [2.5, 1.0], [1.5, 2.2]], "f": [[0.0, 0.0], [-0.9, -0.9], [0.9, 0.9], [-0.9, 0.9], [0.9, -0.9]], "o": [[0.0, 0.0], [0.5, 0.3], [-0.5, -0.3]]}[slot]:
+		if slot == "w":
+			if kind in ["lowwall", "rail"] and c[1] > 2.0:
+				continue
+			if town.dig.solid(t * Vector3(c[0], c[1], 0.45)) and town.dig.solid(t * Vector3(c[0], c[1], -0.45)):
+				return "Dig that out first"
+		elif town.dig.solid(t * Vector3(c[0], 0.5 if slot == "f" else 0.75, c[1])):
+			return "Dig that out first"
+	if not _held_up(kind, x, l, z, r):
+		return "Needs a wall or floor to hold it up" if l > 0 else "Needs firm ground, a wall or a floor under it"
 	var q := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
 	var centre := Vector3(0, 0.7, 0)
@@ -1501,17 +1693,17 @@ func why_not(kind: String, x: int, l: int, z: int, r: int) -> String:
 			box.size = Vector3(1.0, 1.8, 0.1)
 			centre = Vector3(1.5, 1.2, 0)
 		"f":
-			box.size = Vector3(2.5, 0.4, 2.5) if l == 0 else Vector3(2.4, 0.06, 2.4)
-			centre = Vector3(0, 0.4, 0) if l == 0 else Vector3(0, 0.05, 0)
+			box.size = Vector3(2.5, 0.4, 2.5) if l <= 0 else Vector3(2.4, 0.06, 2.4)
+			centre = Vector3(0, 0.4, 0) if l <= 0 else Vector3(0, 0.05, 0)
 		"o":
-			box.size = Vector3(0.9, 1.0, 0.9) if kind in ["lantern", "campfire", "bedroll", "turret", "tank", "flood", "stove", "mine"] else Vector3(1.9, 1.0, 1.2)
+			box.size = Vector3(0.9, 1.0, 0.9) if kind in ["lantern", "campfire", "bedroll", "turret", "tank", "flood", "stove", "mine", "ladder", "pillar", "bell", "lamp", "decoy", "pump", "shotgun_trap", "generator", "flame_trap"] else Vector3(1.9, 1.0, 1.2)
 	q.shape = box
 	q.transform = Transform3D(t.basis, t * centre)
 	q.collision_mask = 32 | Ute.LAYER
 	var space := get_world_3d().direct_space_state
 	if not space.intersect_shape(q, 1).is_empty():
 		return "Something is in the way"
-	if slot != "f" and not kind in ["spikes", "bedroll", "lantern", "wire", "garden", "mine"]:
+	if slot != "f" and not kind in Data.FLAT:
 		if slot == "w":
 			box.size = Vector3(2.9, 2.0, 0.2)
 			q.transform = Transform3D(t.basis, t * Vector3(1.5, 1.2, 0))
@@ -1530,25 +1722,40 @@ func _held_up(kind: String, x: int, l: int, z: int, r: int) -> bool:
 	var reach := _support_map()
 	var ok := false
 	for s in probe.supports():
-		if reach.has(s[0]) and reach[s[0]] + s[1] <= 2 and (not s[0].begins_with("o") or pieces[s[0]].kind == "stairs"):
+		if reach.has(s[0]) and reach[s[0]] + s[1] <= 2 and (not s[0].begins_with("o") or pieces[s[0]].kind in ["stairs", "pillar"]):
 			ok = true
+	ok = ok or on_earth(kind, x, l, z, r)
 	probe.free()
 	return ok
+
+## Is there ground to stand on right under it?
+func on_earth(kind: String, x: int, l: int, z: int, r: int) -> bool:
+	if l > 0:
+		return false
+	var slot: String = Data.PIECES[kind].slot
+	if l == 0 and not town.dig.tiles.has(Dig.tile_of(x * 3.0 + 1.5, z * 3.0 + 1.5)) and slot != "w":
+		return true
+	var t := Piece.place_xform(kind, x, l, z, r)
+	var n := 0
+	for c in {"w": [[0.25, 0.0], [0.9, 0.3], [1.5, -0.3], [2.1, 0.3], [2.75, 0.0]], "f": [[0, 0], [1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3], [1.3, 1.3], [-1.3, 1.3], [1.3, -1.3], [-1.3, -1.3]], "o": [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]}[slot]:
+		if town.dig.solid(t * Vector3(c[0], -0.45, c[1])) or town.dig.solid(t * Vector3(c[0], -0.85, c[1])):
+			n += 1
+	return n >= (2 if slot != "f" else 1)
 
 ## slot id -> how many floors it hangs out from something solid below
 func _support_map() -> Dictionary:
 	var reach := {}
 	for p in pieces.values():
-		if p.level == 0:
+		if on_earth(p.kind, p.gx, p.level, p.gz, p.rot):
 			reach[p.pid] = 0
 	var changed := true
 	while changed:
 		changed = false
 		for p in pieces.values():
-			if p.level == 0:
+			if reach.get(p.pid, 99) == 0:
 				continue
 			for s in p.supports():
-				if not reach.has(s[0]) or (s[0].begins_with("o") and pieces[s[0]].kind != "stairs"):
+				if not reach.has(s[0]) or (s[0].begins_with("o") and not pieces[s[0]].kind in ["stairs", "pillar"]):
 					continue
 				var d: int = reach[s[0]] + s[1]
 				if d <= 2 and d < reach.get(p.pid, 99):
@@ -1566,11 +1773,11 @@ func req_place(kind: String, x: int, l: int, z: int, r: int) -> void:
 		rpc_id(_from(), "note", why)
 		rpc_id(_from(), "give", Data.PIECES[kind].cost, "refund")
 		return
-	_all("add_piece", [kind, x, l, z, r, false, false])
+	_all("add_piece", [kind, x, l, z, r, 0, false])
 	var pid := Piece.slot_id(kind, x, l, z, r)
 	if pieces.has(pid):
 		pieces[pid].owner_id = _from()
-		if kind in ["campfire", "stove"]:
+		if kind in Data.FIRES:
 			_all("piece_num", [pid, Data.FIRE.start])
 	rpc_id(_from(), "placed", kind)
 
@@ -1581,11 +1788,15 @@ func placed(kind: String) -> void:
 		progress("build")
 	if kind == "workbench":
 		progress("bench")
+	if kind == "furnace":
+		progress("furnace")
+	if me and me.global_position.y < -1.5:
+		progress("cellar")
 	if me:
 		me.gain(3)
 
 @rpc("authority", "reliable")
-func add_piece(kind: String, x: int, l: int, z: int, r: int, metal: bool, quiet: bool) -> void:
+func add_piece(kind: String, x: int, l: int, z: int, r: int, metal: int, quiet: bool) -> void:
 	var p := Piece.new()
 	p.setup(kind, x, l, z, r, metal)
 	if pieces.has(p.pid):
@@ -1613,10 +1824,10 @@ func req_dismantle(pid: String) -> void:
 func req_upgrade(pid: String, to_metal: bool) -> void:
 	if is_host() and pieces.has(pid):
 		var p: Piece = pieces[pid]
-		_all("piece_state", [pid, p.metal or (to_metal and p.can_metal()), p.max_hp, true])
+		_all("piece_state", [pid, p.metal + (1 if to_metal and p.can_metal() else 0), p.max_hp, true])
 
 @rpc("authority", "reliable")
-func piece_state(pid: String, metal: bool, hp: float, fixed: bool) -> void:
+func piece_state(pid: String, metal: int, hp: float, fixed: bool) -> void:
 	var p: Piece = pieces.get(pid)
 	if p == null:
 		return
@@ -1635,7 +1846,7 @@ func piece_state(pid: String, metal: bool, hp: float, fixed: bool) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func req_door(pid: String) -> void:
-	if is_host() and pieces.has(pid) and pieces[pid].kind == "door":
+	if is_host() and pieces.has(pid) and pieces[pid].kind in Data.DOORS:
 		_all("set_door", [pid, not pieces[pid].is_open])
 
 @rpc("authority", "reliable")
@@ -1672,6 +1883,8 @@ func _spill(pid: String) -> void:
 		req_bag(p.global_position + Vector3(0, 0.05, 0), p.store)
 	if p and p.kind == "turret" and p.num >= 1.0:
 		req_bag(p.global_position + Vector3(0, 0.05, 0), {"ammo_9mm": int(p.num)})
+	if p and p.kind == "shotgun_trap" and p.num >= 1.0:
+		req_bag(p.global_position + Vector3(0, 0.05, 0), {"shells": int(p.num)})
 
 @rpc("authority", "reliable")
 func remove_piece(pid: String) -> void:
@@ -1682,7 +1895,7 @@ func remove_piece(pid: String) -> void:
 	Game.play_at(self, "break", at, 0.0, 45.0)
 	burst(at, Color("9aa0a0") if p.metal else Color("a07a4c"), 14, 4.0)
 	for i in int(12 * debris.share()):
-		var flat := p.kind == "floor"
+		var flat := p.flat
 		var spot := Vector3(randf_range(-1.3, 1.3), 0.1, randf_range(-1.3, 1.3)) if not p.pid.begins_with("w") else Vector3(randf_range(0.3, 2.7), randf_range(0.2, 2.8), 0)
 		debris.box(p.global_transform * Transform3D(Basis(), spot), Vector3(randf_range(0.5, 1.3), 0.05 if flat else 0.26, 0.26 if flat else 0.05), Color("7f8a8e") if p.metal else Color("a07a4c"), LP.METAL if p.metal else LP.WOOD, at, 2.4)
 	weather.roofs_changed.call_deferred()
@@ -1694,7 +1907,7 @@ func remove_piece(pid: String) -> void:
 func piece_near(pos: Vector3, reach: float) -> String:
 	var best := ""
 	for p in pieces.values():
-		if p.level > 0 or p.kind == "floor":
+		if p.flat or absf(p.global_position.y - pos.y) > 1.7:
 			continue
 		var c: Vector3 = p.global_transform * Vector3(1.5 if p.pid.begins_with("w") else 0.0, 0, 0)
 		var d := Vector2(c.x - pos.x, c.z - pos.z).length()
@@ -1735,9 +1948,9 @@ func _refresh_nav() -> void:
 	for id in _nav_touched:
 		nav.set_point_weight_scale(id, 1.0)
 	_nav_touched.clear()
-	var w := {}
+	var w := _nav_dug.duplicate()
 	for p in pieces.values():
-		if p.level > 0 or p.kind == "floor":
+		if p.level != 0 or p.flat:
 			continue
 		var cost: float = Data.PIECES[p.kind].nav
 		if p.pid.begins_with("w"):
@@ -1746,7 +1959,8 @@ func _refresh_nav() -> void:
 				var c := 16.0 if i != 1 else (1.0 if p.is_open else cost * (2.0 if p.metal else 1.0))
 				w[id] = maxf(w.get(id, 1.0), c)
 		elif cost > 0.0:
-			w[Vector2i(p.gx * 2 + 1, p.gz * 2 + 1)] = cost
+			var id := Vector2i(p.gx * 2 + 1, p.gz * 2 + 1)
+			w[id] = maxf(w.get(id, 1.0), cost)
 	for id in w:
 		if nav.is_in_boundsv(id):
 			nav.set_point_weight_scale(id, w[id])
@@ -1784,7 +1998,7 @@ func find_path(a: Vector3, b: Vector3) -> PackedVector2Array:
 					continue
 				var c := Vector3(q.x * Data.NAV, 0.5, q.y * Data.NAV)
 				var d := Vector2(c.x - a.x, c.z - a.z).length()
-				if d < bd and _ray(Vector3(a.x, 0.5, a.z), c, 8).is_empty():
+				if d < bd and _ray(Vector3(a.x, 0.5, a.z), c, 8 | BARS).is_empty():
 					bd = d
 					start = q
 	return nav.get_point_path(start, _open_id(b), true)
@@ -1819,7 +2033,7 @@ func local_died() -> void:
 	hud.close_panels()
 	if options.death == "lose":
 		var drop := me.items.duplicate()
-		rpc_id(1, "req_bag", Vector3(me.global_position.x, maxf(0.0, me.global_position.y), me.global_position.z), drop)
+		rpc_id(1, "req_bag", Vector3(me.global_position.x, maxf(Dig.Y0, me.global_position.y), me.global_position.z), drop)
 		me.items = Data.RESPAWN_ITEMS.duplicate()
 		me.mags = Player.FULL_MAGS.duplicate()
 		me.equip("pistol")
@@ -1872,7 +2086,10 @@ func fx_shot(id: int, wpn: String, from: Vector3, ends: PackedVector3Array, quie
 	if not (players.has(id) and players[id].mine) and players.has(id) and players[id].body and players[id].body.held:
 		from = (players[id].body.held.get_node("Muzzle") as Node3D).global_position
 	var zap := wpn == "zapper"
-	Game.play_at(self, wpn, from, -12.0 if quiet else (-6.0 if wpn == "crossbow" else 2.0), 30.0 if quiet or wpn == "crossbow" else 110.0, 1.25 if quiet else 1.0)
+	if wpn == "nailgun":
+		Game.play_at(self, "crossbow", from, -3.0, 45.0, 1.7)
+	else:
+		Game.play_at(self, wpn, from, -12.0 if quiet else (-6.0 if wpn == "crossbow" else 2.0), 30.0 if quiet or wpn == "crossbow" else 110.0, 1.25 if quiet else 1.0)
 	for e in ends:
 		if wpn != "crossbow":
 			_hole(from, e, zap)
@@ -2064,9 +2281,37 @@ func _piece_tick(delta: float) -> void:
 					_grow_num(p, minf(1.0, p.num + hours / Data.GARDEN_HOURS))
 			"turret":
 				_turret(p, delta)
-			"campfire", "stove":
+			"generator":
 				if slow and p.num > 0.0:
-					var burn: float = hours * (Data.FIRE.stove if p.kind == "stove" else 1.0)
+					_grow_num(p, maxf(0.0, p.num - hours))
+					req_noise(p.global_position, 14.0)
+			"pump":
+				if slow and p.powered and p.num < Data.PUMP_HOLDS:
+					_grow_num(p, minf(Data.PUMP_HOLDS, p.num + hours * 2.5))
+			"bell":
+				if slow and Time.get_ticks_msec() > p.wait_noise and zombies.values().any(func(z): return z.global_position.distance_to(p.global_position) < 15.0):
+					p.wait_noise = Time.get_ticks_msec() + 7000
+					_all("ring", [p.pid])
+			"efence":
+				p.wait -= delta
+				if p.wait <= 0.0 and p.powered:
+					p.wait = 0.55
+					for z in zombies.values():
+						if absf(z.global_position.y - p.global_position.y) < 1.4 and z.global_position.distance_to(p.global_position) < 1.75:
+							_all("fx_arcs", [PackedVector3Array([p.global_position + Vector3.UP, z.global_position + Vector3.UP])])
+							_hit_zombie(z, 34.0, z.global_position + Vector3.UP, "zapper", p.global_position, p.owner_id)
+			"flame_trap":
+				p.wait -= delta
+				if p.wait <= 0.0 and p.powered:
+					p.wait = 0.3
+					if zombies.values().any(func(z): return absf(z.global_position.y - p.global_position.y) < 1.4 and z.global_position.distance_to(p.global_position) < 2.3):
+						p.wait = 4.0
+						_all("hazard", ["fire", p.global_position + Vector3.UP * 0.05, 2.1, 3.2, p.owner_id])
+			"shotgun_trap":
+				_shot_trap(p, delta)
+			"campfire", "stove", "furnace":
+				if slow and p.num > 0.0:
+					var burn: float = hours * (Data.FIRE[p.kind] if p.kind != "campfire" else 1.0)
 					if p.kind == "campfire" and weather.rain_at(SkyRig.seconds(day, clock), p.global_position) > 0.15 and not under_roof(p.global_position):
 						burn *= Data.FIRE.rain
 					_grow_num(p, maxf(0.0, p.num - burn))
@@ -2083,7 +2328,7 @@ func _piece_tick(delta: float) -> void:
 
 ## Tell the others only when it shows: a whole bottle, or a tenth grown.
 func _grow_num(p: Piece, v: float) -> void:
-	var step := 1.0 if p.kind in ["tank", "campfire", "stove"] else 0.1
+	var step := 1.0 if p.kind != "garden" else 0.1
 	if floorf(v / step) != floorf(p.num / step) or v == 0.0 and p.num > 0.0:
 		_all("piece_num", [p.pid, v])
 	else:
@@ -2135,7 +2380,7 @@ func req_turret(pid: String, n: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func req_tank(pid: String) -> void:
-	if is_host() and pieces.has(pid) and pieces[pid].kind == "tank" and pieces[pid].num >= 1.0:
+	if is_host() and pieces.has(pid) and pieces[pid].kind in ["tank", "pump"] and pieces[pid].num >= 1.0:
 		_all("piece_num", [pid, pieces[pid].num - 1.0])
 		rpc_id(_from(), "give", {"water": 1}, "tank")
 
@@ -2151,7 +2396,7 @@ func req_chest(pid: String, id: String, n: int) -> void:
 	if not is_host() or not Data.ITEMS.has(id):
 		return
 	var p: Piece = pieces.get(pid)
-	if p == null or p.kind != "chest":
+	if p == null or not p.kind in Data.CHESTS:
 		if n > 0:
 			rpc_id(_from(), "give", {id: n}, "refund")
 		return
@@ -2171,12 +2416,22 @@ func chest_state(pid: String, id: String, n: int) -> void:
 		else:
 			pieces[pid].store.erase(id)
 
+## Spikes at this spot, if any.
+func trap_at(pos: Vector3) -> Piece:
+	var l := floori((pos.y + 0.5) / Data.CELL)
+	var p: Piece = pieces.get("o:%d:%d:%d:0" % [floori(pos.x / Data.CELL), l, floori(pos.z / Data.CELL)])
+	if p == null or not p.kind in ["spikes", "punji"]:
+		return null
+	var at := (p.global_transform.affine_inverse() * pos).abs()
+	return p if at.x < 1.35 and at.z < 1.35 and at.y < 1.1 else null
+
 ## Barbed wire under this spot, if any.
 func wire_at(pos: Vector3) -> Piece:
-	if pos.y > 1.2:
+	var l := floori((pos.y + 0.5) / Data.CELL)
+	if pos.y - l * Data.CELL > 1.2:
 		return null
-	var p: Piece = pieces.get("o:%d:0:%d:0" % [floori(pos.x / Data.CELL), floori(pos.z / Data.CELL)])
-	return p if p and p.kind == "wire" else null
+	var p: Piece = pieces.get("o:%d:%d:%d:0" % [floori(pos.x / Data.CELL), l, floori(pos.z / Data.CELL)])
+	return p if p and p.kind in ["wire", "efence"] else null
 
 @rpc("any_peer", "call_local", "reliable")
 func req_ram(pid: String, dmg: float) -> void:
@@ -2263,7 +2518,7 @@ func hazard_tick(h: Hazard) -> void:
 		if h.covers(z.global_position):
 			_hit_zombie(z, 17.0, z.global_position + Vector3.UP * 0.7, "fire", z.global_position + z.global_basis.z, h.by)
 	for p in pieces.values():
-		if p.level == 0 and not p.metal and p.kind != "floor" and h.covers(p.middle()):
+		if not p.metal and not p.flat and p.kind != "flame_trap" and h.covers(p.middle()):
 			damage_piece(p.pid, 5.0)
 	for p in town.props:
 		if not p.broken() and p.info().made != "metal" and h.covers(p.position) or Data.BLAST.has(p.kind) and not p.broken() and h.covers(p.position):
@@ -2358,8 +2613,8 @@ func horn() -> void:
 func _drop_spot() -> Vector3:
 	for i in 80:
 		var a := randf() * TAU
-		var p := Vector3(cos(a), 0, sin(a)) * randf_range(35.0, 125.0)
-		if Nature.in_dam(p) or nearest_dist(p) < 30.0 or not town.is_clear(Vector2(p.x, p.z), 0.0):
+		var p := Vector3(cos(a), 0, sin(a)) * randf_range(35.0, 190.0)
+		if nearest_dist(p) > 130.0 or town.dig.touched(p.x, p.z) or Nature.in_dam(p) or nearest_dist(p) < 30.0 or not town.is_clear(Vector2(p.x, p.z), 0.0):
 			continue
 		var open := true
 		for x in range(-2, 3):
@@ -2420,8 +2675,9 @@ func _roll_loot(kind: String) -> Dictionary:
 	return got
 
 func _wake_haunts() -> void:
-	for i in Outskirts.HAUNTS.size():
-		var h: Dictionary = Outskirts.HAUNTS[i]
+	var all_ := Outskirts.HAUNTS + Frontier.HAUNTS
+	for i in all_.size():
+		var h: Dictionary = all_[i]
 		if _visited.has(i) or nearest_dist(h.at) > (78.0 if h.at.length() > 90.0 else 48.0) or nearest_dist(h.at) < 18.0:
 			continue
 		_visited[i] = true
@@ -2430,6 +2686,212 @@ func _wake_haunts() -> void:
 				return
 			for k in 12:
 				var p: Vector3 = h.at + Vector3(randf_range(-13, 13), 0.1, randf_range(-13, 13))
+				if h.has("deep"):
+					p = h.at + Vector3(randf_range(-3, 3), 0.1, randf_range(-1, 4))
+				elif town.dig.touched(p.x, p.z):
+					p.y = town.dig.top(p.x, p.z) + 0.1
 				if not nav.is_point_solid(_nav_id(p)) and nearest_dist(p) > 16.0:
-					spawn_zombie(type, p, false)
+					spawn_zombie(type, p, false, roll_mix())
 					break
+
+# === digging ============================================================
+
+## What stands on this bit of ground, if anything.
+func _dig_block(b: AABB, fill := false) -> String:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(maxf(0.2, b.size.x - 0.3), b.size.y + 0.3, maxf(0.2, b.size.z - 0.3))
+	q.shape = box
+	q.transform = Transform3D(Basis(), b.get_center() + Vector3.UP * 0.2)
+	q.collision_mask = (32 | 2 | 4 if fill else 32) | Ute.LAYER
+	if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+		return "Something is in the way"
+	if fill:
+		return ""
+	# what you have built keeps the ground it stands on, unless a floor carries it
+	for p in pieces.values():
+		if p.flat or p.level > 0:
+			continue
+		var m: Vector3 = p.middle() + Vector3.DOWN * 0.4
+		if b.grow(0.3).has_point(m) and town.dig.solid(m):
+			if p.supports().any(func(s): return pieces.has(s[0]) and not s[0].begins_with("o")):
+				continue
+			return "That would bring down your %s" % String(Data.PIECES[p.kind].name).split(" (")[0].to_lower()
+	return ""
+
+func dig_why(fill: bool, shape: int, q: PackedFloat32Array) -> String:
+	var why := town.dig.why_not(fill, shape, q)
+	return why if why != "" else _dig_block(Dig.bounds(shape, q), fill)
+
+## cost = dirt the player has already handed over for filling.
+@rpc("any_peer", "call_local", "reliable")
+func req_dig(fill: bool, shape: int, q: PackedFloat32Array, cost: int) -> void:
+	var who := _from()
+	if not is_host() or not players.has(who) or not Dig.valid(shape, q):
+		return
+	var why := dig_why(fill, shape, q)
+	if Dig.bounds(shape, q).grow(7.0).has_point(players[who].net_pos if who != 1 else players[who].global_position) == false:
+		why = "Too far away"
+	if why != "":
+		rpc_id(who, "note", why)
+		if cost > 0:
+			rpc_id(who, "give", {"dirt": clampi(cost, 1, 60)}, "dig")
+		return
+	_all("ground", [fill, shape, q])
+	req_noise(Dig.bounds(shape, q).get_center(), 7.0)
+	if fill:
+		return
+	var got := {}
+	for k in _last_dug:
+		var n: float = _last_dug[k] * {"dirt": 0.45, "clay": 0.45, "stone": 0.45, "coal": 0.5, "iron_ore": 0.45, "gold": 0.16}[k]
+		var whole := int(n) + int(randf() < fposmod(n, 1.0))
+		if whole > 0:
+			got[k] = whole
+	if got:
+		rpc_id(who, "give", got, "dig")
+
+## Everyone changes their own copy of the ground in the same way.
+@rpc("authority", "reliable")
+func ground(fill: bool, shape: int, q: PackedFloat32Array) -> void:
+	_last_dug = town.dig.edit(fill, shape, q)
+	var b := Dig.bounds(shape, q)
+	var mid := b.get_center()
+	var col: Color = Dig.SOIL.dirt
+	var most := 0
+	for k in _last_dug:
+		if _last_dug[k] > most:
+			most = _last_dug[k]
+			col = Dig.SOIL[k]
+	var hard: bool = _last_dug.has("stone") or _last_dug.has("iron_ore")
+	Game.play_at(self, "clang" if hard and not fill else "chop", mid, -7.0, 26.0, 0.55 if not hard else 0.8)
+	Game.play_at(self, "step", mid, 0.0, 22.0, 0.6)
+	burst(mid + Vector3.UP * 0.2, col, 12, 2.6)
+	marks.wipe(mid, b.size.length() * 0.5)
+	var list := []
+	for x in range(floori(b.position.x / Dig.TILE), floori(b.end.x / Dig.TILE) + 1):
+		for z in range(floori(b.position.z / Dig.TILE), floori(b.end.z / Dig.TILE) + 1):
+			list.append(Vector2i(x, z))
+	_nav_dig(list, Rect2(b.position.x, b.position.z, b.size.x, b.size.z).grow(1.6))
+	_refresh_nav()
+	if is_host():
+		_cave_in.call_deferred()
+
+## Anything left with nothing under it comes down.
+func _cave_in() -> void:
+	if pieces.is_empty():
+		return
+	var reach := _support_map()
+	for id in pieces.keys():
+		if not reach.has(id):
+			_spill(id)
+			_all("remove_piece", [id])
+
+## Zombies would rather walk round holes and heaps.
+func _nav_dig(list: Array, only := Rect2()) -> void:
+	if not is_host():
+		return
+	for t in list:
+		if not town.dig.tiles.has(t):
+			continue
+		for i in 9:
+			for k in 9:
+				var at := Vector2(t.x * Dig.TILE + i * Data.NAV, t.y * Dig.TILE + k * Data.NAV)
+				if only.size != Vector2.ZERO and not only.has_point(at):
+					continue
+				var h := town.dig.top(at.x - 0.1, at.y - 0.1)
+				var id := Vector2i((at / Data.NAV).round())
+				if h < -1.0 or h > 1.1:
+					_nav_dug[id] = 9.0 if h < -2.2 else 6.0
+				else:
+					_nav_dug.erase(id)
+
+## A zombie tearing at the ground in front of it, above it or below it.
+func claw(z: Zombie, at: Vector3) -> bool:
+	var q := PackedFloat32Array([at.x, at.y, at.z, 0.95])
+	if town.dig.why_not(false, Dig.BALL, q) != "" or _dig_block(Dig.bounds(Dig.BALL, q)) != "":
+		return false
+	zombie_swing(z)
+	var hard: int = {"dirt": 6, "clay": 9, "stone": 18}.get(Dig.soil(at), 18)
+	z.clawed += z.stats.get("claw", 1.0) * (2.0 if z.type == "brute" else 1.0)
+	Game.play_at(self, "step", at, -4.0, 22.0, 0.55)
+	if z.clawed >= hard:
+		z.clawed = 0.0
+		_all("ground", [false, Dig.BALL, q])
+	return true
+
+# === power, bells and the other contraptions =============================
+
+func _share_power() -> void:
+	var gens := pieces.values().filter(func(p): return p.kind == "generator" and p.num > 0.0)
+	for p in pieces.values():
+		if p.kind in Data.POWERED:
+			p.set_power(gens.any(func(g): return g.global_position.distance_to(p.global_position) < Data.GENERATOR.reach))
+
+@rpc("any_peer", "call_local", "reliable")
+func req_gen(pid: String) -> void:
+	if is_host() and pieces.has(pid) and pieces[pid].kind == "generator":
+		_all("piece_num", [pid, minf(Data.GENERATOR.holds, pieces[pid].num + Data.GENERATOR.can)])
+
+@rpc("any_peer", "call_local", "reliable")
+func req_shells(pid: String, n: int) -> void:
+	if is_host() and pieces.has(pid) and pieces[pid].kind == "shotgun_trap":
+		pieces[pid].owner_id = _from()
+		_all("piece_num", [pid, minf(Data.SHOT_TRAP.holds, pieces[pid].num + clampi(n, 0, Data.SHOT_TRAP.holds))])
+
+@rpc("authority", "reliable")
+func ring(pid: String) -> void:
+	if not pieces.has(pid):
+		return
+	var at: Vector3 = pieces[pid].global_position
+	pieces[pid].shake()
+	for i in 4:
+		get_tree().create_timer(0.22 * i + 0.01, false).timeout.connect(func(): Game.play_at(self, "clang", at + Vector3.UP * 1.6, 4.0, 120.0, 1.55))
+	if me and me.global_position.distance_to(at) < 90.0 and Time.get_ticks_msec() - _ring_ms > 20000:
+		_ring_ms = Time.get_ticks_msec()
+		hud.toast("The alarm bell is ringing. Something is close", 4.0)
+
+func _shot_trap(p: Piece, delta: float) -> void:
+	p.wait -= delta
+	if p.wait > 0.0 or p.num < 1.0:
+		return
+	p.wait = 0.2
+	var from := p.global_position + Vector3.UP * 0.85
+	var face := -p.global_basis.z
+	var hit := []
+	for z in zombies.values():
+		var to: Vector3 = z.global_position + Vector3.UP * z.eyes() * 0.6 - from
+		if to.length() < Data.SHOT_TRAP.range and to.normalized().dot(face) > 0.86 and clear_line(from + face * 0.5, from + to):
+			hit.append(z)
+	if hit.is_empty():
+		return
+	p.wait = 1.5
+	_all("piece_num", [p.pid, p.num - 1.0])
+	_all("fx_trap", [p.pid])
+	for z in hit:
+		_hit_zombie(z, Data.SHOT_TRAP.dmg, z.global_position + Vector3.UP, "shotgun", from, p.owner_id)
+	req_noise(from, 40.0)
+
+@rpc("authority", "reliable")
+func fx_trap(pid: String) -> void:
+	if pieces.has(pid):
+		var p: Piece = pieces[pid]
+		var from := p.global_position + Vector3.UP * 0.85 - p.global_basis.z * 0.75
+		Game.play_at(self, "shotgun", from, 0.0, 90.0)
+		marks.muzzle(from, -p.global_basis.z, "shotgun")
+
+## A scarecrow close enough to be worth a look.
+func decoy_near(pos: Vector3, reach: float) -> Piece:
+	for p in pieces.values():
+		if p.kind == "decoy" and p.global_position.distance_to(pos) < reach:
+			return p
+	return null
+
+## The ladder this body is on, if any.
+func ladder_at(pos: Vector3) -> Piece:
+	for l in [floori((pos.y + 0.3) / 3.0), floori((pos.y - 0.65) / 3.0)]:
+		var p: Piece = pieces.get("o:%d:%d:%d:0" % [floori(pos.x / Data.CELL), l, floori(pos.z / Data.CELL)])
+		if p and p.kind == "ladder":
+			var at := p.global_transform.affine_inverse() * pos
+			if absf(at.x) < 0.75 and at.z < -0.35 and at.y > -0.4 and at.y < 3.65:
+				return p
+	return null

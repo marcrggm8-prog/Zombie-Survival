@@ -6,7 +6,9 @@ const T := 0.2
 ## Boxes [centre, size] for a 3 m wall running along +X from the origin.
 static func wall_boxes(type: String) -> Array:
 	match type:
-		"door":
+		"fence":
+			return [[Vector3(1.5, 1.25, 0), Vector3(3, 2.5, 0.16)]]
+		"door", "arch":
 			return [[Vector3(0.4, 1.5, 0), Vector3(0.8, 3, T)], [Vector3(2.6, 1.5, 0), Vector3(0.8, 3, T)], [Vector3(1.5, 2.6, 0), Vector3(1.4, 0.8, T)]]
 		"lowwall":
 			return [[Vector3(1.5, 0.55, 0), Vector3(3, 1.1, 0.34)]]
@@ -30,10 +32,10 @@ static func draw_wall(lp: LP, t: Transform3D, type: String, col: Color, trim: Co
 			var k := lp.rng.randf_range(0.93, 1.05)
 			var inset := 0.02 if i % 2 == 0 else 0.0
 			lp.box(t * Vector3(c.x, y, c.z), Vector3(s.x, h, s.z - inset), Color(col.r * k, col.g * k, col.b * k), t.basis)
-	if type == "wall":
+	if type in ["wall", "fence"]:
 		return
-	var lo := 0.0 if type == "door" else 1.0
-	var hi := 2.2 if type == "door" else 2.1
+	var lo := 0.0 if type in ["door", "arch"] else 1.0
+	var hi := 2.2 if type in ["door", "arch"] else 2.1
 	for x in [0.8, 2.2]:
 		lp.box(t * Vector3(x, (lo + hi) / 2, 0), Vector3(0.09, hi - lo, T + 0.07), trim, t.basis)
 	lp.box(t * Vector3(1.5, hi, 0), Vector3(1.55, 0.1, T + 0.08), trim, t.basis)

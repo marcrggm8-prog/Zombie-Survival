@@ -11,6 +11,7 @@ const NOON := 13.0
 const WIND := Vector2(0.86, -0.51) # blowing towards the north-east
 const CLOUD_SPEED := 16.0          # m/s
 const CELL_EVERY := 95.0           # seconds between rain clouds
+var gloom := 0.0                  # 1 when you are under the ground and daylight can't reach
 const RAIN_BASE := 1050.0
 
 var sun: DirectionalLight3D
@@ -508,7 +509,7 @@ func refresh() -> void:
 	var hor := Color("16202e").lerp(Color("bccbd4"), light).lerp(Color("d98a55"), warm * 0.6).lerp(Color("4a5258") * (0.25 + 0.75 * light), grey * 0.8)
 	var amb := Color("5a72a0").lerp(Color("bccbdc"), light).lerp(Color("cda590"), warm * 0.45)
 	env.ambient_light_color = amb
-	env.ambient_light_energy = lerpf(0.25, 0.50, light) * (1.0 - grey * 0.35)
+	env.ambient_light_energy = lerpf(0.25, 0.50, light) * (1.0 - grey * 0.35) * (1.0 - 0.82 * gloom)
 	sky_mat.set_shader_parameter("ambient_col", Vector3(amb.r, amb.g, amb.b) * lerpf(0.055, 0.74, pow(light, 1.4)) * (1.0 - grey * 0.45))
 	sky_mat.set_shader_parameter("gloom", Vector3(hor.r, hor.g, hor.b) * lerpf(0.35, 0.8, light))
 	sky_mat.set_shader_parameter("gloom_amount", rain * 0.55)

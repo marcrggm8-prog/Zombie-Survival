@@ -59,6 +59,12 @@ static func make(id: String, mods := []) -> Node3D:
 		"sledge":
 			_sledge(lp)
 			muzzle = Vector3(0, 0.6, 0)
+		"shovel", "pickaxe", "spear", "machete", "axe":
+			_tool(lp, id, mods)
+			muzzle = Vector3(0, 0.7, 0)
+		"nailgun":
+			_nailgun(lp, "nailgun_drum" in mods)
+			muzzle = Vector3(0, 0.055, -0.235)
 		"bomb":
 			_bomb(lp, root)
 		"molotov":
@@ -130,6 +136,110 @@ static func _bat(lp: LP) -> void:
 		lp.rod(at, at + Vector3(0.006 * s, 0.005, 0.052 * s), 0.0028, 0.0006, Color("9aa0a2"), 6)
 	lp.mat = LP.GORE
 	lp.ball(Vector3(0.0, 0.62, -0.024), Vector3(0.036, 0.055, 0.007), Color("43120f"), 10, 6)
+
+## Everything else on a stick.
+static func _tool(lp: LP, id: String, mods: Array) -> void:
+	var steel := Color("6b7276")
+	var edge := Color("cdd3d5")
+	var good := id + "_edge" in mods or id + "_tip" in mods
+	if good:
+		steel = Color("8d979c")
+	lp.mat = LP.WOOD
+	var ash := Color("a8814f") if id != "axe" else Color("8a5f38")
+	match id:
+		"shovel":
+			lp.tube(Transform3D(), [[-0.34, 0.014, 0.014], [0.0, 0.0155, 0.0155], [0.50, 0.0165, 0.0165]], 14, 10, ash)
+			lp.rod(Vector3(-0.055, -0.36, 0), Vector3(0.055, -0.36, 0), 0.016, 0.016, ash.darkened(0.1), 12)
+			lp.mat = LP.METAL
+			for s in [-1.0, 1.0]:
+				lp.rod(Vector3(0.055 * s, -0.36, 0), Vector3(0.010 * s, -0.27, 0), 0.008, 0.010, steel, 8)
+			lp.rod(Vector3(0, 0.40, 0), Vector3(0, 0.56, 0), 0.020, 0.019, steel, 12)
+			# a dished blade that narrows to a point
+			var wide := [[0.55, 0.085], [0.60, 0.092], [0.68, 0.092], [0.75, 0.078], [0.80, 0.050], [0.83, 0.006]]
+			for i in wide.size() - 1:
+				var a: Array = wide[i]
+				var b: Array = wide[i + 1]
+				var col := steel if i < 3 else edge
+				for k in 6:
+					var x0 := -1.0 + k / 3.0
+					var x1 := x0 + 1.0 / 3.0
+					var at := func(x: float, r: Array) -> Vector3: return Vector3(x * r[1], r[0], -0.022 * (1.0 - x * x) + 0.012)
+					var q := [at.call(x0, a), at.call(x1, a), at.call(x1, b), at.call(x0, b)]
+					lp.quad(q[0], q[1], q[2], q[3], col)
+					lp.quad(q[3], q[2], q[1], q[0], col.darkened(0.15))
+			lp.mat = LP.DIRT
+			lp.ball(Vector3(0.01, 0.73, 0.004), Vector3(0.05, 0.05, 0.006), Color("6b3d25"), 10, 6)
+		"pickaxe":
+			lp.tube(Transform3D(), [[-0.22, 0.014, 0.020], [0.0, 0.0145, 0.020], [0.48, 0.016, 0.024], [0.60, 0.018, 0.028]], 14, 10, ash)
+			lp.mat = LP.METAL
+			lp.slab(Vector3(0, 0.56, 0), Vector3(0.046, 0.060, 0.075), steel, 0.008)
+			for s in [-1.0, 1.0]:
+				var last := Vector3(0, 0.56, 0.03 * s)
+				for i in 6:
+					var t := (i + 1) / 6.0
+					var q := Vector3(0, 0.56 - 0.085 * t * t, (0.03 + 0.25 * t) * s)
+					var r0 := lerpf(0.019, 0.003, i / 6.0)
+					lp.rod(last, q, r0, lerpf(0.019, 0.003, t), steel if i < 4 else edge, 8)
+					last = q
+		"spear":
+			lp.tube(Transform3D(), [[-0.55, 0.011, 0.011], [0.0, 0.0145, 0.0145], [0.95, 0.0125, 0.0125]], 12, 14, Color("94724a"))
+			lp.mat = LP.CLOTH
+			for i in 9:
+				lp.rod(Vector3(0, 0.84 + i * 0.011, 0), Vector3(0, 0.848 + i * 0.011, 0), 0.0165, 0.0165, Color("b59a68").darkened(0.1 * (i % 2)), 10)
+			lp.mat = LP.METAL
+			var mid := Vector3(0, 1.02, 0)
+			for s in [-1.0, 1.0]:
+				lp.quad_out(Vector3(0, 0.93, 0.006 * s), Vector3(0.028, 0.99, 0), Vector3(0, 1.19, 0), Vector3(-0.028, 0.99, 0), mid - Vector3(0, 0, 0.02 * s), steel.lightened(0.1))
+				if good:
+					for y in [1.0, 1.06]:
+						lp.rod(Vector3(0.018 * s, y, 0), Vector3(0.045 * s, y - 0.045, 0), 0.005, 0.0008, edge, 6)
+		"machete":
+			lp.mat = LP.PLASTIC
+			lp.slab(Vector3(0, -0.02, 0), Vector3(0.026, 0.17, 0.040), Color("2a2622"), 0.008)
+			lp.mat = LP.METAL
+			for y in [-0.07, -0.01, 0.045]:
+				lp.rod(Vector3(-0.0145, y, 0), Vector3(0.0145, y, 0), 0.005, 0.005, Color("b8a766"), 8)
+			lp.slab(Vector3(0, 0.075, 0), Vector3(0.034, 0.014, 0.062), steel, 0.004)
+			var out := [[0.08, 0.020, -0.022], [0.25, 0.021, -0.030], [0.42, 0.022, -0.045], [0.52, 0.020, -0.050], [0.585, 0.004, -0.030]]
+			for i in out.size() - 1:
+				var a: Array = out[i]
+				var b: Array = out[i + 1]
+				for s in [-1.0, 1.0]:
+					var m0 := lerpf(a[1], a[2], 0.72)
+					var m1 := lerpf(b[1], b[2], 0.72)
+					var c := Vector3(0, (a[0] + b[0]) / 2, 0)
+					lp.quad_out(Vector3(0.0022 * s, a[0], a[1]), Vector3(0.0022 * s, b[0], b[1]), Vector3(0.0022 * s, b[0], m1), Vector3(0.0022 * s, a[0], m0), c, steel)
+					lp.quad_out(Vector3(0.0022 * s, a[0], m0), Vector3(0.0022 * s, b[0], m1), Vector3(0.0, b[0], b[2]), Vector3(0.0, a[0], a[2]), c, edge)
+		"axe":
+			lp.tube(Transform3D(), [[-0.30, 0.013, 0.022, 0, 0.012], [-0.26, 0.015, 0.024], [0.0, 0.0145, 0.020], [0.45, 0.0145, 0.022], [0.60, 0.014, 0.023]], 14, 18, ash)
+			lp.mat = LP.METAL
+			lp.slab(Vector3(0, 0.55, 0.030), Vector3(0.044, 0.085, 0.070), steel, 0.008)
+			for s in [-1.0, 1.0]:
+				lp.quad_out(Vector3(0.021 * s, 0.592, -0.002), Vector3(0.006 * s, 0.625, -0.13), Vector3(0.006 * s, 0.470, -0.13), Vector3(0.021 * s, 0.508, -0.002), Vector3(0, 0.55, -0.06), steel)
+				lp.quad_out(Vector3(0.006 * s, 0.625, -0.13), Vector3(0.0004 * s, 0.642, -0.165), Vector3(0.0004 * s, 0.452, -0.165), Vector3(0.006 * s, 0.470, -0.13), Vector3(0, 0.55, -0.15), edge)
+			lp.quad_out(Vector3(-0.021, 0.592, -0.002), Vector3(0.021, 0.592, -0.002), Vector3(0.0, 0.642, -0.165), Vector3(-0.006, 0.625, -0.13), Vector3(0, 0.5, -0.06), steel.darkened(0.1))
+			lp.quad_out(Vector3(-0.021, 0.508, -0.002), Vector3(0.021, 0.508, -0.002), Vector3(0.0, 0.452, -0.165), Vector3(-0.006, 0.470, -0.13), Vector3(0, 0.6, -0.06), steel.darkened(0.1))
+			lp.mat = LP.PAINT
+			for s in [-1.0, 1.0]:
+				lp.box(Vector3(0.0225 * s, 0.55, 0.034), Vector3(0.002, 0.05, 0.05), Color("a33a28"))
+
+static func _nailgun(lp: LP, drum: bool) -> void:
+	var body := Color("d08a2a")
+	var dark := Color("26292b")
+	lp.mat = LP.PLASTIC
+	lp.slab(Vector3(0, 0.055, -0.055), Vector3(0.062, 0.085, 0.22), body, 0.014)
+	lp.slab(Vector3(0, 0.100, -0.02), Vector3(0.040, 0.014, 0.13), dark, 0.005)
+	lp.slab(Vector3(0, -0.035, 0.030), Vector3(0.036, 0.125, 0.046), dark, 0.010, Basis(Vector3.RIGHT, -0.22))
+	lp.slab(Vector3(0, -0.108, 0.030), Vector3(0.060, 0.045, 0.10), body.darkened(0.25), 0.010)
+	lp.mat = LP.METAL
+	lp.rod(Vector3(0, 0.055, -0.16), Vector3(0, 0.055, -0.20), 0.020, 0.015, Color("8b9094"), 16)
+	lp.rod(Vector3(0, 0.055, -0.20), Vector3(0, 0.055, -0.235), 0.009, 0.007, Color("5b6165"), 12)
+	lp.box(Vector3(0, 0.000, -0.045), Vector3(0.007, 0.022, 0.010), Color("8b9094"))
+	if drum:
+		lp.rod(Vector3(-0.034, -0.020, -0.115), Vector3(0.034, -0.020, -0.115), 0.062, 0.062, Color("4b5054"), 24)
+		lp.rod(Vector3(-0.037, -0.020, -0.115), Vector3(0.037, -0.020, -0.115), 0.020, 0.020, Color("b8a766"), 14)
+	else:
+		lp.slab(Vector3(0, -0.055, -0.095), Vector3(0.022, 0.17, 0.040), Color("5b6165"), 0.004, Basis(Vector3.RIGHT, 0.28))
 
 ## One bolt, its tip at -Z.
 static func draw_bolt(lp: LP, at: Vector3) -> void:

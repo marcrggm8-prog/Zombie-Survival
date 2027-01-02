@@ -20,7 +20,10 @@ var dressing: Dressing
 var outskirts: Outskirts
 var daylight := 1.0                  # kept up to date by the world, for lamps
 var _colliders: StaticBody3D
-var ground_body: StaticBody3D         # flat, endless
+var ground_body: StaticBody3D         # flat, except where somebody has dug
+var dig: Dig
+var paved: Array[Rect2] = []          # too hard to dig
+var frontier: Frontier
 
 func build() -> void:
 	rng.seed = 1207
@@ -37,13 +40,20 @@ func build() -> void:
 	dressing.build(self)
 	outskirts.dress(dressing)
 	dressing.finish()
-	keep_clear.append(Rect2(Nature.DAM.x - Nature.DAM_R, Nature.DAM.z - Nature.DAM_R, Nature.DAM_R * 2, Nature.DAM_R * 2).grow(-2.0))
+	var wet := Rect2(Nature.DAM.x - Nature.DAM_R, Nature.DAM.z - Nature.DAM_R, Nature.DAM_R * 2, Nature.DAM_R * 2).grow(-2.0)
+	keep_clear.append(wet)
 	_trees()
+	frontier = Frontier.new()
+	frontier.town = self
+	add_child(frontier)
+	frontier.build()
 	nature = Nature.new()
 	add_child(nature)
 	nature.build(self)
-	keep_clear.pop_back()
+	keep_clear.erase(wet)
 	nature.plants()
+	dig.mark_hard()
+	frontier.holes()
 
 ## From here until shut_prop(), what is drawn at draw_lp() belongs to one breakable thing.
 func open_prop(kind: String, p: Vector3) -> LP:
@@ -81,9 +91,6 @@ func _ground() -> void:
 	var g := StaticBody3D.new()
 	g.collision_layer = 1
 	g.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	cs.shape = WorldBoundaryShape3D.new()
-	g.add_child(cs)
 	for i in 4:
 		var e := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
@@ -94,13 +101,16 @@ func _ground() -> void:
 		g.add_child(e)
 	add_child(g)
 	ground_body = g
+	dig = Dig.new()
+	add_child(dig)
+	dig.setup(self, g)
 
 func _roads() -> void:
 	var lp := LP.new(4)
 	lp.jitter = 0.02
 	lp.mat = LP.ASPHALT
 	var asphalt := Color("4a4a4c")
-	for i in range(-26, 26):
+	for i in range(-39, 39):
 		lp.box(Vector3(i * 6 + 3, 0.0, 0), Vector3(6, 0.05, 8), asphalt)
 		if absi(i) > 1 or i == 1:
 			lp.mat = LP.ROADPAINT
@@ -119,8 +129,8 @@ func _roads() -> void:
 				lp.box(Vector3(i * 6 + 3, 0.0, 4.06 * s), Vector3(6, 0.12, 0.14), Color("a8a297"))
 				lp.mat = LP.ASPHALT
 	add_child(lp.node())
-	keep_clear.append(_rect(-160, -7, 160, 7))
-	keep_clear.append(_rect(-5, -160, 5, 160))
+	keep_clear.append(_rect(-240, -7, 240, 7))
+	keep_clear.append(_rect(-5, -240, 5, 240))
 
 ## sides: n (back, low z), s (high z), w, e. One letter per 3 m: W wall, D doorway, N window
 func _house(ox: float, oz: float, w: int, d: int, sides: Dictionary, wall: Color, roof: Color, opts := {}) -> void:
@@ -505,10 +515,10 @@ func _trees() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = meshes[m]
-		mm.instance_count = 56
-		for i in 56:
+		mm.instance_count = 84
+		for i in 84:
 			var a := rng.randf() * TAU
-			var r := rng.randf_range(160, 215)
+			var r := rng.randf_range(238, 300)
 			var q := Vector2(cos(a), sin(a))
 			q *= r / maxf(absf(q.x), absf(q.y))
 			var d := maxf(absf(q.x), absf(q.y)) - Nature.EDGE

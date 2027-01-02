@@ -41,7 +41,7 @@ func _setup_input() -> void:
 		"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "jump": KEY_SPACE, "sprint": KEY_SHIFT,
 		"crouch": KEY_CTRL, "interact": KEY_E, "reload": KEY_R, "build": KEY_B, "craft": KEY_TAB, "torch": KEY_F,
 		"throw": KEY_Q, "bomb": KEY_C, "map": KEY_M, "upgrade": KEY_G, "dismantle": KEY_X, "menu": KEY_ESCAPE, "help": KEY_F1,
-		"slot1": KEY_1, "slot2": KEY_2, "slot3": KEY_3, "slot4": KEY_4, "bandage": KEY_5, "eat": KEY_6, "drink": KEY_7,
+		"slot1": KEY_1, "slot2": KEY_2, "slot3": KEY_3, "slot4": KEY_4, "bandage": KEY_5, "eat": KEY_6, "drink": KEY_7, "slot5": KEY_8, "mode": KEY_T,
 	}
 	for a in keys:
 		InputMap.add_action(a)
