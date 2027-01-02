@@ -30,6 +30,7 @@ jobs:
           ./godot --headless --fixed-fps 60 --path game res://tests/test_solo.tscn & solo=$!
           ./godot --headless --fixed-fps 60 --path game res://tests/test_v05.tscn
           wait $solo
+          ./godot --headless --fixed-fps 60 --path game res://tests/test_tour.tscn
       - name: Two-player test
         run: |
           timeout 90 ./godot --headless --path game res://tests/test_net.tscn -- host & host=$!
