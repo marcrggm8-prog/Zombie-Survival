@@ -7,7 +7,7 @@ extends Node3D
 ## Which parts come off with each hit of the hatchet.
 const STRIP := [["bonnet", "mirror_l"], ["bumper_f", "grille"], ["door_l"], ["boot", "bumper_r"], ["door_r", "mirror_r"], ["wheel_fl", "guard_l"]]
 ## The last one is the ute that still goes.
-const COLOURS := [Color("7c8f96"), Color("9a4a34"), Color("c2b48c"), Color("50685a"), Color("50685a"), Color("b8893a")]
+const COLOURS := [Color("7c8f96"), Color("9a4a34"), Color("c2b48c"), Color("50685a"), Color("50685a"), Color("b8893a"), Color("3f6f86")]
 static var _cache := {}
 var parts := {}                # name -> MeshInstance3D
 var sizes := {}                # name -> [middle, size]
@@ -104,7 +104,7 @@ static func _wheel(lp: LP, at: Vector3, s: float, flat: bool) -> void:
 static func _build(look: int) -> Dictionary:
 	var o := {}
 	var ute := look % 2 == 1
-	var wagon := look == 2
+	var wagon := look in [2, 6]
 	var col: Color = COLOURS[look]
 	var dark := Color("1d2022")
 	var black := Color("151617")
@@ -208,7 +208,7 @@ static func _build(look: int) -> Dictionary:
 	var panes := [[Vector3(-0.76, BELT, -0.79), Vector3(0.76, BELT, -0.79), Vector3(0.61, roof_y - 0.02, -0.23), Vector3(-0.61, roof_y - 0.02, -0.23)],
 		[Vector3(-0.76, BELT + 0.02, back_z), Vector3(0.76, BELT + 0.02, back_z), Vector3(0.61, roof_y - 0.02, top1), Vector3(-0.61, roof_y - 0.02, top1)]]
 	for q in panes:
-		if look == 3 and q == panes[0] or look == 5:
+		if look == 3 and q == panes[0] or look >= 5:
 			continue                      # this one has lost its windscreen
 		g.quad(q[0], q[1], q[2], q[3], tint, Vector3.RIGHT)
 		g.quad(q[3], q[2], q[1], q[0], tint, Vector3.RIGHT)
@@ -251,7 +251,7 @@ static func _build(look: int) -> Dictionary:
 		m.mat = LP.METAL
 		m.box(Vector3(0.93 * s, 0.99, -0.54), Vector3(0.14, 0.085, 0.012), Color("c4cccc"))
 		for w in [["f", FZ], ["r", RZ]]:
-			_wheel(_part(o, "wheel_%s%s" % [w[0], n]), Vector3(0.76 * s, 0.335, w[1]), s, look != 5 and (s > 0) == (w[1] > 0))
+			_wheel(_part(o, "wheel_%s%s" % [w[0], n]), Vector3(0.76 * s, 0.335, w[1]), s, look < 5 and (s > 0) == (w[1] > 0))
 	var bn := _part(o, "bonnet")
 	for i in 4:
 		var x0 := -0.70 + i * 0.35

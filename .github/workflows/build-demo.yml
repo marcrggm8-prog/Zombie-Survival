@@ -30,6 +30,7 @@ jobs:
           ./godot --headless --fixed-fps 60 --path game res://tests/test_solo.tscn & solo=$!
           ./godot --headless --fixed-fps 60 --path game res://tests/test_v05.tscn
           ./godot --headless --fixed-fps 60 --path game res://tests/test_v07.tscn
+          ./godot --headless --fixed-fps 60 --path game res://tests/test_v08.tscn
           wait $solo
           ./godot --headless --fixed-fps 60 --path game res://tests/test_tour.tscn
       - name: Two-player test

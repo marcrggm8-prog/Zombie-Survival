@@ -20,6 +20,7 @@ var variant := 0
 var held: Node3D
 var hat: MeshInstance3D        # a riot helmet, which can be shot off
 var sitting := false
+var driving := false            # both hands on the wheel or the bars
 var stretch := Vector3.ONE     # how tall and how wide this one is
 var drowse := 0.0              # nodding off on its feet
 var _gait := {"step": 1.0, "drag": -1, "lean": 0.0, "roll": 0.0, "reach": 0.0, "arm": -1, "twitch": 0.0, "pace": 1.0}
@@ -229,6 +230,14 @@ func animate(delta: float, speed: float, chasing := false, pitch := 0.0, crouch 
 		fore[1].rotation.x = 0.3
 		arms[0].rotation = Vector3(1.1 + pitch * 0.7, 0.0, 0.45)
 		fore[0].rotation.x = 0.45
+		if driving:
+			for i in 2:
+				arms[i].rotation = Vector3(0.92, 0, 0.10 if i == 1 else -0.10)
+				fore[i].rotation.x = 0.35
+			if held:
+				held.visible = false
+		elif held:
+			held.visible = true
 
 ## Flat on its belly, dragging itself along by the arms.
 func _crawl(speed: float, chasing: bool) -> void:

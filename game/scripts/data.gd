@@ -63,6 +63,12 @@ const ITEMS := {
 	"soup": {"name": "Veggie soup", "drop": 1, "use": {"hunger": 50, "thirst": 30, "hp": 10, "warm": 35}},
 	"jam": {"name": "Berry jam", "drop": 1, "use": {"hunger": 32, "hp": 6}},
 	"damper": {"name": "Fish damper", "drop": 1, "use": {"hunger": 85, "hp": 20, "warm": 10}},
+	"raw_meat": {"name": "Raw meat", "drop": 1, "use": {"hunger": 18, "sick": 0.65}},
+	"steak": {"name": "Bush steak", "drop": 1, "use": {"hunger": 65, "hp": 15, "warm": 12}},
+	"hide": {"name": "Hide", "drop": 1},
+	"venom": {"name": "Snake venom", "drop": 1},
+	"antivenom": {"name": "Antivenom", "drop": 1, "use": {"hp": 10, "cure": 1}},
+	"gaiters": {"name": "Leather gaiters", "drop": 1, "one": true},
 	"tonic": {"name": "Energy tonic", "drop": 1, "use": {"thirst": 15, "pep": 60}},
 	"hardhat": {"name": "Hard hat", "drop": 1, "one": true},
 	"gloves": {"name": "Work gloves", "drop": 1, "one": true},
@@ -165,6 +171,13 @@ const RECIPES := [
 	{"kind": "Food", "out": "tea", "n": 1, "cost": {"berries": 2, "water": 1}, "near": "campfire"},
 	{"kind": "Food", "out": "jam", "n": 2, "cost": {"berries": 5}, "near": "campfire"},
 	{"kind": "Food", "out": "tonic", "n": 1, "cost": {"berries": 3, "coal": 1, "water": 1}, "near": "campfire"},
+	{"kind": "Food", "out": "steak", "n": 1, "cost": {"raw_meat": 1}, "near": "campfire"},
+	{"kind": "Food", "out": "stew", "n": 2, "cost": {"raw_meat": 1, "veg": 1, "water": 1}, "near": "campfire"},
+	{"kind": "Gear", "out": "antivenom", "n": 1, "cost": {"venom": 1, "water": 1}, "near": "campfire"},
+	{"kind": "Gear", "out": "gaiters", "n": 1, "cost": {"hide": 3}},
+	{"kind": "Gear", "out": "coat", "n": 1, "cost": {"hide": 4, "rope": 1}},
+	{"kind": "Gear", "out": "vest", "n": 1, "cost": {"hide": 5, "scrap": 2}, "near": "workbench"},
+	{"kind": "Gear", "out": "rope", "n": 2, "cost": {"hide": 1}},
 	{"kind": "Gear", "out": "rod", "n": 1, "cost": {"wood": 3, "cloth": 1, "scrap": 1}},
 	{"kind": "Gear", "out": "coat", "n": 1, "cost": {"cloth": 8}},
 	{"kind": "Gear", "out": "gloves", "n": 1, "cost": {"cloth": 4, "rope": 1}},
@@ -308,6 +321,46 @@ const GARDEN_HOURS := 14.0    # from planting to picking
 const TURRET := {"range": 17.0, "rate": 4.0, "dmg": 17.0, "holds": 90, "load": 15}
 
 ## The ute by the servo. Amounts are fuel in a 100 tank.
+## The animals. `mind` is how they think (see Beast), `size` the box you hit, `shy` how close
+## you get before they bolt, `near` how close before the ones that fight take offence.
+## `night`/`day` say when they are about, `from` the first day near Pinebrook.
+const BEASTS := {
+	"roo": {"name": "Kangaroo", "mind": "graze", "hp": 60.0, "speed": 9.5, "walk": 1.3, "dmg": 0.0, "shy": 17.0, "size": Vector3(0.5, 1.5, 0.9), "xp": 6, "herd": [3, 7], "gives": {"raw_meat": 2, "hide": 1}, "lie": 0.22},
+	"boomer": {"name": "Big red kangaroo", "mind": "boxer", "hp": 190.0, "speed": 8.0, "walk": 1.2, "dmg": 16.0, "rate": 1.8, "reach": 2.0, "near": 7.0, "warn": 2.2, "size": Vector3(0.65, 1.95, 1.1), "xp": 24, "herd": [1, 1], "gives": {"raw_meat": 4, "hide": 2}, "voice": "growl", "lie": 0.28},
+	"emu": {"name": "Emu", "mind": "graze", "hp": 75.0, "speed": 10.5, "walk": 1.4, "dmg": 5.0, "rate": 1.2, "reach": 1.3, "shy": 13.0, "size": Vector3(0.6, 1.7, 1.0), "xp": 8, "herd": [1, 4], "gives": {"raw_meat": 2, "hide": 1}, "voice": "boom_bird", "lie": 0.20},
+	"cassowary": {"name": "Cassowary", "mind": "boxer", "hp": 140.0, "speed": 8.4, "walk": 1.1, "dmg": 26.0, "rate": 1.3, "reach": 1.9, "near": 9.0, "warn": 1.0, "size": Vector3(0.65, 1.7, 1.0), "xp": 26, "herd": [1, 1], "gives": {"raw_meat": 3, "hide": 1}, "voice": "boom_bird", "lie": 0.20},
+	"dingo": {"name": "Dingo", "mind": "pack", "hp": 50.0, "speed": 7.6, "walk": 1.5, "dmg": 10.0, "rate": 1.3, "reach": 1.3, "near": 30.0, "warn": 0.0, "size": Vector3(0.45, 0.8, 1.2), "xp": 12, "herd": [2, 4], "gives": {"raw_meat": 1, "hide": 1}, "voice": "growl", "lie": 0.10, "from": 2},
+	"boar": {"name": "Feral pig", "mind": "charge", "hp": 130.0, "speed": 8.8, "walk": 1.0, "dmg": 20.0, "rate": 2.4, "reach": 1.35, "near": 9.5, "warn": 0.9, "size": Vector3(0.55, 0.85, 1.4), "xp": 18, "herd": [1, 3], "gives": {"raw_meat": 4, "hide": 1}, "voice": "snort", "lie": 0.15, "from": 2},
+	"croc": {"name": "Saltwater crocodile", "mind": "croc", "hp": 340.0, "speed": 7.4, "walk": 0.8, "dmg": 42.0, "rate": 2.2, "reach": 2.5, "near": 8.5, "warn": 0.0, "size": Vector3(0.95, 0.65, 3.4), "xp": 45, "herd": [1, 1], "gives": {"raw_meat": 5, "hide": 4}, "voice": "croc", "roll": 0.25, "lie": -0.04},
+	"snake": {"name": "Eastern brown snake", "mind": "snake", "hp": 14.0, "speed": 3.4, "walk": 0.7, "dmg": 7.0, "venom": 40.0, "rate": 2.6, "reach": 1.75, "near": 5.0, "warn": 1.1, "size": Vector3(0.7, 0.35, 1.1), "xp": 8, "herd": [1, 1], "gives": {"venom": 1}, "voice": "hiss", "roll": 3.0, "lie": 0.06},
+	"redback": {"name": "Redback spider", "mind": "spider", "hp": 2.0, "speed": 1.0, "walk": 0.25, "dmg": 2.0, "venom": 20.0, "rate": 5.0, "reach": 0.85, "near": 1.2, "warn": 0.0, "size": Vector3(0.38, 0.22, 0.38), "xp": 3, "herd": [1, 2], "gives": {}, "roll": 3.1, "lie": 0.12},
+	"huntsman": {"name": "Huntsman spider", "mind": "graze", "hp": 2.0, "speed": 3.2, "walk": 0.5, "dmg": 0.0, "shy": 2.6, "size": Vector3(0.45, 0.22, 0.45), "xp": 2, "herd": [1, 1], "gives": {}, "roll": 3.1, "lie": 0.12},
+	"magpie": {"name": "Magpie", "mind": "swoop", "hp": 8.0, "speed": 12.0, "walk": 1.0, "dmg": 4.0, "rate": 3.5, "reach": 0.9, "near": 17.0, "warn": 0.0, "size": Vector3(0.5, 0.4, 0.5), "xp": 6, "herd": [1, 2], "gives": {}, "voice": "magpie", "roll": 2.9, "lie": 0.06},
+	"dropbear": {"name": "Drop bear", "mind": "drop", "hp": 95.0, "speed": 6.0, "walk": 1.0, "dmg": 18.0, "rate": 1.3, "reach": 1.45, "near": 3.4, "warn": 0.0, "size": Vector3(0.6, 0.85, 0.95), "xp": 30, "herd": [1, 1], "gives": {"hide": 2}, "voice": "growl", "lie": 0.18},
+}
+## Who turns up where: kind -> how likely, by day and by night.
+const BUSH := {"roo": [30, 16], "boomer": [8, 5], "emu": [18, 4], "dingo": [5, 20], "boar": [9, 12], "cassowary": [5, 2], "snake": [15, 5], "magpie": [10, 0], "dropbear": [0, 14]}
+const STREETS := {"roo": [10, 12], "snake": [16, 6], "redback": [22, 26], "huntsman": [16, 18], "magpie": [14, 0], "dingo": [0, 12], "emu": [6, 0]}
+
+## Everything you can drive or ride. `seats` are where feet go, driver first; `sit` is how
+## many of them sit down. `off` is how much speed is left off the road, `noise` how far
+## away it is heard, `ram` how hard it hits, `open` means you are thrown about in a crash.
+const RIDES := {
+	"ute": {"name": "The ute", "box": [Vector3(0, 0.80, 0), Vector3(1.75, 0.9, 4.4)], "seats": [Vector3(0.38, -0.44, 0.06), Vector3(-0.38, -0.44, 0.06), Vector3(-0.38, 0.64, 1.15), Vector3(0.38, 0.64, 1.75)], "sit": 2, "base": 2.8, "track": 1.5,
+		"top": 17.0, "pull": 7.5, "turn": 0.19, "off": 0.75, "burn": 0.035, "ram": 11.0, "noise": 24.0, "pitch": 1.0, "fix": {"parts": 2, "scrap": 6}},
+	"wagon": {"name": "The station wagon", "box": [Vector3(0, 0.80, 0), Vector3(1.75, 0.9, 4.4)], "seats": [Vector3(0.38, -0.44, -0.02), Vector3(-0.38, -0.44, -0.02), Vector3(-0.38, -0.44, 0.76), Vector3(0.38, -0.44, 0.76)], "sit": 4, "base": 2.8, "track": 1.5,
+		"top": 19.0, "pull": 8.0, "turn": 0.19, "off": 0.6, "burn": 0.03, "ram": 10.0, "noise": 20.0, "pitch": 1.12, "fix": {"parts": 2, "scrap": 5}},
+	"fourby": {"name": "The four-wheel drive", "box": [Vector3(0, 1.0, 0), Vector3(1.85, 1.1, 4.5)], "seats": [Vector3(0.40, -0.12, -0.12), Vector3(-0.40, -0.12, -0.12), Vector3(-0.40, -0.12, 0.80), Vector3(0.40, -0.12, 0.80)], "sit": 4, "base": 2.75, "track": 1.55,
+		"top": 17.5, "pull": 7.0, "turn": 0.18, "off": 0.95, "burn": 0.045, "ram": 14.0, "noise": 28.0, "pitch": 0.82, "fix": {"parts": 3, "scrap": 8}},
+	"dirtbike": {"name": "The dirt bike", "box": [Vector3(0, 0.78, 0), Vector3(0.55, 0.75, 1.9)], "seats": [Vector3(0, -0.04, 0.22), Vector3(0, 0.04, 0.60)], "sit": 2, "base": 1.44, "track": 0.0,
+		"top": 21.0, "pull": 11.0, "turn": 0.25, "off": 0.9, "burn": 0.014, "ram": 5.0, "noise": 34.0, "pitch": 1.65, "open": true, "fix": {"parts": 1, "scrap": 3}},
+	"quad": {"name": "The quad bike", "box": [Vector3(0, 0.75, 0), Vector3(1.05, 0.7, 1.8)], "seats": [Vector3(0, -0.06, 0.20), Vector3(0, 0.04, 0.62)], "sit": 2, "base": 1.24, "track": 0.84,
+		"top": 15.0, "pull": 9.0, "turn": 0.24, "off": 0.97, "burn": 0.018, "ram": 6.5, "noise": 26.0, "pitch": 1.35, "open": true, "fix": {"parts": 1, "scrap": 4}},
+	"tractor": {"name": "The tractor", "box": [Vector3(0, 1.0, -0.2), Vector3(1.7, 1.1, 3.2)], "seats": [Vector3(0, 0.45, 0.62), Vector3(0.52, 0.42, 1.0)], "sit": 1, "base": 1.95, "track": 1.4,
+		"top": 9.0, "pull": 4.0, "turn": 0.34, "off": 1.0, "burn": 0.03, "ram": 26.0, "noise": 30.0, "pitch": 0.6, "open": true, "fix": {"parts": 2, "scrap": 4}},
+	"pushbike": {"name": "The pushbike", "box": [Vector3(0, 0.78, 0), Vector3(0.45, 0.75, 1.6)], "seats": [Vector3(0, 0.0, 0.30)], "sit": 1, "base": 1.06, "track": 0.0,
+		"top": 6.6, "pull": 4.0, "turn": 0.30, "off": 0.8, "burn": 0.0, "ram": 2.0, "noise": 0.0, "pitch": 0.0, "open": true, "fix": {}},
+}
 const UTE := {"fix": {"parts": 2, "scrap": 6}, "start_fuel": 30.0, "can": 45.0, "burn": 0.035, "top": 17.0}
 
 ## Up to 3 levels each. `step` is what one level gives.
@@ -386,7 +439,7 @@ const LOOT := {
 	"shop": [["food", 1, 3, 75], ["water", 1, 3, 75], ["bandage", 1, 1, 30]],
 	"police": [["ammo_9mm", 14, 24, 100], ["shells", 6, 10, 80], ["shotgun", 1, 1, 35], ["bandage", 1, 2, 60], ["vest", 1, 1, 35]],
 	"electronics": [["parts", 1, 3, 100], ["scrap", 1, 3, 60], ["cells", 5, 10, 15]],
-	"medical": [["bandage", 1, 3, 95], ["medkit", 1, 1, 45], ["water", 1, 2, 50], ["cloth", 2, 4, 60]],
+	"medical": [["bandage", 1, 3, 95], ["medkit", 1, 1, 45], ["water", 1, 2, 50], ["cloth", 2, 4, 60], ["antivenom", 1, 1, 35]],
 	"hardware": [["wood", 8, 16, 80], ["scrap", 5, 10, 85], ["parts", 1, 2, 50], ["fuel", 1, 1, 25], ["bat", 1, 1, 8], ["sledge", 1, 1, 15], ["kit", 1, 1, 35], ["nails", 20, 50, 80], ["rope", 1, 2, 60], ["pickaxe", 1, 1, 35], ["hardhat", 1, 1, 30], ["brick", 4, 10, 45], ["axe", 1, 1, 12]],
 	"camp": [["food", 1, 2, 65], ["water", 1, 2, 60], ["fuel", 1, 1, 30], ["cloth", 1, 3, 50], ["rifle_ammo", 2, 5, 25], ["rod", 1, 1, 25], ["bolts", 2, 5, 30], ["rope", 1, 1, 50], ["machete", 1, 1, 12]],
 	"army": [["ammo_9mm", 16, 30, 90], ["rifle_ammo", 5, 10, 75], ["shells", 6, 10, 60], ["rifle", 1, 1, 30], ["medkit", 1, 1, 45], ["molotov", 1, 2, 30], ["vest", 1, 1, 40], ["bomb", 1, 1, 30]],
@@ -399,6 +452,8 @@ const HARVEST := {
 	"tree": {"item": "wood", "per_hit": 3, "hits": 6},
 	"wreck": {"item": "scrap", "per_hit": 2, "hits": 6},
 	"berries": {"item": "berries", "per_hit": 3, "hits": 1},
+	"boulder": {"item": "stone", "per_hit": 2, "hits": 5},
+	"mound": {"item": "clay", "per_hit": 2, "hits": 3},
 }
 
 const HOUR_DAY := 0.031     # game hours per real second, about 7.5 minutes of daylight

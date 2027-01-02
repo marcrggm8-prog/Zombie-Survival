@@ -4,13 +4,14 @@ extends MeshInstance3D
 ## surface, draws the reflection; it only runs when you are near enough to see.
 
 const LAYER := 4               # drawing layer the mirror camera skips
+var radius := Nature.DAM_R
 var _view: SubViewport
 var _cam: Camera3D
 var _mat: ShaderMaterial
 
 func _ready() -> void:
 	var pm := PlaneMesh.new()
-	pm.size = Vector2.ONE * (Nature.DAM_R * 2.0 + 1.0)
+	pm.size = Vector2.ONE * (radius * 2.0 + 1.0)
 	mesh = pm
 	layers = LAYER
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -45,7 +46,7 @@ func _process(_d: float) -> void:
 	var main := get_viewport().get_camera_3d()
 	if main == null or main == _cam:
 		return
-	var near := main.global_position.distance_to(global_position) < 75.0 and main.is_position_in_frustum(global_position) or main.global_position.distance_to(global_position) < Nature.DAM_R + 8.0
+	var near := main.global_position.distance_to(global_position) < 75.0 and main.is_position_in_frustum(global_position) or main.global_position.distance_to(global_position) < radius + 8.0
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if near else SubViewport.UPDATE_DISABLED
 	if not near:
 		return

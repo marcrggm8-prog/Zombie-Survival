@@ -14,6 +14,7 @@ var windmill: Node3D
 var walls: Array[TownWall] = []       # every breakable wall, in the same order on every PC
 var houses: Array[House] = []
 var props: Array[Prop] = []           # everything else that can be smashed, same order everywhere
+var base := 0                         # number of the first wall, container and so on here
 var _prop: Prop
 var nature: Nature
 var dressing: Dressing
@@ -59,7 +60,7 @@ func build() -> void:
 func open_prop(kind: String, p: Vector3) -> LP:
 	_prop = Prop.new()
 	_prop.kind = kind
-	_prop.id = props.size()
+	_prop.id = base + props.size()
 	_prop.position = p
 	_prop.lp = LP.new(props.size() * 13 + 101)
 	return _prop.lp
@@ -91,14 +92,6 @@ func _ground() -> void:
 	var g := StaticBody3D.new()
 	g.collision_layer = 1
 	g.collision_mask = 0
-	for i in 4:
-		var e := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = Vector3(Data.MAP_HALF * 2 + 4, 30, 2)
-		e.shape = bs
-		e.rotation.y = i * PI / 2
-		e.position = Vector3(0, 15, -Data.MAP_HALF - 1).rotated(Vector3.UP, i * PI / 2)
-		g.add_child(e)
 	add_child(g)
 	ground_body = g
 	dig = Dig.new()
@@ -162,7 +155,7 @@ func _house(ox: float, oz: float, w: int, d: int, sides: Dictionary, wall: Color
 		edges.append([Vector3(e[0] * 3, 0, e[1] * 3), e[2], e[3]])
 	for i in edges.size():
 		var t := TownWall.new()
-		t.setup(h, walls.size(), BuildKit.edge_xform(o + edges[i][0], edges[i][1]), types[edges[i][2]], i >= outside)
+		t.setup(h, base + walls.size(), BuildKit.edge_xform(o + edges[i][0], edges[i][1]), types[edges[i][2]], i >= outside)
 		add_child(t)
 		walls.append(t)
 		h.walls.append(t)
@@ -507,25 +500,6 @@ func _trees() -> void:
 	for p in [Vector2(30, 31), Vector2(9, 39), Vector2(17, 40), Vector2(25, 39)]:
 		harvest.append({"pos": Vector3(p.x, 0, p.y), "yaw": rng.randf() * TAU, "kind": "tree", "look": rng.randi() % 4})
 	_berries()
-	# scenery outside the edge
-	var meshes := []
-	for i in 5:
-		meshes.append(tree_mesh(i, true))
-	for m in 5:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = meshes[m]
-		mm.instance_count = 84
-		for i in 84:
-			var a := rng.randf() * TAU
-			var r := rng.randf_range(238, 300)
-			var q := Vector2(cos(a), sin(a))
-			q *= r / maxf(absf(q.x), absf(q.y))
-			var d := maxf(absf(q.x), absf(q.y)) - Nature.EDGE
-			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 1.6)), Vector3(q.x, d * 0.12 - 0.2, q.y)))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		add_child(mi)
 
 ## A smooth, bending limb: a string of rounds from a to b with a sideways bow.
 static func _limb(lp: LP, a: Vector3, b: Vector3, r0: float, r1: float, bow: Vector3, col: Color, sides := 9, steps := 7) -> void:

@@ -274,7 +274,7 @@ func _graphics() -> void:
 func _test_page() -> void:
 	_clear()
 	_title("Test my PC")
-	var l := UiKit.label("A minute and a half through the whole game: town, dam, helicopter, explosions, a storm and a horde night. Just watch. It measures how fast your PC draws each scene, then suggests the best graphics setting.", 21)
+	var l := UiKit.label("Two minutes through the whole game: town, dam, helicopter, explosions, a storm, a horde night and a drive in the outback. Just watch. It measures how fast your PC draws each scene, then suggests the best graphics setting.", 21)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 640
 	page.add_child(l)
@@ -286,6 +286,7 @@ func _test_page() -> void:
 
 func _run_test(quick := 1.0) -> void:
 	Game.start_solo()
+	Game.land_seed = 1                # everybody's PC runs the same course
 	Game.save_slot = 0
 	Game.loading = {}
 	await _loading("Building the town...")

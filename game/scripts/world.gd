@@ -22,6 +22,9 @@ var bags := {}                   # id -> {node, items}
 var clock := 8.0
 var day := 1
 var nav := AStarGrid2D.new()
+var outback: Outback
+var away := {"walls": {}, "props": {}, "open": {}, "hits": {}}      # how things are, for places that may not be loaded: number -> state
+var land_seed := 1
 var _nav_touched := []
 var _nav_dug := {}                # path cells with a hole or a heap in them -> how much they put them off
 var _last_dug := {}               # what the last bit of digging brought up (host only)
@@ -49,7 +52,9 @@ var debris: Debris
 var ambience: AudioStreamPlayer
 var ambience_night: AudioStreamPlayer
 var done_goals := {}
-var ute: Ute
+var ute: Ute                    # the one by the servo
+var wild: Wildlife
+var rides := []                 # everything with wheels, the ute first
 var drops := {}                  # id -> {node, taken: [peers]}
 var saved := {}                  # player name -> their things, for coming back later (host only)
 var kills := 0
@@ -70,21 +75,42 @@ func is_host() -> bool:
 func _ready() -> void:
 	_make_sky()
 	Humanoid.prepare()                  # build every look now, not when the first one walks up
+	if backdrop:
+		land_seed = maxi(1, Land.seed_)
+	else:
+		if not Game.loading.is_empty():
+			Game.land_seed = Game.loading.get("seed", 1)
+		elif Game.land_seed == 0:
+			Game.land_seed = randi() % 900000 + 2
+		land_seed = Game.land_seed
+	Land.make(land_seed)
 	town = TownMap.new()
+	outback = Outback.new()
+	add_child(outback)
+	var start: Vector3 = Game.loading.get("me", {}).get("pos", town.spawn_point)
+	outback.begin(self, start)
 	add_child(town)
 	town.build()
+	town.dig.outback = outback
 	debris = Debris.new()
 	add_child(debris)
 	marks = Marks.new()
 	add_child(marks)
 	_make_props()
+	outback.finish(start)
 	if backdrop:
 		_update_sky()
 		return
-	_make_nav()
-	ute = Ute.new()
-	add_child(ute)
-	ute.setup(self)
+	set_up_grid(nav, Rect2i(-NAV_R, -NAV_R, NAV_R * 2 + 1, NAV_R * 2 + 1), town.solid)
+	for q in Land.rides():
+		var v := Ute.new()
+		add_child(v)
+		v.setup(self, rides.size(), q)
+		rides.append(v)
+	ute = rides[0]
+	wild = Wildlife.new()
+	wild.world = self
+	add_child(wild)
 	ambience = AudioStreamPlayer.new()
 	ambience_night = AudioStreamPlayer.new()
 	for a in [[ambience, "day"], [ambience_night, "night"]]:
@@ -127,6 +153,10 @@ func _ready() -> void:
 
 # === sending ============================================================
 
+## Everything that can be shot, trodden on by a mine or run over.
+func foes() -> Array:
+	return zombies.values() + wild.beasts.values()
+
 ## Host: run a function on every PC, this one included.
 func _all(method: String, args := []) -> void:
 	callv(method, args)
@@ -157,11 +187,13 @@ func hello(p_name: String) -> void:
 	d.zombies = []
 	for z in zombies.values():
 		d.zombies.append([z.zid, z.type, z.global_position, z.horde, z.helmet, z.mix])
+	d.beasts = wild.pack()
 	d.drops = []
 	for k in drops:
 		d.drops.append([k, drops[k].node.land, drops[k].node._t])
-	d.seats = ute.seats
+	d.seats = rides.map(func(v): return v.seats)
 	rpc_id(id, "snapshot", d)
+	Game.patience(id, false)
 	ready_peers.append(id)
 	_all("add_player", [id, p_name])
 	if saved.has(p_name):
@@ -169,7 +201,7 @@ func hello(p_name: String) -> void:
 
 ## Everything about the world that lasts. Sent to someone joining, and saved to disk.
 func state() -> Dictionary:
-	var d := {"options": options, "day": day, "clock": clock, "pieces": [], "open": [], "hits": {}, "bags": [], "walls": {}, "props": {}, "v": 6, "dug": town.dig.pack()}
+	var d := {"options": options, "day": day, "clock": clock, "pieces": [], "open": [], "hits": {}, "bags": [], "walls": {}, "props": {}, "v": 7, "dug": town.dig.pack(), "seed": land_seed, "away": away}
 	for p in pieces.values():
 		d.pieces.append([p.kind, p.gx, p.level, p.gz, p.rot, p.metal, p.is_open, p.hp, p.num, p.store])
 	for i in containers.size():
@@ -186,7 +218,7 @@ func state() -> Dictionary:
 	for p in town.props:
 		if p.hp < p.info().hp:
 			d.props[p.id] = p.hp
-	d.ute = [ute.global_position, ute.yaw, ute.fuel, ute.fixed]
+	d.rides = rides.map(func(v): return [v.global_position, v.yaw, v.fuel, v.fixed])
 	return d
 
 func load_state(d: Dictionary) -> void:
@@ -211,6 +243,15 @@ func load_state(d: Dictionary) -> void:
 	for i in d.hits:
 		if i < harvest.size():
 			set_harvest(i, d.hits[i], Vector3.ZERO)
+	var far: Dictionary = d.get("away", {})
+	for i in far.get("open", {}):
+		set_container(i, true)
+	for i in far.get("hits", {}):
+		set_harvest(i, far.hits[i], Vector3.ZERO)
+	for i in far.get("walls", {}):
+		wall_state(i, far.walls[i][0], far.walls[i][1], Vector3.INF)
+	for i in far.get("props", {}):
+		prop_state(i, far.props[i], Vector3.INF)
 	for b in d.bags:
 		add_bag(b[0], b[1], b[2])
 		_next_bag = maxi(_next_bag, b[0] + 1)
@@ -220,13 +261,16 @@ func load_state(d: Dictionary) -> void:
 	for i in d.get("props", {}):
 		if i < town.props.size():
 			prop_state(i, d.props[i], Vector3.INF)
-	ute.place(d.ute[0], d.ute[1])
-	ute.fuel = d.ute[2]
-	ute.fixed = d.ute[3]
+	var left: Array = d.rides if d.has("rides") else [d.ute]     # saves before 0.8 only knew the ute
+	for i in mini(left.size(), rides.size()):
+		rides[i].place(left[i][0], left[i][1])
+		rides[i].fuel = left[i][2]
+		rides[i].fixed = left[i][3]
 	_refresh_nav()
 
 @rpc("authority", "reliable")
 func snapshot(d: Dictionary) -> void:
+	Game.patience(1, false)
 	for id in d.players:
 		_add_player(id, d.players[id])
 	load_state(d)
@@ -234,9 +278,11 @@ func snapshot(d: Dictionary) -> void:
 		z_spawn(z[0], z[1], z[2], z[3], z[5])
 		if z[4] <= 0.0:
 			zombies[z[0]].lose_helmet(false)
+	wild.unpack(d.beasts)
 	for q in d.drops:
 		drop_in(q[0], q[1], q[2])
-	set_seats(d.seats)
+	for i in d.seats.size():
+		set_seats(d.seats[i], i)
 	_update_sky()
 
 # === saving =============================================================
@@ -301,7 +347,7 @@ func _add_player(id: int, p_name: String) -> void:
 
 func _peer_left(id: int) -> void:
 	ready_peers.erase(id)
-	if is_host() and ute and ute.seat_of(id) >= 0:
+	if is_host() and ride_of(id):
 		req_seat_for(id, -1)
 	if players.has(id):
 		hud.toast("%s left" % players[id].pname)
@@ -335,7 +381,9 @@ func _physics_process(delta: float) -> void:
 	for g in [players, zombies]:
 		for b in g.values():
 			_wade(b)
-	_wade(ute)
+	for v in rides:
+		if v.is_physics_processing():
+			_wade(v)
 	if is_host():
 		for q in players.values():
 			q.leave_trail(town.dig)
@@ -365,7 +413,7 @@ func _wade(b: CharacterBody3D) -> void:
 
 ## 0 on dry land, 1 up to the waist.
 func water_depth(pos: Vector3) -> float:
-	return clampf((Nature.WATER_Y - pos.y) / 0.9, 0.0, 1.0) if Nature.in_dam(pos) else 0.0
+	return clampf((Nature.WATER_Y - pos.y) / 0.9, 0.0, 1.0) if Nature.in_dam(pos) or not Land.pond_at(pos).is_empty() else 0.0
 
 func _process(delta: float) -> void:
 	if me:
@@ -420,6 +468,7 @@ func _host_tick(delta: float, night: bool) -> void:
 	if _haunt_t <= 0.0:
 		_haunt_t = 1.0
 		_wake_haunts()
+		_wake_towns()
 	if day % 2 == 0 and _dropped_on != day and clock > 9.5 and clock < 16.0:
 		_dropped_on = day
 		call_drop(_drop_spot())
@@ -450,6 +499,8 @@ func _host_tick(delta: float, night: bool) -> void:
 		for z in zombies.values():
 			roam += 0 if z.horde else 1
 		var want := (14 if night else 9) + 2 * (players.size() - 1) + mini(day, 6)
+		if players.values().all(func(p): return not Land.in_core(p.global_position.x, p.global_position.z) and Land.town_at(p.global_position, 60.0).is_empty()):
+			want = want / 3             # not many make it out into the bush
 		if roam < want and _horde_left == 0:
 			_spawn_roamers(1)
 	if _horde_left > 0:
@@ -509,6 +560,10 @@ func new_day(d: int) -> void:
 	for i in harvest.size():
 		if harvest[i].hits > 0:
 			set_harvest(i, 0, Vector3.ZERO)
+	for i in away.open.keys():
+		set_container(i, false)
+	for i in away.hits.keys():
+		set_harvest(i, 0, Vector3.ZERO)
 
 # === zombies (host) =====================================================
 
@@ -613,7 +668,7 @@ func _odd_things() -> void:
 func _near_open(at: Vector3, r: float) -> Vector3:
 	for i in 12:
 		var p := at + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
-		if absf(p.x) < Data.MAP_HALF - 5 and absf(p.z) < Data.MAP_HALF - 5 and not nav.is_point_solid(_nav_id(p)):
+		if walkable(p):
 			return Vector3(p.x, maxf(town.dig.top(p.x, p.z), -Dig.TILE) + 0.1, p.z)
 	return at
 
@@ -629,7 +684,7 @@ func _spawn_spot(near: float, far: float, toward := INF) -> Vector3:
 		var a := randf() * TAU if toward == INF or i > 20 else toward + randf_range(-0.45, 0.45)
 		var p := c + Vector3(cos(a), 0, sin(a)) * randf_range(near, far)
 		p.y = 0.0
-		if absf(p.x) > Data.MAP_HALF - 5 or absf(p.z) > Data.MAP_HALF - 5 or nav.is_point_solid(_nav_id(p)):
+		if not walkable(p):
 			continue
 		var ok := true
 		for q in who:
@@ -637,7 +692,12 @@ func _spawn_spot(near: float, far: float, toward := INF) -> Vector3:
 				ok = false
 		if ok:
 			return Vector3(p.x, maxf(0.0, town.dig.top(p.x, p.z)) + 0.1, p.z)
-	return Vector3(90 if c.x < 0 else -90, 0.1, 2)
+	var q := _near_open(c + Vector3(0, 0, near), 20.0)
+	return Vector3(q.x, town.dig.top(q.x, q.z) + 0.1, q.z)
+
+## Somewhere a zombie or an animal could stand in the open.
+func walkable(p: Vector3) -> bool:
+	return Land.inside(p, 40.0) and not blocked(p) and (Land.in_core(p.x, p.z) or Land.normal(p.x, p.z).y > 0.84 and Land.pond_at(p, 1.0).is_empty())
 
 func _spawn_roamers(n: int) -> void:
 	for i in n:
@@ -701,11 +761,14 @@ func spike_hit(z: Zombie, pid: String) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func req_hit(id: int, dmg: float, pos: Vector3, wpn: String, head := false) -> void:
-	if not is_host() or not zombies.has(id) or not players.has(_from()):
+	if not is_host() or not players.has(_from()) or not zombies.has(id) and not wild.beasts.has(id):
 		return
 	var who := _from()
 	var from: Vector3 = players[who].global_position
 	dmg = clampf(dmg, 0.0, 400.0)
+	if id < 0:
+		_hit_zombie(wild.beasts[id], dmg, pos, wpn, from, who, head)
+		return
 	var z: Zombie = zombies[id]
 	z.target_id = who
 	_hit_zombie(z, dmg, pos, wpn, from, who, head)
@@ -725,7 +788,10 @@ func req_hit(id: int, dmg: float, pos: Vector3, wpn: String, head := false) -> v
 		if arcs:
 			_all("fx_arcs", [arcs])
 
-func _hit_zombie(z: Zombie, dmg: float, pos: Vector3, wpn: String, from: Vector3, who := 0, head := false) -> void:
+func _hit_zombie(z: CharacterBody3D, dmg: float, pos: Vector3, wpn: String, from: Vector3, who := 0, head := false) -> void:
+	if z is Beast:
+		wild.hit(z, dmg * (1.5 if head else 1.0), pos, wpn, from, who)
+		return
 	if z.dead:
 		return
 	var bullet := wpn in ["pistol", "shotgun", "rifle", "turret", "hatchet", "nailgun", "machete", "axe", "spear"]
@@ -763,7 +829,7 @@ func _burst_open(at: Vector3, r: float, who: int) -> void:
 		var far: float = players[id].global_position.distance_to(at)
 		if far < r and players[id].alive():
 			hurt_player(id, lerpf(34.0, 8.0, far / r), at)
-	for o in zombies.values():
+	for o in foes():
 		if o.global_position.distance_to(at) < r:
 			_hit_zombie(o, 60.0, o.global_position + Vector3.UP, "goo", at, who)
 	for p in pieces.values():
@@ -824,6 +890,7 @@ func z_die(id: int, from: Vector3) -> void:
 func req_noise(pos: Vector3, radius: float) -> void:
 	if not is_host():
 		return
+	wild.noise(pos, minf(radius, 80.0))
 	for z in zombies.values():
 		if z.target_id == 0 and z.global_position.distance_to(pos) < minf(radius, 80.0):
 			z.wake()
@@ -925,7 +992,7 @@ func shoot_ray(from: Vector3, dir: Vector3, reach: float, who: Player) -> Dictio
 	if c.has_meta("wid"):
 		out.wid = c.get_meta("wid")
 	if c.has_meta("zid"):
-		var z := c as Zombie
+		var z = c                     # a zombie or an animal
 		out.zid = z.zid
 		out.head = z.is_head(h.position)
 	elif c.has_meta("hid"):
@@ -1004,8 +1071,8 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 		return {}
 	if c.has_meta("dirt"):
 		return who.look_dirt(h)
-	if c == ute:
-		return _look_ute(h.position, who)
+	if c is Ute:
+		return _look_ride(c, h.position, who)
 	if c.has_meta("drop"):
 		var q: Dictionary = drops[c.get_meta("drop")]
 		if who.peer in q.taken or not q.node.landed():
@@ -1013,21 +1080,29 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 		return {"act": "drop", "id": c.get_meta("drop"), "hold": 1.6, "text": "Hold E  Open the supply drop"}
 	if c.has_meta("cid"):
 		var i: int = c.get_meta("cid")
-		if containers[i].open:
+		var box := box_of(i)
+		if box.is_empty():
+			return {}
+		if box.open:
 			return {"text": "Empty. Restocked tomorrow"}
-		return {"act": "loot", "id": i, "hold": 0.8, "text": "Hold E  Search %s" % containers[i].spec.look}
+		return {"act": "loot", "id": i, "hold": 0.8, "text": "Hold E  Search %s" % box.spec.look}
 	if c.has_meta("hid"):
-		var t: String = harvest[c.get_meta("hid")].spec.kind
+		var crop := crop_of(c.get_meta("hid"))
+		if crop.is_empty():
+			return {}
+		var t: String = crop.spec.kind
 		if t == "berries":
 			return {"act": "pick", "id": c.get_meta("hid"), "hold": 0.6, "text": "Hold E  Pick berries"}
-		return {"text": "Hit with the hatchet or axe (1) for %s" % ("wood" if t == "tree" else "scrap metal")}
+		return {"text": "Hit with the hatchet or axe (1) for %s" % {"tree": "wood", "wreck": "scrap metal", "boulder": "stone", "mound": "clay"}[t]}
 	if c.has_meta("prop"):
-		var q := town.props[c.get_meta("prop")]
-		if not Data.WEAPON[who.weapon].has("melee"):
+		var q := prop_of(c.get_meta("prop"))
+		if q == null or not Data.WEAPON[who.weapon].has("melee"):
 			return {}
 		var inside: Dictionary = q.info()
 		var get_ := "something" if inside.has("loot") else ", ".join(PackedStringArray(inside.give.keys().map(func(k): return String(Data.ITEMS[k].name).to_lower())))
 		return {"text": "%s%s     %d%%" % [inside.name, "  smash it for %s" % get_ if get_ != "" else "", ceili(q.hp / inside.hp * 100.0)]}
+	if c.has_meta("carcass"):
+		return wild.look_body(c.get_meta("carcass"))
 	if c.has_meta("bag"):
 		return {"act": "bag", "id": c.get_meta("bag"), "text": "E  Pick up bag"}
 	if c.has_meta("peer"):
@@ -1036,26 +1111,39 @@ func look_ray(from: Vector3, dir: Vector3, who: Player) -> Dictionary:
 			return {"act": "revive", "id": p.peer, "hold": 2.5 / (1.0 + who.skill("medic")), "text": "Hold E  Help %s up" % p.pname}
 	return {}
 
-func _look_ute(at: Vector3, who: Player) -> Dictionary:
-	if not ute.fixed:
-		var cost: Dictionary = Data.UTE.fix
+func _look_ride(v: Ute, at: Vector3, who: Player) -> Dictionary:
+	var called: String = v.spec.name
+	if not v.fixed:
+		var cost: Dictionary = v.spec.fix
 		if who.can_pay(cost):
-			return {"act": "fix", "hold": 2.5, "text": "Hold E  Fix the ute (%s)" % Data.cost_text(cost)}
-		return {"text": "This ute could go again. It needs %s" % Data.cost_text(cost)}
-	var local := ute.global_transform.affine_inverse() * at
-	if local.z > 0.55 and who.count("fuel") > 0 and ute.fuel < 90.0:
-		return {"act": "fuel", "hold": 1.2, "text": "Hold E  Pour in a can of fuel (tank %d%%)" % int(ute.fuel)}
-	var seat := _free_seat(local)
+			return {"act": "fix", "ride": v.num, "hold": 2.5, "text": "Hold E  Fix %s (%s)" % [called.to_lower(), Data.cost_text(cost)]}
+		return {"text": "%s could go again. It needs %s" % [called.replace("The ", "This "), Data.cost_text(cost)]}
+	var local := v.global_transform.affine_inverse() * at
+	var legs := v.kind == "pushbike"
+	var back := local.z > (0.55 if v.spec.sit < 4 and not v.spec.has("open") else 1.2)
+	if not legs and v.fuel < 90.0 and who.count("fuel") > 0 and (back or v.fuel < 1.0 or v.spec.has("open") and (who.crouching or v.fuel < 25.0)):
+		return {"act": "fuel", "ride": v.num, "hold": 1.2, "text": "Hold E  Pour in a can of fuel (tank %d%%)" % int(v.fuel)}
+	var seat := _free_seat(v, local)
 	if seat < 0:
-		return {"text": "The ute is full"}
-	return {"act": "seat", "id": seat, "text": "E  %s     Fuel %d%%" % ["Drive" if seat == 0 else ("Hop in the tray" if seat > 1 else "Ride along"), int(ute.fuel)]}
+		return {"text": "%s is full" % called}
+	return {"act": "seat", "id": seat, "ride": v.num, "text": "E  %s%s" % [("Ride" if v.spec.track == 0.0 else "Drive") if seat == 0 else ("Hop in the tray" if v.kind == "ute" and seat > 1 else ("Hop on the back" if v.spec.has("open") else "Ride along")), "" if legs else "     Fuel %d%%" % int(v.fuel)]}
 
 ## The driver's seat first, unless you're at the back.
-func _free_seat(local: Vector3) -> int:
-	for i in ([2, 3, 0, 1] if local.z > 0.55 else ([1, 0, 2, 3] if local.x < 0.0 and ute.seats[0] != 0 else [0, 1, 2, 3])):
-		if ute.seats[i] == 0:
+func _free_seat(v: Ute, local: Vector3) -> int:
+	var order := range(v.seats.size())
+	if v.seats.size() == 4:
+		order = [2, 3, 0, 1] if local.z > 0.55 else ([1, 0, 2, 3] if local.x < 0.0 and v.seats[0] != 0 else [0, 1, 2, 3])
+	for i in order:
+		if v.seats[i] == 0:
 			return i
 	return -1
+
+## What somebody is sitting in, or null.
+func ride_of(peer: int) -> Ute:
+	for v in rides:
+		if v.seat_of(peer) >= 0:
+			return v
+	return null
 
 func interact(info: Dictionary) -> void:
 	match info.act:
@@ -1068,16 +1156,19 @@ func interact(info: Dictionary) -> void:
 				me.add("ammo_9mm", -n)
 				rpc_id(1, "req_turret", info.id, n)
 		"drop": rpc_id(1, "req_drop", info.id)
-		"seat": rpc_id(1, "req_seat", info.id)
+		"carve": wild.rpc_id(1, "req_carve", info.id)
+		"seat": rpc_id(1, "req_seat", info.id, info.get("ride", 0))
 		"fix":
-			if me.can_pay(Data.UTE.fix):
-				me.pay(Data.UTE.fix)
-				rpc_id(1, "req_fix_ute")
+			if me.can_pay(rides[info.get("ride", 0)].spec.fix):
+				me.pay(rides[info.get("ride", 0)].spec.fix)
+				rpc_id(1, "req_fix_ute", info.get("ride", 0))
 		"fuel":
 			me.add("fuel", -1)
-			rpc_id(1, "req_fuel")
+			rpc_id(1, "req_fuel", info.get("ride", 0))
 		"loot": rpc_id(1, "req_loot", info.id)
-		"pick": rpc_id(1, "req_harvest", info.id, harvest[info.id].node.global_position + Vector3.UP * 0.5)
+		"pick":
+			if crop_of(info.id):
+				rpc_id(1, "req_harvest", info.id, crop_of(info.id).node.global_position + Vector3.UP * 0.5)
 		"stoke":
 			var coal: bool = pieces.has(info.id) and pieces[info.id].kind == "furnace" and me.count("coal") > 0
 			if me.count("coal" if coal else "wood") > 0:
@@ -1128,14 +1219,14 @@ func req_wall(id: int, dmg: float, pos: Vector3) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func req_glass(id: int, pos: Vector3) -> void:
-	if is_host() and id >= 0 and id < town.walls.size() and town.walls[id].glass:
-		_all("wall_state", [id, town.walls[id].hp, false, pos])
+	if is_host() and id >= 0 and wall_of(id) and wall_of(id).glass:
+		_all("wall_state", [id, wall_of(id).hp, false, pos])
 		req_noise(pos, 16.0)
 
 func damage_wall(id: int, dmg: float, pos: Vector3) -> void:
-	if id < 0 or id >= town.walls.size() or town.walls[id].broken():
+	var w := wall_of(id)
+	if w == null or w.broken():
 		return
-	var w := town.walls[id]
 	_all("wall_state", [id, maxf(0.0, w.hp - dmg), false, pos])
 	if w.broken():
 		req_noise(pos, 30.0)
@@ -1143,7 +1234,11 @@ func damage_wall(id: int, dmg: float, pos: Vector3) -> void:
 ## from = where the blow came from; INF means "it was already like this".
 @rpc("authority", "reliable")
 func wall_state(id: int, hp: float, glass: bool, from: Vector3) -> void:
-	var w := town.walls[id]
+	if id >= 10000:
+		away.walls[id] = [hp, glass]
+	var w := wall_of(id)
+	if w == null:
+		return
 	var fresh := from.is_finite()
 	var had_glass := w.glass
 	var was := w.hp
@@ -1161,7 +1256,7 @@ func wall_state(id: int, hp: float, glass: bool, from: Vector3) -> void:
 			Game.play_at(self, "break", w.centre(), 1.0, 50.0, 0.85)
 			dust(w.centre(), 1.6)
 			debris.wall(w, from)
-		_open_nav(w.solids)
+		_open_nav(w.solids, w.house.get_parent())
 		if not w.house.fallen and w.house.outer_left() < 0.55:
 			_drop_roof(w.house, fresh)
 		weather.roofs_changed()
@@ -1183,19 +1278,45 @@ func _drop_roof(h: House, fresh: bool) -> void:
 	h.drop_roof()
 
 ## Zombies may now walk through the gap.
-func _open_nav(rects: Array[Rect2]) -> void:
+func _open_nav(rects: Array[Rect2], whose: TownMap) -> void:
 	for r in rects:
-		town.solid.erase(r)
-	if not is_host():
+		whose.solid.erase(r)
+	var g: AStarGrid2D = whose.grid if whose is Settlement else nav
+	if not is_host() or g == null:
 		return
 	for r in rects:
 		var a := Vector2i((r.position / Data.NAV).floor()) - Vector2i.ONE
 		var b := Vector2i((r.end / Data.NAV).ceil()) + Vector2i.ONE
 		for x in range(a.x, b.x + 1):
 			for y in range(a.y, b.y + 1):
-				if nav.is_in_bounds(x, y):
+				if g.is_in_bounds(x, y):
 					var cell := Rect2(Vector2(x, y) * Data.NAV - Vector2(0.5, 0.5), Vector2.ONE)
-					nav.set_point_solid(Vector2i(x, y), town.solid.any(func(q): return q.intersects(cell)))
+					g.set_point_solid(Vector2i(x, y), whose.solid.any(func(q): return q.intersects(cell)))
+
+# --- finding a thing by its number, whichever town it is in --------------
+
+func wall_of(id: int) -> TownWall:
+	if id < 10000:
+		return town.walls[id] if id >= 0 and id < town.walls.size() else null
+	var t := outback.site_of(id)
+	return t.walls[id - t.base] if t and id - t.base < t.walls.size() else null
+
+func prop_of(id: int) -> Prop:
+	if id < 10000:
+		return town.props[id] if id >= 0 and id < town.props.size() else null
+	var t := outback.site_of(id)
+	return t.props[id - t.base] if t and id - t.base < t.props.size() else null
+
+## {} when it isn't loaded.
+func box_of(id: int) -> Dictionary:
+	if id < 10000:
+		return containers[id] if id >= 0 and id < containers.size() else {}
+	return outback.boxes.get(id, {})
+
+func crop_of(id: int) -> Dictionary:
+	if id < 10000:
+		return harvest[id] if id >= 0 and id < harvest.size() else {}
+	return outback.crops.get(id, {})
 
 func town_wall_between(a: Vector3, b: Vector3) -> int:
 	var h := _ray(a, b, 1)
@@ -1209,9 +1330,9 @@ func req_prop(id: int, dmg: float, pos: Vector3) -> void:
 		damage_prop(id, clampf(dmg, 0.0, 200.0), pos, _from())
 
 func damage_prop(id: int, dmg: float, pos: Vector3, who := 0) -> void:
-	if id < 0 or id >= town.props.size() or town.props[id].broken():
+	var p := prop_of(id)
+	if p == null or p.broken():
 		return
-	var p := town.props[id]
 	_all("prop_state", [id, maxf(0.0, p.hp - dmg), pos])
 	req_noise(pos, 12.0)
 	if not p.broken():
@@ -1227,8 +1348,10 @@ func damage_prop(id: int, dmg: float, pos: Vector3, who := 0) -> void:
 
 @rpc("authority", "reliable")
 func prop_state(id: int, hp: float, from: Vector3) -> void:
-	var p := town.props[id]
-	if p.broken():
+	if id >= 10000:
+		away.props[id] = hp
+	var p := prop_of(id)
+	if p == null or p.broken():
 		return
 	var fresh := from.is_finite()
 	p.set_hp(hp, debris, from)
@@ -1247,7 +1370,7 @@ func prop_state(id: int, hp: float, from: Vector3) -> void:
 	if p.broken():
 		marks.wipe(p.middle(), 0.9)
 		if p.keep == 0:
-			_open_nav(p.rects)
+			_open_nav(p.rects, p.get_parent())
 
 ## Fuel, gas and home-made bombs. Hurts everything near it, and sets off more.
 func blast(at: Vector3, kind: String, who := 0) -> void:
@@ -1260,7 +1383,7 @@ func blast(at: Vector3, kind: String, who := 0) -> void:
 		var k: float = near.call(players[id].global_position + Vector3.UP * 0.9)
 		if k > 0.0 and players[id].alive():
 			hurt_player(id, 8.0 + 55.0 * k, at)
-	for z in zombies.values():
+	for z in foes():
 		var k: float = near.call(z.global_position + Vector3.UP * 0.9)
 		if k > 0.0:
 			_hit_zombie(z, most * (0.35 + 0.65 * k), z.global_position + Vector3.UP, "blast", at, who)
@@ -1268,15 +1391,16 @@ func blast(at: Vector3, kind: String, who := 0) -> void:
 		var k: float = near.call(p.middle() + Vector3.UP * 0.8)
 		if k > 0.0 and not p.flat:
 			damage_piece(p.pid, most * 0.7 * k)
-	for w in town.walls:
-		var k: float = near.call(w.centre())
-		if k > 0.0:
-			damage_wall(w.wid, most * 0.8 * k, at)
-	for p in town.props:
-		if not p.broken() and p.position.distance_to(at) < r + 3.0:
-			var k: float = near.call(p.middle())
+	for place in outback.places_near(at, 30.0):
+		for w in place.walls:
+			var k: float = near.call(w.centre())
 			if k > 0.0:
-				damage_prop(p.id, most * (0.3 + k), at)
+				damage_wall(w.wid, most * 0.8 * k, at)
+		for p in place.props:
+			if not p.broken() and p.position.distance_to(at) < r + 3.0:
+				var k: float = near.call(p.middle())
+				if k > 0.0:
+					damage_prop(p.id, most * (0.3 + k), at)
 	if kind in ["fuel_drum", "gas"]:
 		var g := _ray(at + Vector3.UP * 0.2, at + Vector3.DOWN * 3.0, 1 | 8)
 		_all("hazard", ["fire", (g.position if g else Vector3(at.x, 0.0, at.z)) + Vector3.UP * 0.04, 2.0 if kind == "fuel_drum" else 1.3, 6.0, who])
@@ -1306,9 +1430,12 @@ func _look_water(from: Vector3, dir: Vector3, until: Vector3, who: Player) -> Di
 		return {}
 	var t := (from.y - Nature.WATER_Y) / -dir.y
 	var at := from + dir * t
-	if t > 11.0 or not Nature.in_dam(at) or t > from.distance_to(until) + 0.3 and until.y > Nature.WATER_Y + 0.05 and not (Nature.in_dam(until) and absf(until.y) < 0.02):      # the flat ground carries on over the dam
+	var wet := Land.pond_at(at, -1.0)
+	if wet and t <= 11.0 and t < from.distance_to(until) + 1.2:
+		pass
+	elif t > 11.0 or not Nature.in_dam(at) or t > from.distance_to(until) + 0.3 and until.y > Nature.WATER_Y + 0.05 and not (Nature.in_dam(until) and absf(until.y) < 0.02):      # the flat ground carries on over the dam
 		return {}
-	if Vector2(at.x - Nature.DAM.x, at.z - Nature.DAM.z).length() > Nature.DAM_R - 1.2:
+	if wet.is_empty() and Vector2(at.x - Nature.DAM.x, at.z - Nature.DAM.z).length() > Nature.DAM_R - 1.2:
 		return {}
 	if t < 3.2:
 		return {"act": "scoop", "id": "water", "hold": 0.9, "text": "Hold E  Fill a bottle with dirty water%s" % ("" if who.count("rod") == 0 else "     Look further out to fish")}
@@ -1410,59 +1537,85 @@ func _sleep_tick() -> void:
 # === trees, wrecks, containers, bags ====================================
 
 func _make_props() -> void:
-	var meshes := {}
 	for i in town.harvest.size():
-		var s: Dictionary = town.harvest[i]
-		var key := "%s%d" % [s.kind, s.look]
-		if not meshes.has(key):
-			meshes[key] = [TownMap.tree_mesh(s.look), TownMap.tree_mesh(s.look, true)] if s.kind == "tree" else null
-		if s.kind == "berries":
-			harvest.append(_berry_bush(s, i))
-			continue
-		var b := StaticBody3D.new()
-		b.collision_layer = 1 | 32
-		b.collision_mask = 0
-		b.position = s.pos
-		b.rotation.y = s.yaw
-		b.set_meta("hid", i)
-		var mi: Node3D
-		if s.kind == "tree":
+		harvest.append(make_crop(town.harvest[i], i, self))
+	for i in town.containers.size():
+		containers.append(make_box(town.containers[i], i, self))
+
+static var _trees := {}
+static var _rocks := {}
+## Anything that can be chopped, stripped, mined or picked. i is its number.
+func make_crop(s: Dictionary, i: int, parent: Node) -> Dictionary:
+	if s.kind == "berries":
+		return _berry_bush(s, i, parent)
+	var b := StaticBody3D.new()
+	b.collision_layer = 1 | 32
+	b.collision_mask = 0
+	b.position = s.pos
+	b.rotation.y = s.yaw
+	b.set_meta("hid", i)
+	var mi: Node3D
+	match s.kind:
+		"tree":
+			if not _trees.has(s.look):
+				_trees[s.look] = [TownMap.tree_mesh(s.look), TownMap.tree_mesh(s.look, true), Nature._mulga(0), Nature.plant_material(0.12)]
+				_trees[s.look][3].set_shader_parameter("reach", 1500.0)
 			mi = MeshInstance3D.new()
-			mi.mesh = meshes[key][0]
+			mi.mesh = _trees[s.look][0]
 			mi.visibility_range_end = 38.0
 			var far := MeshInstance3D.new()
-			far.mesh = meshes[key][1]
+			far.mesh = _trees[s.look][1]
 			far.visibility_range_begin = 38.0
 			mi.add_child(far)
-		else:
-			mi = CarArt.create(s.look)
-		b.add_child(mi)
-		if s.kind == "tree":
+			if i >= Outback.WILD:          # further still, the same shape the horizon is dotted with
+				far.visibility_range_end = 150.0
+				var dot := MeshInstance3D.new()
+				dot.mesh = _trees[s.look][2]
+				dot.material_override = _trees[s.look][3]
+				dot.scale = Vector3.ONE * 1.9
+				dot.visibility_range_begin = 150.0
+				dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.add_child(dot)
 			mi.scale = Vector3.ONE * (0.85 + 0.35 * fposmod(s.yaw * 7.3, 1.0))
 			BuildKit.add_box_shape(b, Transform3D(), Vector3(0, 1.5, 0), Vector3(0.45, 3.0, 0.45))
-		else:
+		"wreck":
+			mi = CarArt.create(s.look)
 			BuildKit.add_box_shape(b, Transform3D(), Vector3(0, 0.5, 0), Vector3(1.8, 1.0, 4.3))
 			BuildKit.add_box_shape(b, Transform3D(), Vector3(0, 1.1, 0.0), Vector3(1.4, 0.75, 1.9))
-		add_child(b)
-		harvest.append({"node": b, "mesh": mi, "spec": s, "hits": 0})
-	for i in town.containers.size():
-		var s: Dictionary = town.containers[i]
-		var m := TownMap.container_mesh(s.look, false)
-		var b := StaticBody3D.new()
-		b.collision_layer = 1 | 32
-		b.collision_mask = 0
-		b.position = s.pos
-		b.rotation.y = s.yaw
-		b.set_meta("cid", i)
-		var mi := MeshInstance3D.new()
-		mi.mesh = m[0]
-		b.add_child(mi)
-		BuildKit.add_box_shape(b, Transform3D(), Vector3(0, m[1].y / 2, 0), m[1])
-		add_child(b)
-		containers.append({"node": b, "mesh": mi, "spec": s, "open": false})
+		"boulder", "mound":
+			var key := "%s%d" % [s.kind, s.look]
+			if not _rocks.has(key):
+				_rocks[key] = Nature._rock(s.look) if s.kind == "boulder" else Nature.termites(s.look)
+			mi = MeshInstance3D.new()
+			mi.mesh = _rocks[key]
+			mi.visibility_range_end = 220.0
+			mi.scale = Vector3.ONE * s.size
+			b.position.y -= 0.12 * s.size
+			if s.kind == "boulder":
+				BuildKit.add_box_shape(b, Transform3D(Basis(Vector3.UP, 0.4), Vector3.ZERO), Vector3(0, 0.34, 0) * s.size, Vector3(1.35, 0.72, 1.1) * s.size)
+			else:
+				BuildKit.add_box_shape(b, Transform3D(), Vector3(0, 0.55, 0) * s.size, Vector3(0.6, 1.3, 0.6) * s.size)
+	b.add_child(mi)
+	parent.add_child(b)
+	return {"node": b, "mesh": mi, "spec": s, "hits": 0}
+
+func make_box(s: Dictionary, i: int, parent: Node) -> Dictionary:
+	var m := TownMap.container_mesh(s.look, false)
+	var b := StaticBody3D.new()
+	b.collision_layer = 1 | 32
+	b.collision_mask = 0
+	b.position = s.pos
+	b.rotation.y = s.yaw
+	b.set_meta("cid", i)
+	var mi := MeshInstance3D.new()
+	mi.mesh = m[0]
+	b.add_child(mi)
+	BuildKit.add_box_shape(b, Transform3D(), Vector3(0, m[1].y / 2, 0), m[1])
+	parent.add_child(b)
+	return {"node": b, "mesh": mi, "spec": s, "open": false}
 
 ## Leaves that stay, and berries that go when somebody picks them.
-func _berry_bush(s: Dictionary, i: int) -> Dictionary:
+func _berry_bush(s: Dictionary, i: int, parent: Node) -> Dictionary:
 	var b := StaticBody3D.new()
 	b.collision_layer = 16
 	b.collision_mask = 0
@@ -1485,21 +1638,27 @@ func _berry_bush(s: Dictionary, i: int) -> Dictionary:
 		m.visibility_range_end = 60.0
 		b.add_child(m)
 	BuildKit.add_box_shape(b, Transform3D(), Vector3(0, 0.45, 0), Vector3(1.1, 0.9, 1.1))
-	add_child(b)
+	parent.add_child(b)
 	return {"node": b, "mesh": mi, "spec": s, "hits": 0}
 
 @rpc("any_peer", "call_local", "reliable")
 func req_loot(i: int) -> void:
-	if not is_host() or i < 0 or i >= containers.size() or containers[i].open:
+	var box := box_of(i)
+	if not is_host() or box.is_empty() or box.open:
 		return
 	_all("set_container", [i, true])
-	var got := _roll_loot(containers[i].spec.kind)
+	var got := _roll_loot(box.spec.kind)
 	rpc_id(_from(), "give", got, "loot")
 
 @rpc("authority", "reliable")
 func set_container(i: int, open: bool) -> void:
-	var c: Dictionary = containers[i]
-	if c.open != open:
+	if i >= 10000:
+		if open:
+			away.open[i] = true
+		else:
+			away.open.erase(i)
+	var c := box_of(i)
+	if c and c.open != open:
 		c.open = open
 		c.mesh.mesh = TownMap.container_mesh(c.spec.look, open)[0]
 		if open:
@@ -1537,13 +1696,13 @@ func give(got: Dictionary, why: String) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func req_harvest(i: int, pos: Vector3, hard := 1) -> void:
-	if not is_host() or i < 0 or i >= harvest.size():
+	var h := crop_of(i)
+	if not is_host() or h.is_empty():
 		return
-	var h: Dictionary = harvest[i]
 	var info: Dictionary = Data.HARVEST[h.spec.kind]
 	var times := clampi(hard, 1, 2)
 	if h.hits >= info.hits:
-		if h.spec.kind != "tree":
+		if h.spec.kind in ["wreck", "berries"]:
 			rpc_id(_from(), "note", "Nothing useful left on this wreck today" if h.spec.kind == "wreck" else "Picked bare. More tomorrow")
 		return
 	times = mini(times, info.hits - h.hits)
@@ -1557,9 +1716,25 @@ func note(text: String) -> void:
 
 @rpc("authority", "reliable")
 func set_harvest(i: int, hits: int, pos: Vector3) -> void:
-	var h: Dictionary = harvest[i]
+	if i >= 10000:
+		if hits > 0:
+			away.hits[i] = hits
+		else:
+			away.hits.erase(i)
+	var h := crop_of(i)
+	if h.is_empty():
+		return
 	var tree: bool = h.spec.kind == "tree"
 	h.hits = hits
+	if h.spec.kind in ["boulder", "mound"]:
+		var most: int = Data.HARVEST[h.spec.kind].hits
+		if pos != Vector3.ZERO:
+			Game.play_at(self, "clang" if h.spec.kind == "boulder" else "chop", pos, -5.0, 28.0, 0.7)
+			burst(pos, Color("a5714c"), 9, 2.5)
+		h.mesh.scale = Vector3.ONE * h.spec.size * lerpf(1.0, 0.55, float(hits) / most)
+		h.mesh.visible = hits < most
+		h.node.collision_layer = (1 | 32) if hits < most else 0
+		return
 	if h.spec.kind == "berries":
 		h.mesh.visible = hits == 0
 		if pos != Vector3.ZERO:
@@ -1668,8 +1843,10 @@ func aim_piece(p: Player, kind: String) -> Dictionary:
 	return {"x": opts[0][1], "l": l, "z": opts[0][2], "r": opts[0][3]}
 
 func why_not(kind: String, x: int, l: int, z: int, r: int) -> String:
-	if absi(x) > 74 or absi(z) > 74 or l < -2 or l > 4:
+	if l < -2 or l > 4 or not Land.inside(Vector3(x * 3.0, 0, z * 3.0), 40.0):
 		return "Too far out"
+	if not Land.in_core(x * 3.0, z * 3.0) and not Dig.inside(Dig.tile_of(x * 3.0 + 1.5, z * 3.0 + 1.5)):
+		return "The ground is too uneven to build on here"
 	if pieces.has(Piece.slot_id(kind, x, l, z, r)):
 		return "Something is already there"
 	var slot: String = Data.PIECES[kind].slot
@@ -1925,28 +2102,39 @@ func piece_kind_near(pos: Vector3, kind: String, reach: float) -> bool:
 # === zombie path grid ===================================================
 
 func _nav_id(p: Vector3) -> Vector2i:
-	return Vector2i(clampi(roundi(p.x / Data.NAV), -NAV_R, NAV_R), clampi(roundi(p.z / Data.NAV), -NAV_R, NAV_R))
+	return Vector2i(roundi(p.x / Data.NAV), roundi(p.z / Data.NAV))
 
-func _make_nav() -> void:
-	nav.region = Rect2i(-NAV_R, -NAV_R, NAV_R * 2 + 1, NAV_R * 2 + 1)
-	nav.cell_size = Vector2(Data.NAV, Data.NAV)
-	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	nav.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	nav.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	nav.update()
-	for r in town.solid:
+static func set_up_grid(g: AStarGrid2D, region: Rect2i, solid: Array[Rect2]) -> void:
+	g.region = region
+	g.cell_size = Vector2(Data.NAV, Data.NAV)
+	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	g.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	g.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	g.update()
+	for r in solid:
 		var a := Vector2i((r.position / Data.NAV).floor()) - Vector2i.ONE
 		var b := Vector2i((r.end / Data.NAV).ceil()) + Vector2i.ONE
 		for x in range(a.x, b.x + 1):
 			for y in range(a.y, b.y + 1):
-				if nav.is_in_bounds(x, y) and r.intersects(Rect2(Vector2(x, y) * Data.NAV - Vector2(0.5, 0.5), Vector2.ONE)):
-					nav.set_point_solid(Vector2i(x, y))
+				if g.is_in_bounds(x, y) and r.intersects(Rect2(Vector2(x, y) * Data.NAV - Vector2(0.5, 0.5), Vector2.ONE)):
+					g.set_point_solid(Vector2i(x, y))
+
+## The path grid this cell is in: Pinebrook's, another town's, or none in the bush.
+func grid_at(id: Vector2i) -> AStarGrid2D:
+	return nav if nav.is_in_boundsv(id) else outback.grid_at(id)
+
+func blocked(p: Vector3) -> bool:
+	var id := _nav_id(p)
+	var g := grid_at(id)
+	return g != null and g.is_point_solid(id)
 
 func _refresh_nav() -> void:
 	if not is_host():
 		return
 	for id in _nav_touched:
-		nav.set_point_weight_scale(id, 1.0)
+		var g := grid_at(id)
+		if g:
+			g.set_point_weight_scale(id, 1.0)
 	_nav_touched.clear()
 	var w := _nav_dug.duplicate()
 	for p in pieces.values():
@@ -1962,13 +2150,14 @@ func _refresh_nav() -> void:
 			var id := Vector2i(p.gx * 2 + 1, p.gz * 2 + 1)
 			w[id] = maxf(w.get(id, 1.0), cost)
 	for id in w:
-		if nav.is_in_boundsv(id):
-			nav.set_point_weight_scale(id, w[id])
+		var g := grid_at(id)
+		if g:
+			g.set_point_weight_scale(id, w[id])
 			_nav_touched.append(id)
 
-func _open_id(p: Vector3) -> Vector2i:
+func _open_id(nav_: AStarGrid2D, p: Vector3) -> Vector2i:
 	var id := _nav_id(p)
-	if not nav.is_point_solid(id):
+	if not nav_.is_in_boundsv(id) or not nav_.is_point_solid(id):
 		return id
 	for r in [1, 2]:
 		var best := Vector2i(999, 999)
@@ -1976,7 +2165,7 @@ func _open_id(p: Vector3) -> Vector2i:
 		for x in range(-r, r + 1):
 			for y in range(-r, r + 1):
 				var q := id + Vector2i(x, y)
-				if nav.is_in_boundsv(q) and not nav.is_point_solid(q):
+				if nav_.is_in_boundsv(q) and not nav_.is_point_solid(q):
 					var d := (Vector2(q) * Data.NAV).distance_to(Vector2(p.x, p.z))
 					if d < bd:
 						bd = d
@@ -1986,22 +2175,34 @@ func _open_id(p: Vector3) -> Vector2i:
 	return id
 
 func find_path(a: Vector3, b: Vector3) -> PackedVector2Array:
+	var nav_ := grid_at(_nav_id(a))
+	if nav_ == null:
+		nav_ = grid_at(_nav_id(b))
+		if nav_ == null:
+			return PackedVector2Array([Vector2(a.x, a.z), Vector2(b.x, b.z)])      # open country: straight there
+	# one end may lie outside this grid: go by way of its edge
+	var box := Rect2(Vector2(nav_.region.position) * Data.NAV, Vector2(nav_.region.size - Vector2i.ONE) * Data.NAV).grow(-0.1)
+	var a2 := Vector2(a.x, a.z).clamp(box.position, box.end)
+	var b2 := Vector2(b.x, b.z).clamp(box.position, box.end)
+	if a2.distance_to(Vector2(a.x, a.z)) > 1.0:
+		return PackedVector2Array([Vector2(a.x, a.z), a2])
+	b = Vector3(b2.x, b.y, b2.y)
 	# start from a cell on our own side, never from inside a wall we're touching
-	var start := _open_id(a)
-	if nav.get_point_weight_scale(start) > 1.0:
+	var start := _open_id(nav_, a)
+	if nav_.get_point_weight_scale(start) > 1.0:
 		var bd := 99.0
 		var here := start
 		for x in range(-1, 2):
 			for y in range(-1, 2):
 				var q := here + Vector2i(x, y)
-				if not nav.is_in_boundsv(q) or nav.is_point_solid(q) or nav.get_point_weight_scale(q) > 1.0:
+				if not nav_.is_in_boundsv(q) or nav_.is_point_solid(q) or nav_.get_point_weight_scale(q) > 1.0:
 					continue
 				var c := Vector3(q.x * Data.NAV, 0.5, q.y * Data.NAV)
 				var d := Vector2(c.x - a.x, c.z - a.z).length()
 				if d < bd and _ray(Vector3(a.x, 0.5, a.z), c, 8 | BARS).is_empty():
 					bd = d
 					start = q
-	return nav.get_point_path(start, _open_id(b), true)
+	return nav_.get_point_path(start, _open_id(nav_, b), true)
 
 # === going down, dying, coming back =====================================
 
@@ -2027,7 +2228,7 @@ func local_died() -> void:
 		return
 	me.downed = false
 	me.dead = true
-	if ute.seat_of(me.peer) >= 0:
+	if me.seat >= 0:
 		rpc_id(1, "req_seat", -1)
 	me.hp = 0.0
 	hud.close_panels()
@@ -2248,6 +2449,8 @@ func _make_sky() -> void:
 func _update_sky() -> void:
 	weather.set_clock(day, clock)
 	town.daylight = smoothstep(-0.12, 0.22, weather.sun_dir.y)
+	for q in outback.sites.values():
+		q.s.daylight = town.daylight
 
 # === small things =======================================================
 
@@ -2296,7 +2499,7 @@ func _piece_tick(delta: float) -> void:
 				p.wait -= delta
 				if p.wait <= 0.0 and p.powered:
 					p.wait = 0.55
-					for z in zombies.values():
+					for z in foes():
 						if absf(z.global_position.y - p.global_position.y) < 1.4 and z.global_position.distance_to(p.global_position) < 1.75:
 							_all("fx_arcs", [PackedVector3Array([p.global_position + Vector3.UP, z.global_position + Vector3.UP])])
 							_hit_zombie(z, 34.0, z.global_position + Vector3.UP, "zapper", p.global_position, p.owner_id)
@@ -2318,7 +2521,7 @@ func _piece_tick(delta: float) -> void:
 			"mine":
 				if slow:
 					continue
-				for z in zombies.values():
+				for z in foes():
 					if z.global_position.distance_to(p.global_position) < 1.3:
 						var at: Vector3 = p.global_position + Vector3.UP * 0.25
 						var who: int = p.owner_id
@@ -2345,9 +2548,9 @@ func _turret(p: Piece, delta: float) -> void:
 		return
 	p.wait = 0.25
 	var from: Vector3 = p.global_position + Vector3.UP * 1.12
-	var best: Zombie = null
+	var best: CharacterBody3D = null
 	var reach: float = Data.TURRET.range
-	for z in zombies.values():
+	for z in zombies.values() + wild.beasts.values().filter(func(b): return b.temper > 0.0 and b.stats.dmg > 5.0):
 		var d: float = z.global_position.distance_to(p.global_position)
 		if d < reach and clear_line(from, z.global_position + Vector3.UP * z.eyes() * 0.75):
 			reach = d
@@ -2355,7 +2558,7 @@ func _turret(p: Piece, delta: float) -> void:
 	if best == null:
 		return
 	p.wait = 1.0 / Data.TURRET.rate
-	var at := best.global_position + Vector3.UP * best.eyes() * 0.75
+	var at: Vector3 = best.global_position + Vector3.UP * best.eyes() * 0.75
 	_all("fx_turret", [p.pid, at, p.num - 1.0])
 	_hit_zombie(best, Data.TURRET.dmg, at, "turret", from, p.owner_id)
 	if p.wait_noise < Time.get_ticks_msec():
@@ -2510,103 +2713,135 @@ func hazard(kind: String, pos: Vector3, r: float, secs: float, by: int) -> void:
 
 func hazard_tick(h: Hazard) -> void:
 	for id in players:
-		if players[id].alive() and h.covers(players[id].global_position) and ute.seat_of(id) < 0:
+		if players[id].alive() and h.covers(players[id].global_position) and ride_of(id) == null:
 			hurt_player(id, 5.0 if h.kind == "fire" else 3.0, h.global_position)
 	if h.kind != "fire":
 		return
-	for z in zombies.values():
+	for z in foes():
 		if h.covers(z.global_position):
 			_hit_zombie(z, 17.0, z.global_position + Vector3.UP * 0.7, "fire", z.global_position + z.global_basis.z, h.by)
 	for p in pieces.values():
 		if not p.metal and not p.flat and p.kind != "flame_trap" and h.covers(p.middle()):
 			damage_piece(p.pid, 5.0)
-	for p in town.props:
-		if not p.broken() and p.info().made != "metal" and h.covers(p.position) or Data.BLAST.has(p.kind) and not p.broken() and h.covers(p.position):
-			damage_prop(p.id, 6.0, h.global_position)
+	for place in outback.places_near(h.global_position, 20.0):
+		for p in place.props:
+			if not p.broken() and p.info().made != "metal" and h.covers(p.position) or Data.BLAST.has(p.kind) and not p.broken() and h.covers(p.position):
+				damage_prop(p.id, 6.0, h.global_position)
 
-# === the ute =============================================================
+# === things with wheels ===================================================
 
 @rpc("any_peer", "call_local", "reliable")
-func req_seat(i: int) -> void:
-	req_seat_for(_from(), i)
+func req_seat(i: int, k := 0) -> void:
+	req_seat_for(_from(), i, k)
 
-func req_seat_for(who: int, i: int) -> void:
+func req_seat_for(who: int, i: int, k := 0) -> void:
 	if not is_host():
 		return
-	var s: Array = ute.seats.duplicate()
-	if s.has(who):
+	var was := ride_of(who)
+	if was and (i < 0 or was.num != k):
+		var s: Array = was.seats.duplicate()
 		s[s.find(who)] = 0
-	if i >= 0 and i < 4 and ute.fixed and s[i] == 0:
+		_all("set_seats", [s, was.num])
+	if i < 0 or k < 0 or k >= rides.size():
+		return
+	var v: Ute = rides[k]
+	if i < v.seats.size() and v.fixed and v.seats[i] == 0:
+		var s: Array = v.seats.duplicate()
+		if s.has(who):
+			s[s.find(who)] = 0
 		s[i] = who
-	_all("set_seats", [s])
+		_all("set_seats", [s, k])
 
 @rpc("authority", "reliable")
-func set_seats(s: Array) -> void:
+func set_seats(s: Array, k := 0) -> void:
+	var v: Ute = rides[k]
 	for id in players:
-		var was: int = ute.seats.find(id)
+		var was: int = v.seats.find(id)
 		var now: int = s.find(id)
 		if was != now:
 			if was >= 0 and now < 0 and players[id].mine:
-				players[id].global_position = ute.way_out(was)
+				players[id].global_position = v.way_out(was)
+			players[id].ride = k
 			players[id].set_seat(now)
-	if ute.seats[0] == 0 and s[0] != 0:
-		Game.play_at(self, "starter", ute.global_position, 0.0, 50.0)
-		ute.lights = Data.is_night(clock) or ute.lights
+	if v.seats[0] == 0 and s[0] != 0:
+		if v.spec.pitch > 0.0:
+			Game.play_at(self, "starter", v.global_position, 0.0, 50.0, sqrt(v.spec.pitch))
+		v.lights = Data.is_night(clock) or v.lights
 	if s[0] == 0:
-		ute.steer = 0.0
-	ute.seats = s
+		v.steer = 0.0
+	v.seats = s
+	v._stir()
 
 @rpc("any_peer", "unreliable_ordered")
-func req_ute_state(pos: Vector3, yaw: float, speed: float, steer: float, fuel: float, lights: bool) -> void:
-	if is_host() and _from() == ute.seats[0] and pos.is_finite():
-		ute_state(pos, yaw, speed, steer, fuel, lights)
-		ute_tell(pos, yaw, speed, steer, fuel, lights)
+func req_ute_state(pos: Vector3, yaw: float, speed: float, steer: float, fuel: float, lights: bool, k := 0) -> void:
+	if is_host() and k >= 0 and k < rides.size() and _from() == rides[k].seats[0] and pos.is_finite():
+		ute_state(pos, yaw, speed, steer, fuel, lights, k)
+		ute_tell(pos, yaw, speed, steer, fuel, lights, k)
 
-func ute_tell(pos: Vector3, yaw: float, speed: float, steer: float, fuel: float, lights: bool) -> void:
+func ute_tell(pos: Vector3, yaw: float, speed: float, steer: float, fuel: float, lights: bool, k: int) -> void:
 	for id in ready_peers:
-		if id != ute.seats[0]:
-			rpc_id(id, "ute_state", pos, yaw, speed, steer, fuel, lights)
+		if id != rides[k].seats[0]:
+			rpc_id(id, "ute_state", pos, yaw, speed, steer, fuel, lights, k)
 
 @rpc("authority", "unreliable_ordered")
-func ute_state(pos: Vector3, yaw: float, speed: float, steer: float, fuel: float, lights: bool) -> void:
-	ute.net_pos = pos
-	ute.net_yaw = yaw
-	ute.speed = speed
-	ute.steer = steer
-	ute.fuel = fuel
-	ute.lights = lights
+func ute_state(pos: Vector3, yaw: float, speed: float, steer: float, fuel: float, lights: bool, k := 0) -> void:
+	var v: Ute = rides[k]
+	v.net_pos = pos
+	v.net_yaw = yaw
+	v.speed = speed
+	v.steer = steer
+	v.fuel = fuel
+	v.lights = lights
 
 @rpc("any_peer", "call_local", "reliable")
-func req_fix_ute() -> void:
-	if is_host() and not ute.fixed:
-		_all("ute_fixed", [true, ute.fuel])
+func req_fix_ute(k := 0) -> void:
+	if is_host() and k >= 0 and k < rides.size() and not rides[k].fixed:
+		_all("ute_fixed", [true, rides[k].fuel, k])
 		rpc_id(_from(), "gain_xp", 30, false)
 
 @rpc("any_peer", "call_local", "reliable")
-func req_fuel() -> void:
-	if is_host():
-		_all("ute_fixed", [ute.fixed, minf(100.0, ute.fuel + Data.UTE.can)])
+func req_fuel(k := 0) -> void:
+	if is_host() and k >= 0 and k < rides.size():
+		_all("ute_fixed", [rides[k].fixed, minf(100.0, rides[k].fuel + Data.UTE.can), k])
 
 @rpc("authority", "reliable")
-func ute_fixed(on: bool, fuel: float) -> void:
-	if on and not ute.fixed:
-		Game.play_at(self, "starter", ute.global_position, 0.0, 50.0)
-		hud.toast("The ute is going! Press E at the door to drive", 5.0)
-		progress("ute")
+func ute_fixed(on: bool, fuel: float, k := 0) -> void:
+	var v: Ute = rides[k]
+	if on and not v.fixed:
+		Game.play_at(self, "starter", v.global_position, 0.0, 50.0, sqrt(maxf(v.spec.pitch, 0.5)))
+		hud.toast("%s is going! Press E at the %s" % [v.spec.name, "seat to ride" if v.spec.has("open") else "door to drive"], 5.0)
+		if k == 0:
+			progress("ute")
 	else:
-		Game.play_at(self, "eat", ute.global_position, 0.0, 20.0, 0.6)
-	ute.fixed = on
-	ute.fuel = fuel
+		Game.play_at(self, "eat", v.global_position, 0.0, 20.0, 0.6)
+	v.fixed = on
+	v.fuel = fuel
+
+## The driver feels it when something big goes over the bonnet.
+@rpc("authority", "reliable")
+func bump(k: int, much: float) -> void:
+	var v: Ute = rides[k]
+	Game.play_at(self, "thud", v.global_position, 2.0, 40.0, 0.7)
+	if v.mine():
+		me.shake_t = 0.4
+		if v.spec.has("open") and absf(v.speed) > 7.0:
+			me.hurt(absf(v.speed) * much * 2.5, v.global_position - v.global_basis.z)
+		v.speed *= 1.0 - much
 
 @rpc("any_peer", "call_local", "reliable")
 func req_horn() -> void:
-	if is_host() and _from() == ute.seats[0]:
-		_all("horn")
-		req_noise(ute.global_position, 55.0)
+	var v := ride_of(_from()) if is_host() else null
+	if v and v.seats[0] == _from():
+		_all("horn", [v.num])
+		req_noise(v.global_position, 15.0 if v.kind == "pushbike" else 55.0)
 
 @rpc("authority", "reliable")
-func horn() -> void:
-	Game.play_at(self, "horn", ute.global_position + Vector3.UP, 3.0, 90.0)
+func horn(k := 0) -> void:
+	var v: Ute = rides[k]
+	if v.kind == "pushbike":
+		Game.play_at(self, "bell", v.global_position + Vector3.UP, 0.0, 40.0)
+	else:
+		Game.play_at(self, "horn", v.global_position + Vector3.UP, 3.0, 90.0, 0.8 if v.kind == "fourby" else (1.35 if v.spec.has("open") else 1.0))
 
 # === supply drops, and who hangs about where =============================
 
@@ -2614,13 +2849,18 @@ func _drop_spot() -> Vector3:
 	for i in 80:
 		var a := randf() * TAU
 		var p := Vector3(cos(a), 0, sin(a)) * randf_range(35.0, 190.0)
+		if players:                  # wherever somebody is
+			p += players.values().pick_random().global_position
+			p.y = 0.0
+		if not walkable(p) or not Dig.inside(Dig.tile_of(p.x, p.z)) or Land.town_at(p, 4.0):
+			continue
 		if nearest_dist(p) > 130.0 or town.dig.touched(p.x, p.z) or Nature.in_dam(p) or nearest_dist(p) < 30.0 or not town.is_clear(Vector2(p.x, p.z), 0.0):
 			continue
 		var open := true
 		for x in range(-2, 3):
 			for y in range(-2, 3):
-				open = open and not nav.is_point_solid(_nav_id(p + Vector3(x, 0, y) * 1.5))
-		for h in harvest:
+				open = open and not blocked(p + Vector3(x, 0, y) * 1.5)
+		for h in harvest + outback.crops.values():
 			open = open and h.node.position.distance_to(p) > 3.5
 		if open:
 			return p
@@ -2690,8 +2930,26 @@ func _wake_haunts() -> void:
 					p = h.at + Vector3(randf_range(-3, 3), 0.1, randf_range(-1, 4))
 				elif town.dig.touched(p.x, p.z):
 					p.y = town.dig.top(p.x, p.z) + 0.1
-				if not nav.is_point_solid(_nav_id(p)) and nearest_dist(p) > 16.0:
+				if not blocked(p) and nearest_dist(p) > 16.0:
 					spawn_zombie(type, p, false, roll_mix())
+					break
+
+## Every town out there has its own crowd, met once a day.
+func _wake_towns() -> void:
+	for t in Land.towns:
+		var key := "t%d" % t.i
+		var c := Vector3(t.at.x, 0, t.at.y)
+		if _visited.has(key) or nearest_dist(c) > t.half.x + 55.0:
+			continue
+		_visited[key] = true
+		var n: int = {"town": 9, "station": 4, "roadhouse": 5, "camp": 5}[t.kind] + mini(day, 5)
+		for i in n:
+			if zombies.size() >= MAX_ZOMBIES:
+				return
+			for k in 12:
+				var p := c + Vector3(randf_range(-t.half.x, t.half.x), 0.1, randf_range(-t.half.y, t.half.y) * 0.8)
+				if not blocked(p) and nearest_dist(p) > 24.0:
+					spawn_zombie(_roll_type(false), p, false, roll_mix())
 					break
 
 # === digging ============================================================

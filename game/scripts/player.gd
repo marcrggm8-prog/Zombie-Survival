@@ -65,6 +65,7 @@ var points := 0              # skill points not spent yet
 var skills := {}             # skill -> level
 var kills := 0
 var seat := -1               # in the ute: 0 driver, 1 passenger, 2 and 3 in the tray
+var ride := 0                # and which one: a place in world.rides
 var _ute_yaw := 0.0
 var _seat_ms := -9999
 var _last_in_slot := {}
@@ -72,6 +73,7 @@ var warm := 100.0
 var wet := 0.0               # 0 dry, 1 soaked
 var bleed := 0.0             # seconds left
 var sick := 0.0
+var venom := 0.0           # seconds of it left in you
 var armour := 0.0            # what is left of a padded vest
 var cond := {}               # weapon -> how good it still is, 100 when missing
 var mods := []               # upgrades made at a workbench
@@ -120,7 +122,7 @@ func setup(p_world: Node, id: int, p_name: String, is_mine: bool, colour: int) -
 		cam = Camera3D.new()
 		cam.fov = 76.0
 		cam.near = 0.03
-		cam.far = 720.0
+		cam.far = 1900.0
 		cam.position.y = EYE
 		add_child(cam)
 		cam.current = true
@@ -250,6 +252,8 @@ func ailments() -> Array:
 		out.append(["Bleeding (5)", Color("e0503c")])
 	if sick > 0.0:
 		out.append(["Sick", Color("a9c25a")])
+	if venom > 0.0:
+		out.append(["Venom (find antivenom)", Color("b98ae0")])
 	if warm < 30.0:
 		out.append(["Cold", Color("8fc4ee")])
 	if wet > 0.5:
@@ -265,6 +269,7 @@ func slept() -> void:
 	hunger = maxf(5.0, hunger - 12.0)
 	thirst = maxf(5.0, thirst - 12.0)
 	sick = 0.0
+	venom = 0.0
 	warm = maxf(warm, 75.0)
 	world.hud.toast("You slept well", 4.0)
 	world.progress("sleep")
@@ -298,7 +303,7 @@ func learn(id: String) -> void:
 func pack() -> Dictionary:
 	return {"items": items, "mags": mags, "weapon": weapon, "hp": hp, "hunger": hunger, "thirst": thirst, "pos": global_position, "yaw": look.x,
 		"bed": bed, "level": level, "xp": xp, "points": points, "skills": skills, "kills": kills,
-		"warm": warm, "wet": wet, "bleed": bleed, "sick": sick, "armour": armour, "cond": cond, "mods": mods, "pep": pep}
+		"warm": warm, "wet": wet, "bleed": bleed, "sick": sick, "venom": venom, "armour": armour, "cond": cond, "mods": mods, "pep": pep}
 
 func unpack(d: Dictionary) -> void:
 	items = {}
@@ -321,6 +326,7 @@ func unpack(d: Dictionary) -> void:
 	wet = d.get("wet", 0.0)
 	bleed = d.get("bleed", 0.0)
 	sick = d.get("sick", 0.0)
+	venom = d.get("venom", 0.0)
 	armour = d.get("armour", 0.0)
 	pep = d.get("pep", 0.0)
 	cond = d.get("cond", {}).duplicate()
@@ -331,23 +337,27 @@ func unpack(d: Dictionary) -> void:
 	invulnerable = 6.0
 	equip(d.weapon if count(d.weapon) > 0 else "hatchet")
 
+func vehicle() -> Ute:
+	return world.rides[ride]
+
 func set_seat(i: int) -> void:
 	seat = i
 	_seat_ms = Time.get_ticks_msec()
 	velocity = Vector3.ZERO
 	if body:
-		body.sitting = i in [0, 1]
+		body.sitting = i >= 0 and i < vehicle().spec.sit
+		body.driving = i == 0
 	if not mine:
 		return
 	shape.disabled = false
-	_ute_yaw = world.ute.yaw
+	_ute_yaw = vehicle().yaw
 	if i >= 0:
 		if build_mode:
 			toggle_build()
 		crouching = false
 		(shape.shape as CapsuleShape3D).height = 1.75
 		shape.position.y = 0.875
-		look = Vector2(world.ute.yaw, -0.08) if i < 2 else look
+		look = Vector2(vehicle().yaw, -0.08) if i < vehicle().spec.sit else look
 		view.visible = i != 0
 	else:
 		view.visible = true
@@ -436,7 +446,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			_pick_slot(i)
 	if seat == 0:                     # hands on the wheel
 		if e.is_action("torch"):
-			world.ute.lights = not world.ute.lights
+			vehicle().lights = not vehicle().lights
 			Game.play("click", -8.0)
 		elif e.is_action("fire"):
 			world.rpc_id(1, "req_horn")
@@ -554,7 +564,7 @@ func use(id: String) -> bool:
 		world.hud.toast("No %s left" % String(Data.ITEMS[id].name).to_lower())
 		return false
 	var u: Dictionary = Data.ITEMS[id].use
-	if id in ["bandage", "medkit"] and hp >= max_hp() - 0.5 and bleed <= 0.0 and not (u.has("cure") and sick > 0.0):
+	if id in ["bandage", "medkit"] and hp >= max_hp() - 0.5 and bleed <= 0.0 and not (u.has("cure") and sick + venom > 0.0):
 		world.hud.toast("You're already healthy")
 		return false
 	if u.has("armour") and armour > 95.0:
@@ -582,6 +592,12 @@ func use(id: String) -> bool:
 		bleed = 0.0
 	if u.has("cure"):
 		sick = 0.0
+		if venom > 0.0:
+			if id in ["antivenom", "medkit"]:
+				venom = 0.0
+				world.hud.toast("The antivenom is working. You can feel your hands again", 4.0)
+			else:
+				venom *= 0.6
 	if u.has("sick") and randf() < u.sick * (1.0 - skill("medic") * 0.7):
 		sick = 45.0
 		world.hud.toast("That wasn't good. You feel sick", 4.0)
@@ -607,6 +623,8 @@ func craft(r: Dictionary) -> bool:
 		world.progress("smelt")
 	if r.out == "water":
 		world.progress("boil")
+	if r.out == "steak":
+		world.progress("hunt")
 	return true
 
 func reload() -> void:
@@ -627,9 +645,9 @@ func _finish_reload() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not mine and seat >= 0:
-		global_position = world.ute.seat_pos(seat)
+		global_position = vehicle().seat_pos(seat)
 		look = Vector2(lerp_angle(look.x, net_look.x, minf(1.0, delta * 14.0)), lerpf(look.y, net_look.y, minf(1.0, delta * 14.0)))
-		rotation.y = world.ute.yaw if seat < 2 else look.x
+		rotation.y = vehicle().yaw if seat < vehicle().spec.sit else look.x
 		torch.rotation.x = look.y
 		if alive():
 			body.animate(delta, 0.0, false, look.y, false)
@@ -688,7 +706,7 @@ func _physics_process(delta: float) -> void:
 	_climb(wish)
 	move_and_slide()
 	if global_position.y < Dig.Y0:
-		global_position = world.town.spawn_point
+		global_position = world.town.spawn_point if Land.in_core(global_position.x, global_position.z) else Vector3(global_position.x, world.town.dig.top(global_position.x, global_position.z) + 0.5, global_position.z)
 	shown_speed = Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and shown_speed > 1.0:
 		step_acc += shown_speed * delta
@@ -739,9 +757,9 @@ func leave_trail(dig: Dig) -> void:
 
 ## In the ute: carried along, and looking around turns with it.
 func _ride(delta: float, frozen: bool) -> void:
-	global_position = world.ute.seat_pos(seat)
-	look.x = wrapf(look.x + wrapf(world.ute.yaw - _ute_yaw, -PI, PI), -PI, PI)
-	_ute_yaw = world.ute.yaw
+	global_position = vehicle().seat_pos(seat)
+	look.x = wrapf(look.x + wrapf(vehicle().yaw - _ute_yaw, -PI, PI), -PI, PI)
+	_ute_yaw = vehicle().yaw
 	rotation.y = look.x
 	velocity = Vector3.ZERO
 	sprinting = false
@@ -779,7 +797,7 @@ func _needs(delta: float) -> void:
 	if downed:
 		return
 	regen_wait -= delta
-	if hunger > 25.0 and thirst > 25.0 and regen_wait <= 0.0 and warm >= 30.0 and sick <= 0.0 and bleed <= 0.0:
+	if hunger > 25.0 and thirst > 25.0 and regen_wait <= 0.0 and warm >= 30.0 and sick <= 0.0 and bleed <= 0.0 and venom <= 0.0:
 		hp = minf(max_hp(), hp + delta * 1.2)
 	# light: an empty bar only slows you down. normal: it hurts.
 	if normal and (hunger <= 0.0 or thirst <= 0.0):
@@ -817,11 +835,26 @@ func _body(delta: float, normal: bool) -> void:
 		sick -= delta
 		if hp > 25.0:
 			loss += 0.35
+	if venom > 0.0:
+		venom -= delta
+		loss += 1.1 if normal else 0.7
+		if venom <= 0.0:
+			world.hud.toast("The bite has worn off", 3.0)
 	if loss > 0.0 and (normal or hp > 12.0):
 		hp -= loss * delta
 		if hp <= 0.0:
 			hp = 0.0
 			world.local_down()
+
+## Bitten by something with poison in it. Gaiters stop most of it below the knee.
+func envenom(secs: float, by: String) -> void:
+	if not alive() or invulnerable > 0.0:
+		return
+	if count("gaiters"):
+		secs *= 0.3
+	venom = clampf(venom + secs, 0.0, 70.0)
+	var easy: bool = world.options.needs != "normal"
+	world.hud.toast("Bitten by a %s! %s" % [String(Data.BEASTS[by].name).to_lower(), "The gaiters took most of it" if count("gaiters") else ("Antivenom or a first aid kit stops it" if count("antivenom") + count("medkit") > 0 or not easy else "Sit it out, or find antivenom")], 5.0)
 
 func hurt(dmg: float, from: Vector3) -> void:
 	if not alive() or invulnerable > 0.0:
@@ -944,7 +977,7 @@ func _melee_hit() -> void:
 			return
 		if hit.has("hid"):
 			_wear()
-			var tree: bool = world.harvest[hit.hid].spec.kind == "tree"
+			var tree: bool = world.crop_of(hit.hid).get("spec", {"kind": ""}).kind == "tree"
 			if not weapon in (["hatchet", "axe"] if tree else ["hatchet", "axe", "sledge", "pickaxe"]):
 				Game.play("bat", -6.0)
 				world.hud.toast("The hatchet is the tool for that (1)")
@@ -1095,7 +1128,7 @@ func _process(delta: float) -> void:
 	if gun and seat != 0:
 		gun.visible = not (scoped() and cam.fov < 45.0)      # you see the scope instead
 	if seat >= 0:                     # smoother than waiting for the next physics step
-		global_position = world.ute.seat_pos(seat)
+		global_position = vehicle().seat_pos(seat)
 	cam.fov = lerpf(cam.fov, zoom if aiming and reload_t <= 0.0 else (81.0 if sprinting else 76.0), minf(1.0, delta * 10.0))
 	_pose_gun(minf(1.0, delta * 12.0), aiming)
 	_scan(delta)
