@@ -1,11 +1,11 @@
 class_name Tour
 extends Node
-## "Test my PC": a minute and a half through everything the game has, in one go.
+## "Test my PC": two minutes through everything the game has, in one go.
 ## It times every frame on the way, then says which graphics setting suits this PC.
 
 signal done
 
-const TITLES := ["Morning in town", "Houses and yards", "The farm dam", "The helicopter crash", "Main street, late light", "Things that blow up", "A storm rolls in", "The quarry", "Horde night", "Stars over the outback"]
+const TITLES := ["Morning in town", "Houses and yards", "The farm dam", "The helicopter crash", "Main street, late light", "Things that blow up", "A storm rolls in", "The quarry", "Horde night", "Stars over the outback", "Flat out on the open road", "A mob in the scrub", "The next town over"]
 const TEXT := [
 	"Sunlight scattered through the air, clouds with depth, soft shadows and haze",
 	"Nearly everything can be smashed: fences, furniture, walls and windows",
@@ -16,7 +16,10 @@ const TEXT := [
 	"Rain you can see coming, puddles, and drops on your eyes",
 	"Ground you can dig into: layers of dirt, clay, stone and ore",
 	"The hardest part for your PC: fires, lights and a crowd of them",
-	"The real night sky, as seen from inland Australia"]
+	"The real night sky, as seen from inland Australia",
+	"The country builds itself ahead of you as you drive",
+	"Kangaroos and emus, and the ranges behind them",
+	"Every town on the map is put together when you get near it"]
 ## clock, rain, camera from, camera to, looking from, looking to, seconds
 const SHOTS := [
 	[8.4, 0.0, Vector3(6, 1.7, 5.5), Vector3(-9, 2.3, 4.6), Vector3(-30, 2.4, -6), Vector3(-44, 3.0, -4), 9.0],
@@ -29,7 +32,15 @@ const SHOTS := [
 	[10.5, 0.0, Vector3(170, 2.2, -160), Vector3(176, -3.0, -174), Vector3(182, -4.0, -186), Vector3(184, -4.5, -196), 9.0],
 	[21.5, 0.0, Vector3(3, 1.8, 3.4), Vector3(0.5, 2.0, 2.2), Vector3(-10, 1.3, -1), Vector3(-10, 1.3, 0.5), 14.0],
 	[23.5, 0.0, Vector3(0, 1.7, 40), Vector3(1.5, 1.7, 41), Vector3(-5, 18, 75), Vector3(10, 34, 66), 8.0],
+	# out in the country: these are measured from the ground, or from the middle of the town
+	[9.0, 0.0, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, 14.0],
+	[8.0, 0.0, Vector3(-30, 1.6, 330), Vector3(-34, 1.5, 331.5), Vector3(-60, 2.2, 345), Vector3(-60, 2.4, 348), 9.0],
+	[16.5, 0.0, Vector3(-22, 1.7, 1.5), Vector3(-10, 1.7, 0.5), Vector3(12, 3, -9), Vector3(20, 2.5, -6), 9.0],
 ]
+const DRIVE := 10
+const MOB := 11
+const TOWN := 12
+const SPEED := 17.0
 const WARM_UP := 1.0              # seconds at the start of each scene that don't count
 
 var world: World
@@ -46,10 +57,13 @@ var _sub: Label
 var _bar: ColorRect
 var _layer: CanvasLayer
 var _did := false
+var _road := PackedVector2Array()
+var _car: Ute
 
 func start(w: World) -> void:
 	world = w
 	w.set_meta("testing", true)
+	w.wild.off = true
 	w.hud.visible = false
 	w.hud.process_mode = Node.PROCESS_MODE_DISABLED
 	w.me.process_mode = Node.PROCESS_MODE_DISABLED
@@ -61,7 +75,7 @@ func start(w: World) -> void:
 	_cam = Camera3D.new()
 	_cam.fov = 70.0
 	_cam.near = 0.05
-	_cam.far = 520.0
+	_cam.far = 1900.0
 	add_child(_cam)
 	_cam.current = true
 	_layer = CanvasLayer.new()
@@ -127,6 +141,8 @@ func _next() -> void:
 	world.weather._slow = 99.0
 	for id in world.zombies.keys():
 		world.z_gone(id)
+	if _at >= DRIVE:
+		_go_out()
 	match _at:
 		0, 1, 4, 6:
 			for i in 5:
@@ -142,6 +158,63 @@ func _next() -> void:
 			for i in 24:
 				var q := Vector3(-13.0 - (i % 8) * 2.4, 0.1, -4.0 + (i / 8) * 3.6 + (i % 3) * 0.7)
 				world.spawn_zombie(kinds[i % kinds.size()], q, true)
+
+## Scenes away from Pinebrook: put the player there, and have the country ready.
+func _go_out() -> void:
+	match _at:
+		DRIVE:
+			# the sealed road that leaves town to the south
+			var from := Vector2(0, Data.MAP_HALF)
+			for r in Land.roads:
+				if r.has("street") or not r.sealed:
+					continue
+				var pts: PackedVector2Array = r.pts
+				if pts[0].distance_to(from) > 40.0:
+					pts = pts.duplicate()
+					pts.reverse()
+				if pts[0].distance_to(from) <= 40.0:
+					_road = pts
+			_car = world.rides.filter(func(v): return v.kind == "fourby")[0]
+			_car.fixed = true
+	_place(0.0)
+	world.outback.hurry()
+	if _at == MOB:
+		for i in 9:
+			var way := Vector3(-0.894, 0, 0.447)
+			var q := Vector3(-30, 0, 330) + way * (12.0 + (i % 3) * 3.0 + (i / 3) * 1.3) + way.cross(Vector3.UP) * ((i / 3) * 4.0 - 4.5 + (i % 3) * 1.4)
+			q.y = Land.height(q.x, q.z) + 0.1
+			world.wild.add("emu" if i in [4, 7] else "roo", q).calm = 60.0
+	_last = 0
+
+## So far along the road, in metres.
+func _along(d: float) -> Vector3:
+	for i in _road.size() - 1:
+		var step := _road[i].distance_to(_road[i + 1])
+		if d <= step:
+			var q := _road[i].lerp(_road[i + 1], d / maxf(step, 0.01))
+			return Vector3(q.x, 0, q.y)
+		d -= step
+	return Vector3(_road[-1].x, 0, _road[-1].y) if _road else Vector3(0, 0, 400)
+
+func _place(k: float) -> void:
+	var s: Array = SHOTS[_at]
+	var bob := Vector3(0, sin(_t * 0.9) * 0.02, 0)
+	if _at == DRIVE:
+		var d: float = k * (s[6] - 1.0) * SPEED + 12.0
+		var car := _along(d)
+		var on := _along(d + 3.0) - car
+		_car.place(car + Vector3(0, 0.05, 0), atan2(-on.x, -on.z))
+		_car.speed = SPEED
+		_cam.position = _along(d - 8.0) + Vector3(1.1, 2.5, 0) + bob
+		_cam.look_at(_along(d + 14.0) + Vector3(0, 1.0, 0))
+	else:
+		var add := Vector3.ZERO
+		if _at == TOWN:
+			add = Vector3(Land.towns[3].at.x, 0, Land.towns[3].at.y)
+		_cam.position = (s[2] as Vector3).lerp(s[3], k) + add + bob
+		_cam.position.y += Land.height(_cam.position.x, _cam.position.z)
+		_cam.look_at((s[4] as Vector3).lerp(s[5], k) + add)
+	world.me.global_position = Vector3(_cam.position.x, 0.1 + Land.height(_cam.position.x, _cam.position.z), _cam.position.z)
 
 ## Keep the clock still, and everything that comes by itself away.
 func _hold() -> void:
@@ -165,14 +238,12 @@ func _process(delta: float) -> void:
 	_hold()
 	var k := clampf(_t / long, 0.0, 1.0)
 	k = lerpf(k, smoothstep(0.0, 1.0, k), 0.6)
-	_cam.position = (s[2] as Vector3).lerp(s[3], k) + Vector3(0, sin(_t * 0.9) * 0.02, 0)
-	_cam.look_at((s[4] as Vector3).lerp(s[5], k))
-	world.me.global_position = Vector3(_cam.position.x, 0.1, _cam.position.z)
+	_place(k if _at != DRIVE else clampf(_t / long, 0.0, 1.0))
 	RenderingServer.global_shader_parameter_set("gfx_player", world.me.global_position)
 	_cap.modulate.a = smoothstep(0.0, 0.6, _t) * smoothstep(long, long - 0.6, _t)
 	_sub.modulate.a = _cap.modulate.a
 	_bar.anchor_right = (_at + k) / SHOTS.size()
-	if not _did and _t > long * 0.18:
+	if not _did and _t > long * (0.18 if _at != MOB else 0.6):
 		_did = true
 		_act()
 	if _t >= long:
@@ -180,6 +251,9 @@ func _process(delta: float) -> void:
 
 func _act() -> void:
 	match _at:
+		MOB:
+			for b in world.wild.beasts.values():
+				b.scare(_cam.position, 7.0)
 		1:
 			for p in world.town.props:
 				if p.kind in ["pickets", "bin", "letterbox"] and p.middle().distance_to(_cam.position) < 13.0:

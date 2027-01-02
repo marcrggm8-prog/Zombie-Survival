@@ -6,7 +6,7 @@
 3. Pick **Play solo**, or host a game for up to 4 players.
 
 ## Test your PC first
-Pick **Test my PC** in the main menu, then **Start the test**. It is a minute and a half through everything in the game: town, dam, helicopter, explosions, a storm and a horde night. You only have to watch. At the end it shows how fast each scene ran and suggests a graphics setting, with a button to switch to it. **Copy results** puts the numbers on the clipboard so you can paste them to someone.
+Pick **Test my PC** in the main menu, then **Start the test**. It is two minutes through everything in the game: town, dam, helicopter, explosions, a storm, a horde night, a drive in the outback and another town. You only have to watch. At the end it shows how fast each scene ran and suggests a graphics setting, with a button to switch to it. **Copy results** puts the numbers on the clipboard so you can paste them to someone.
 
 ## Play together at home
 1. Copy the same zip to both PCs. Both need the same version.
@@ -51,11 +51,11 @@ The host's PC holds the save, including what each friend carries. Friends get th
 | 5 6 7 | Bandage, eat, drink |
 | Q / C | Throw a fire bottle / a ticking bomb |
 | Tab | Bag, crafting, weapon upgrades and skills |
-| M | Map |
+| M | Map of where you are. Press it again for the map of the whole country, and once more to put it away |
 | B | Build mode: wheel picks a piece, T goes to the next tab, R turns it, click places it |
 | G / X (in build mode) | Repair, or upgrade to metal and then concrete / take apart |
-| F | Torch, or the lights of the ute |
-| In the ute | W A S D drive, Space brakes, click for the horn, E gets out |
+| F | Torch, or the lights of what you are driving |
+| Driving or riding | W A S D, Space brakes, click for the horn or bell, E gets off. On the pushbike Shift pedals hard |
 | Esc | Menu |
 
 ## A good first day
@@ -79,7 +79,7 @@ The ground is real now. You start with a shovel (8).
 - Ticking bombs and boom traps leave craters.
 
 ## Build a proper base
-The build menu (B) has five tabs. New this time: archway, barred window you can shoot through, palisade, wide gate for the ute, railing, sloping roof, trapdoor, ladder, support post, furnace, steel locker, alarm bell, pit spikes, shotgun trap and scarecrow.
+The build menu (B) has five tabs, among them archway, barred window you can shoot through, palisade, wide gate for the ute, railing, sloping roof, trapdoor, ladder, support post, furnace, steel locker, alarm bell, pit spikes, shotgun trap and scarecrow.
 
 - **Three strengths**: wood, metal, then concrete, which takes about five times as much as wood. Concrete needs stone, bricks and an iron bar.
 - **Power**: a generator runs on fuel cans and powers everything within 24 m: electric lamps, electric fence, flame trap and a water bore that fills itself. It makes noise, and noise brings company.
@@ -106,7 +106,8 @@ Almost everything in town can be smashed now: furniture, fences, bins, rainwater
 | Feeling sick | Dirty water and raw fish can upset your stomach. Boil the water, grill the fish. Berry tea settles it |
 | Fires | Campfires and wood stoves burn wood. Hold E to add more. Rain eats a campfire faster; a stove doesn't mind |
 | Sleep | In a bed or bedroll after dark, once the horde is beaten. When everyone is in bed the night flies by, and you wake up rested |
-| Food and water | Fill bottles at the farm dam, pick berries, or make a fishing rod and look out over the deeper water |
+| Venom | Snakes and redbacks. Antivenom or a first aid kit stops it; gaiters keep most of it out |
+| Food and water | Fill bottles at the farm dam or a billabong, pick berries, or make a fishing rod and look out over the deeper water |
 
 ## Look after your weapons
 Weapons wear with use. Under 30% they hit softer and guns can jam, which costs you a moment. Put one right at a workbench for 2 scrap, or patch it up anywhere with a repair kit.
@@ -141,11 +142,51 @@ At the workbench each weapon also takes upgrades you can see on it: a silencer a
 ## Level up
 Zombies, searching, building and the TO DO list all give XP. Each level gives a point to spend on one of six skills in the Tab panel. Each skill goes up to level 3.
 
-## The ute
-The yellow ute by the servo can go again. Fix it with 2 electronics and 6 scrap. It takes a driver, a passenger and two more in the tray, who can shoot from there. Hitting zombies works. Pour in fuel cans at the back; toolboxes and camps sometimes have one.
+## The outback
+Pinebrook is now one town in a country about 3 km across. Every new game makes a different one: towns, roads, ranges, billabongs and who left what where. Everyone in a co-op game gets the same country, and your save keeps it. Pinebrook itself stays the way you know it, and games saved in older versions carry on with a country around them.
+
+- **Six more towns**, each put together from houses, shops, a servo and more, with things nobody has searched yet. Further apart are lone **stations** with sheds, tanks and a tractor, **roadhouses** with fuel, and **camps**.
+- **Roads** join them up. Sealed roads are fastest. Dirt tracks go to the lone places. Anything with wheels can leave the road, and some of it likes that better than the rest.
+- Press **M** twice for the map of the whole country.
+- Each place has its own crowd of zombies. Out in the scrub there are few of them, but plenty of animals.
+- You can dig and build out there too, wherever the ground is flat. So you can start a second base beside another town.
+
+## Things to drive and ride
+Get on with E. Broken ones show what they need; **fuel cans** go in the same way.
+
+| What | Where | Good for |
+|---|---|---|
+| Pushbike | By your block, and in towns | No fuel and no noise. Shift pedals hard |
+| The yellow ute | By the servo | Four people, two of them shooting from the tray |
+| Station wagon | Towns | Fastest car on a sealed road |
+| Four-wheel drive | Roadhouses, towns | Hills and scrub |
+| Dirt bike | Roadhouses, camps, towns | The quickest of all, and the easiest to come off |
+| Quad bike | Stations | Steady off the road, takes two |
+| Tractor | Stations | Slow, but zombies don't stop it |
+
+Engines are loud, and noise brings company. On anything open, a crash or a big drop hurts.
+
+## Animals
+Most of them want nothing to do with you. Some of the rest want to kill you.
+
+| Animal | What to know |
+|---|---|
+| Kangaroos and emus | Bolt when you come near. Crouch to get closer. Good for meat and hide |
+| Big red kangaroo | Growls first. Stay too close and it boxes |
+| Cassowary | Short warning, sharp claws |
+| Dingoes | Shy by day, a pack after dark |
+| Feral pig | Charges in a straight line. Step aside |
+| Eastern brown snake | Hisses. Back away slowly. Its bite is venom |
+| Redback spider | Small, in and around town houses. Bites when you touch it |
+| Huntsman spider | Looks terrible, does nothing |
+| Saltwater crocodile | One in each billabong, and in the farm dam from day 3. Watch for the eyes |
+| Magpie | Swoops if you hang about near its tree. A hard hat helps |
+| Drop bear | Waits up in trees at night. You have been warned |
+
+Hold E on one you have shot for **raw meat** and **hide**. Grill the meat at a campfire. Hide makes leather things: **gaiters**, which stop most of a snake bite, and it can stand in for cloth in a coat or vest. A bitten player loses health until the venom wears off. **Antivenom** (from clinics and medicine cabinets, or made from a snake's own venom) or a first aid kit stops it.
 
 ## Further out
-The map (M) shows places worth the trip: a clinic, a hardware yard, a caravan park, the footy oval, a corn field, a helicopter crash and an army camp. Further out, on the edges of the bigger map: a quarry, old gold diggings, a church, a motel, a rail siding, a sawmill, a lookout, and something marked only "Bunker?". The better the loot, the worse the company. Every second morning a plane also drops supplies somewhere: follow the orange smoke or the compass. In co-op everyone gets their own share.
+Close to Pinebrook, the map (M) shows places worth the trip: a clinic, a hardware yard, a caravan park, the footy oval, a corn field, a helicopter crash and an army camp. Further out, on the edges of the bigger map: a quarry, old gold diggings, a church, a motel, a rail siding, a sawmill, a lookout, and something marked only "Bunker?". The better the loot, the worse the company. Every second morning a plane also drops supplies somewhere: follow the orange smoke or the compass. In co-op everyone gets their own share.
 
 The town breaks too. Windows shatter, walls can be hacked or shot through, and a house whose outer walls are mostly gone loses its roof. Brutes do the same to get at you, so a town house is not a safe place to sit out a horde. Knocked-down houses stay down for the rest of that game.
 

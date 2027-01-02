@@ -18,6 +18,7 @@ var options := {"death": "respawn", "needs": "light"}
 var solo := true
 var save_slot := 0            # where the host's game is kept; 0 = not saved
 var loading := {}             # a save being picked up again
+var land_seed := 0            # which outback this is; 0 = pick a new one
 var hosts := {}               # LAN games found: ip -> {name, players, seen}
 var _sounds := {}
 var _announce: PacketPeerUDP
@@ -28,7 +29,11 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	_setup_input()
 	load_settings()
-	multiplayer.connected_to_server.connect(func(): joined.emit())
+	# the host says which country it is before a friend starts building it
+	multiplayer.peer_connected.connect(func(id: int):
+		patience(id, true)
+		if multiplayer.is_server():
+			_welcome.rpc_id(id, land_seed))
 	multiplayer.connection_failed.connect(func():
 		leave()
 		join_failed.emit("Could not reach that game. Check the address, and that the host allowed the game through Windows Firewall."))
@@ -123,6 +128,19 @@ func start_host() -> Error:
 	_announce.set_dest_address("255.255.255.255", Data.DISCOVERY_PORT)
 	return OK
 
+## Building the country keeps a PC quiet for a while. Without this the other end takes
+## that for a lost connection. Once somebody is in, it goes back to normal.
+func patience(id: int, long: bool) -> void:
+	var net := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var link: ENetPacketPeer = net.get_peer(id) if net else null
+	if link:
+		link.set_timeout(64 if long else 32, 90000 if long else 12000, 150000 if long else 30000)
+
+@rpc("authority", "reliable")
+func _welcome(number: int) -> void:
+	land_seed = clampi(number, 1, 2000000)
+	joined.emit()
+
 func start_join(ip: String) -> Error:
 	leave()
 	var peer := ENetMultiplayerPeer.new()
@@ -136,6 +154,7 @@ func start_join(ip: String) -> Error:
 	return OK
 
 func leave() -> void:
+	land_seed = 0
 	_announce = null
 	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()

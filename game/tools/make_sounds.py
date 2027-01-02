@@ -136,3 +136,18 @@ for at in rng.integers(0, len(fr) - 1400, 95):
     d = high(noise(.03), 1200) * env(.03, .0004, .004) * rng.uniform(.15, .9); fr[at:at + len(d)] += d
 save("fire", fr, .45, False)
 save("splash", low(high(noise(.6), 350), 3200) * env(.6, .01, .10) + .5 * sweep(.6, 900, 260) * env(.6, .004, .05), .5)
+
+# --- version 0.8: animals and bikes ---
+save("bell", np.concatenate([sum(np.sin(2 * np.pi * f * t(.5)) * env(.5, .001, .16 / (i + 1)) for i, f in enumerate([2140, 3310, 4870])) * k for k in (1, .8)]), .4)
+save("growl", voice(1.3, 74, 58, .9, [(260, 1), (620, .9), (1500, .25)], .7) * (1 + .7 * np.sin(2 * np.pi * 27 * t(1.3))), .7)
+q = t(1.5); save("boom_bird", (np.sin(2 * np.pi * 62 * q) + .4 * np.sin(2 * np.pi * 124 * q)) * (np.sin(2 * np.pi * 2.6 * q).clip(0) ** .7) * np.sin(np.pi * q / 1.5), .8)
+save("snort", np.concatenate([voice(.24, 130, 95, .9, [(420, 1), (1000, .9)], 1.6), np.zeros(int(R * .07)), voice(.42, 150, 80, .9, [(380, 1), (900, 1)], 1.5)]), .7)
+q = t(2.2); save("croc", voice(2.2, 46, 38, .95, [(150, 1), (380, .8), (900, .2)], .6) * (1 + .9 * np.sin(2 * np.pi * 19 * q)), .85)
+save("snap", low(noise(.22), 2600) * env(.22, .0005, .012) * 1.2 + .8 * sweep(.22, 300, 90) * env(.22, .001, .03), .8)
+q = t(1.4); save("hiss", high(noise(1.4), 2400) * np.minimum(q / .08, 1) * np.exp(-((q - .5) / .55) ** 2) * (1 + .25 * np.sin(2 * np.pi * 23 * q)), .5)
+mg = np.zeros(int(R * 1.9))                                # a magpie's warble
+for at, a, b, d in ((0, 900, 1500, .2), (.18, 1500, 1050, .22), (.40, 1200, 1900, .16), (.55, 1750, 1100, .3), (.9, 1000, 1400, .18), (1.06, 1600, 850, .45)):
+    w = sweep(d, a, b) + .45 * sweep(d, a * 1.5, b * 1.5); w *= np.sin(np.pi * t(d) / d) ** .7 * (1 + .4 * np.sin(2 * np.pi * 38 * t(d))); i = int(at * R); mg[i:i + len(w)] += w
+save("magpie", mg, .5)
+q = t(3.2); hf = 420 + 210 * np.minimum(q / .6, 1) - 130 * np.clip((q - 1.9) / 1.3, 0, 1) + 7 * np.sin(2 * np.pi * 5 * q)
+save("howl", low(sum(np.sin(2 * np.pi * np.cumsum(hf * k) / R) / k ** 1.3 for k in (1, 2, 3)), 2200) * np.minimum(q / .3, 1) * np.minimum((3.2 - q) / .9, 1), .6)

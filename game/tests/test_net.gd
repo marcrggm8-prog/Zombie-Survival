@@ -44,11 +44,13 @@ func _ready() -> void:
 func _host() -> void:
 	Game.options = {"death": "lose", "needs": "normal"}
 	ok(Game.start_host() == OK, "hosting")
+	Game.land_seed = 1
 	main._start_world()
 	w = main.world
 	for id in w.zombies.keys():
 		w.z_gone(id)
 	w._spawn_t = 9999.0
+	w.wild.off = true
 	for i in Outskirts.HAUNTS.size():
 		w._visited[i] = true
 	w.me.invulnerable = 9999.0
@@ -69,6 +71,8 @@ func _host() -> void:
 	var sofa: Prop = w.town.props.filter(func(p): return p.kind == "sofa")[0]
 	w.damage_prop(sofa.id, 999.0, sofa.middle())
 	w.clock = 15.0
+	var roo: Beast = w.wild.add("boomer", Vector3(34, 0.1, 40))
+	roo.set_physics_process(false)
 	ok(await until(func(): return w.players.size() == 2 and w.ready_peers.size() == 1, 30.0), "friend joined")
 	var f: Player = w.players.values().filter(func(p): return not p.mine)[0]
 	ok(f.pname == "join", "friend's name arrived")
@@ -89,6 +93,11 @@ func _host() -> void:
 	var z := w.spawn_zombie("walker", Vector3(20, 0.1, 25), false)
 	z.speed_mul = 0.0
 	ok(await until(func(): return not w.zombies.has(z.zid), 12.0), "friend can kill a zombie")
+	ok(await until(func(): return w.wild.beasts.is_empty() and w.wild.bodies.is_empty(), 12.0), "friend can hunt and carve a kangaroo")
+	ok(await until(func(): return w.outback.sites.has(2) and w.outback.sites[2].up, 40.0), "the town a friend drives to comes up on the host")
+	ok(await until(func(): return not w.away.open.is_empty(), 20.0), "and they can search it")
+	ok(await until(func(): return w.rides.any(func(v): return v.num > 0 and v.seats[0] == f.peer), 15.0), "and ride off on something they find")
+	await until(func(): return f.global_position.distance_to(Vector3(20, 0, 30)) < 3.0, 20.0)
 	# hurt the friend until they go down, then help them up
 	await wait(4.2)
 	w.hurt_player(f.peer, 500.0, Vector3.ZERO)
@@ -162,6 +171,28 @@ func _join() -> void:
 		w.me.fire()
 	await wait(0.5)
 	ok(w.zombies.is_empty(), "zombie dies on friend's screen too")
+	ok(w.wild.beasts.size() == 1, "the host's kangaroo is here too")
+	var roo: Beast = w.wild.beasts.values()[0]
+	w.rpc_id(1, "req_hit", roo.zid, 300.0, roo.global_position, "rifle", false)
+	ok(await until(func(): return w.wild.bodies.has(roo.zid), 4.0), "and can be hunted")
+	w.interact({"act": "carve", "id": roo.zid})
+	ok(await until(func(): return w.me.count("raw_meat") == 4 and w.wild.bodies.is_empty(), 4.0), "for its meat")
+	# off to another town, far from the host
+	var t: Dictionary = Land.towns[2]
+	w.me.global_position = Vector3(t.at.x, 0.2, t.at.y)
+	ok(await until(func(): return w.outback.sites.has(2) and w.outback.sites[2].up, 30.0), "the same town stands here")
+	await wait(1.0)
+	var shelf: int = w.outback.boxes.keys().filter(func(i): return w.outback.site_of(i) == w.outback.sites[2].s)[0]
+	w.rpc_id(1, "req_loot", shelf)
+	ok(await until(func(): return w.outback.boxes[shelf].open, 4.0), "a shelf in it gets searched")
+	var bike: Ute = w.rides.filter(func(v): return v.kind != "ute")[0]
+	w.rpc_id(1, "req_fix_ute", bike.num)
+	w.rpc_id(1, "req_seat", 0, bike.num)
+	ok(await until(func(): return w.me.seat == 0 and w.me.vehicle() == bike, 4.0), "riding the %s" % bike.kind)
+	await wait(1.0)
+	w.rpc_id(1, "req_seat", -1, bike.num)
+	await until(func(): return w.me.seat == -1, 4.0)
+	w.me.global_position = Vector3(20, 0.1, 30)
 	w.me.hp = 100.0
 	ok(await until(func(): return w.me.downed, 10.0), "went down")
 	ok(await until(func(): return w.me.alive(), 5.0), "got helped up")

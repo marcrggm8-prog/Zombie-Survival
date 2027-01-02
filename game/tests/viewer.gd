@@ -55,6 +55,41 @@ func _aim(cam: Camera3D, from: Vector3, at: Vector3, fov: float) -> void:
 
 func _stage(shot: String, s: Node3D, cam: Camera3D) -> void:
 	match shot:
+		"beasts", "beasts2", "small", "fierce", "moving":
+			var kinds: Array = {"beasts": ["boomer", "roo", "emu", "cassowary"], "beasts2": ["dingo", "boar", "dropbear"], "small": ["redback", "huntsman", "magpie", "snake"], "fierce": ["croc", "snake", "dropbear"], "moving": ["roo", "emu", "dingo", "boar", "magpie"]}[shot]
+			var x := 0.0
+			var gap: float = {"beasts": 1.25, "beasts2": 1.3, "small": 0.55, "fierce": 1.6, "moving": 1.6}[shot]
+			for i in kinds.size():
+				var b := BeastArt.create(kinds[i], 7 + i)
+				b.position = Vector3((i - (kinds.size() - 1) / 2.0) * gap, 1.2 if kinds[i] == "magpie" and shot == "moving" else (0.13 if kinds[i] == "magpie" else 0.0), 0)
+				b.rotation.y = PI - 0.9
+				s.add_child(b)
+				if shot == "moving":
+					b.air = 1.0
+				if shot == "fierce":
+					b.alarm = 1.0
+					b.attack_t = 0.6
+				for k in 24 + i * 3:
+					if shot == "fierce":
+						b.attack_t = 0.6
+					b.animate(0.05, Data.BEASTS[kinds[i]].speed if shot == "moving" else 0.0)
+			var far: float = {"beasts": 4.6, "beasts2": 3.2, "small": 1.5, "fierce": 4.0, "moving": 5.5}[shot]
+			_aim(cam, Vector3(0, far * 0.3, far), Vector3(0, {"beasts": 0.9, "beasts2": 0.35, "small": 0.05, "fierce": 0.3, "moving": 0.8}[shot], 0), 52)
+		"rides", "bikes", "rides_back":
+			var kinds: Array = {"rides": ["ute", "wagon", "fourby", "tractor"], "rides_back": ["fourby", "tractor", "quad", "dirtbike"], "bikes": ["dirtbike", "pushbike", "quad"]}[shot]
+			for i in kinds.size():
+				var art := RideArt.create(kinds[i])
+				art.position = Vector3((i - (kinds.size() - 1) / 2.0) * (2.9 if shot != "bikes" else 1.7), 0, 0)
+				art.rotation.y = PI - 0.7 if shot != "rides_back" else 0.6
+				art.turn(0.0, 0.5)
+				s.add_child(art)
+				if shot == "bikes":
+					var h := Humanoid.create(false, "", i)
+					h.sitting = true
+					h.position = Data.RIDES[kinds[i]].seats[0]
+					art.add_child(h)
+					h.animate(0.1, 0.0, false)
+			_aim(cam, Vector3(0, 2.3, 8.6) if shot != "bikes" else Vector3(0, 1.5, 4.0), Vector3(0, 0.85, 0), 52)
 		"portrait":
 			for i in 4:
 				var h := Humanoid.create(true, ["walker", "walker", "screamer", "walker"][i], [0, 3, 0, 6][i]) if i < 4 else null

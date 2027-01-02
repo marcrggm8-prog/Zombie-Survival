@@ -1369,7 +1369,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	var cam := get_viewport().get_camera_3d()
 	var eye := cam.global_position if cam else Vector3.ZERO
-	if cam and Gfx.v.air > 0:
+	if cam and _dust and Gfx.v.air > 0:
 		_dust.global_position = eye + Vector3(0, 1.0, 0)
 	var dark := 1.0 - smoothstep(0.02, 0.45, town.daylight)
 	if absf(town.daylight - _lit) > 0.02:

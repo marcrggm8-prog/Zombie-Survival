@@ -345,7 +345,8 @@ func _look() -> void:
 		wander_to(global_position + Vector3(randf_range(-14, 14), 0, randf_range(-14, 14)))
 
 func wander_to(p: Vector3) -> void:
-	goal = Vector3(clampf(p.x, -Data.MAP_HALF + 4, Data.MAP_HALF - 4), minf(p.y, 0.0), clampf(p.z, -Data.MAP_HALF + 4, Data.MAP_HALF - 4))
+	var most := Land.HALF - 40.0
+	goal = Vector3(clampf(p.x, -most, most), minf(p.y, maxf(0.0, Land.height(p.x, p.z))), clampf(p.z, -most, most))
 	has_goal = true
 	repath = 0.0
 
@@ -363,7 +364,7 @@ func _follow(who: Player) -> Vector3:
 
 func _steer(who: Player = null) -> Vector3:
 	# one of us is under the ground, where the map of paths knows nothing
-	if who and (goal.y < -1.0 or global_position.y < -1.0) and not world.clear_walk(global_position, goal):
+	if who and (goal.y < -1.0 or global_position.y < -1.0) and Land.pond_at(goal).is_empty() and not world.clear_walk(global_position, goal):
 		var f := _follow(who)
 		if f != Vector3.ZERO:
 			path.clear()

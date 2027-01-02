@@ -109,7 +109,9 @@ func _ready() -> void:
 	await click(Vector2(400, 300))
 	ok(w.me.mags.pistol < ammo, "left click fires the pistol")
 	await tap(KEY_M)
-	ok(w.hud.map.visible, "M opens the map")
+	ok(w.hud.map.visible and not w.hud.map_far, "M opens the map of Pinebrook")
+	await tap(KEY_M)
+	ok(w.hud.map.visible and w.hud.map_far, "M again shows the whole country")
 	await tap(KEY_M)
 	ok(not w.hud.map.visible, "and puts it away")
 	w.me.items.molotov = 1

@@ -19,6 +19,7 @@ enum {BALL, BOX, RAMP}
 const SOIL := {"dirt": Color("7a4428"), "clay": Color("a8603a"), "stone": Color("8c8377"), "coal": Color("24211f"), "iron_ore": Color("8f4220"), "gold": Color("b28a3a")}
 
 var town: TownMap
+var outback: Outback
 var tiles := {}                     # Vector2i -> PackedByteArray, solid above 100
 var _nodes := {}                    # Vector2i -> StaticBody3D
 var _rows := []                     # the flat ground: for each row of tiles, [x0, x1, shape] runs not dug yet
@@ -30,6 +31,7 @@ static var _seams: FastNoiseLite
 static var mask: Image              # which columns no longer carry grass
 static var mask_tex: ImageTexture
 var _mask_late := false
+var hard_out := []                  # the same for the towns out in the bush
 
 func setup(p_town: TownMap, flat: StaticBody3D) -> void:
 	town = p_town
@@ -50,14 +52,7 @@ func setup(p_town: TownMap, flat: StaticBody3D) -> void:
 	for z in range(-R, R):
 		var s := _flat_run(-R, R, z)
 		_rows.append([[-R, R, s]])
-	# beyond the fence, where only bullets go
-	for e in [[Vector3(0, 0, -1), 1000.0], [Vector3(0, 0, 1), 1000.0], [Vector3(-1, 0, 0), Data.MAP_HALF * 2], [Vector3(1, 0, 0), Data.MAP_HALF * 2]]:
-		var cs := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = Vector3(e[1] if e[0].x == 0.0 else 300.0, 4, 300.0 if e[0].x == 0.0 else e[1])
-		cs.shape = bs
-		cs.position = e[0] * (Data.MAP_HALF + 150.0) - Vector3(0, 2, 0)
-		_flat.add_child(cs)
+	_flat_ok.clear()
 
 static func _byte(f: float) -> int:
 	return roundi(clampf(f, -1.0, 1.0) * 100.0) + 100
@@ -74,13 +69,31 @@ func _flat_run(x0: int, x1: int, z: int) -> CollisionShape3D:
 static func tile_of(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / TILE), floori(z / TILE))
 
-static func inside(t: Vector2i) -> bool:
+## Tiles in Pinebrook itself.
+static func home(t: Vector2i) -> bool:
 	return t.x >= -R and t.y >= -R and t.x < R and t.y < R
+
+static var _flat_ok := {}
+## Can this tile be dug at all? Out in the bush only the flat ones can, away from water.
+static func inside(t: Vector2i) -> bool:
+	if home(t):
+		return true
+	if not _flat_ok.has(t):
+		var ok := Land.inside(Vector3(t.x * TILE, 0, t.y * TILE), 30.0)
+		for x in 4:
+			for z in 4:
+				ok = ok and Land.height(t.x * TILE + x * 4.0, t.y * TILE + z * 4.0) == 0.0
+		_flat_ok[t] = ok and not Land.pond_at(Vector3((t.x + 0.5) * TILE, 0, (t.y + 0.5) * TILE), 9.0)
+	return _flat_ok[t]
 
 # === what is where ======================================================
 
 ## Columns whose surface can't be touched. Called once the town stands.
 func mark_hard() -> void:
+	hard_out.clear()
+	for t in Land.towns:
+		for q in Settlement.bare(t):
+			hard_out.append(q.grow(1.0))
 	_hard.resize(SIDE * SIDE)
 	_hard.fill(0)
 	var m := Data.MAP_HALF
@@ -122,7 +135,7 @@ func solid(p: Vector3) -> bool:
 		return p.y < Y0
 	var t := tile_of(p.x, p.z)
 	if not tiles.has(t):
-		return p.y < 0.0
+		return p.y < (0.0 if home(t) else Land.height(p.x, p.z))
 	return tiles[t][_at(p.x, p.y, p.z, t)] > 100
 
 static func _at(x: float, y: float, z: float, t: Vector2i) -> int:
@@ -132,7 +145,7 @@ static func _at(x: float, y: float, z: float, t: Vector2i) -> int:
 func top(x: float, z: float) -> float:
 	var t := tile_of(x, z)
 	if not tiles.has(t):
-		return 0.0
+		return 0.0 if home(t) else Land.height(x, z)
 	var d: PackedByteArray = tiles[t]
 	var c := _at(x, Y0, z, t)
 	for j in range(N - 2, -1, -1):
@@ -147,12 +160,15 @@ func covered(p: Vector3) -> bool:
 	return p.y < -1.0 and top(p.x, p.z) > p.y + 1.2
 
 func touched(x: float, z: float) -> bool:
-	return absf(top(x, z)) > 0.12
+	return tiles.has(tile_of(x, z)) and absf(top(x, z)) > 0.12
 
 func is_hard(x: float, z: float) -> bool:
 	var ix := floori(x / VOX) + SIDE / 2
 	var iz := floori(z / VOX) + SIDE / 2
-	return ix < 0 or iz < 0 or ix >= SIDE or iz >= SIDE or _hard[iz * SIDE + ix] == 1
+	if ix < 0 or iz < 0 or ix >= SIDE or iz >= SIDE:
+		var p := Vector2(x, z)
+		return Land.road_dist(p) < 5.5 or hard_out.any(func(q): return q.has_point(p))
+	return _hard[iz * SIDE + ix] == 1
 
 # === shapes =============================================================
 
@@ -173,7 +189,7 @@ static func valid(shape: int, q: PackedFloat32Array) -> bool:
 	if shape < 0 or shape > 2 or q.size() != [4, 6, 4][shape]:
 		return false
 	for v in q:
-		if not is_finite(v) or absf(v) > 1000.0:
+		if not is_finite(v) or absf(v) > Land.HALF:
 			return false
 	var b := bounds(shape, q)
 	return b.size.x >= 0 and b.size.y >= 0 and b.size.z >= 0 and b.size.length() < 12.0
@@ -186,7 +202,7 @@ func why_not(fill: bool, shape: int, q: PackedFloat32Array) -> String:
 		for z in range(floori(b.position.z / TILE - 0.07), floori(b.end.z / TILE + 0.07) + 1):
 			var t := Vector2i(x, z)
 			if not inside(t):
-				return "That's as far as the map goes"
+				return "Too rocky to dig here" if Land.inside(b.get_center(), 30.0) else "That's as far as the map goes"
 			if in_wet(t):
 				return "Too wet to dig this close to the dam"
 	if tiles.size() > MOST_TILES:
@@ -296,11 +312,17 @@ func _wake(list: Array) -> void:
 		_remesh(t)
 		_mark_grass(t)
 	if cut and town.nature:
-		town.nature.cut_tiles(cut)
+		town.nature.cut_tiles(cut.filter(func(t): return home(t)))
 	if list and town.nature:
 		town.nature.clear_rocks(self, list)
+	if outback:
+		if cut:
+			outback.cut_tiles(cut.filter(func(t): return not home(t)))
+		outback.trample(list.filter(func(t): return not home(t)))
 
 func _split_flat(t: Vector2i) -> void:
+	if not home(t):
+		return
 	var row: Array = _rows[t.y + R]
 	for i in row.size():
 		var r: Array = row[i]
@@ -316,6 +338,8 @@ func _split_flat(t: Vector2i) -> void:
 		return
 
 func _mark_grass(t: Vector2i) -> void:
+	if not home(t):
+		return
 	for x in N:
 		for z in N:
 			var up := touched((t.x * N + x + 0.5) * VOX, (t.y * N + z + 0.5) * VOX)

@@ -30,6 +30,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	Game.options = {"death": "lose", "needs": "normal"}
 	Game.start_solo()
+	Game.land_seed = 1
 	main._start_world()
 	await wait(0.6)
 	w = main.world
@@ -38,6 +39,7 @@ func _ready() -> void:
 	ok(w.zombies.size() >= 7, "roaming zombies at start: %d" % w.zombies.size())
 	clear_zombies()
 	w._spawn_t = 9999.0
+	w.wild.off = true
 
 	# every house can be walked into, every container can be reached
 	var bad := 0

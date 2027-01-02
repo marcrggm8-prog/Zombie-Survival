@@ -8,6 +8,8 @@ global uniform float gfx_detail;
 global uniform float gfx_bumps;
 uniform sampler2DArray surfaces : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform bool far = false;      // the coarse copy beyond what is loaded
+global uniform vec4 gfx_hole;
 uniform bool dug = false;      // earth walls and holes: colour = what it is made of, alpha = how much sky it sees
 varying vec4 soil;
 varying vec3 world;
@@ -26,7 +28,10 @@ void vertex() {
 	}
 	float lump = textureLod(noise_tex, VERTEX.xz * 0.031, 0.0).r + textureLod(noise_tex, VERTEX.xz * 0.11, 0.0).r * 0.5 - 0.75;
 	VERTEX.y += clamp(lump * 0.18, -0.07, 0.03) * mask.r * gfx_bumps * (1.0 - mask.b);
-	VERTEX.y += lump * 2.2 * mask.g * gfx_bumps;
+	VERTEX.y += lump * 2.2 * mask.g * gfx_bumps * COLOR.a;      // the outback sends 0: people walk on those slopes
+	if (far && world.x > gfx_hole.x + 1.0 && world.z > gfx_hole.y + 1.0 && world.x < gfx_hole.z - 1.0 && world.z < gfx_hole.w - 1.0) {
+		VERTEX.y -= 60.0;
+	}
 }
 
 void fragment() {

@@ -7,13 +7,16 @@ const GOALS := [
 	["loot", "Search a house: hold E on a cupboard or crate"],
 	["craft", "Craft something: press Tab"],
 	["build", "Build a shelter: press B, place 5 pieces"],
+	["ride", "Find something to ride. There's a pushbike by your block"],
 	["bench", "Build a workbench for the shotgun and Zapper"],
 	["smash", "Smash something for parts: hit a sofa or a bin"],
 	["dig", "Dig a hole: shovel (8). T changes the shape"],
 	["boil", "Keep warm: light a campfire and boil dirty water"],
 	["night", "Survive the first night"],
+	["travel", "Travel to another town: press M twice for the map"],
 	["mod", "Upgrade a weapon at a workbench (Tab)"],
 	["skill", "Level up and pick a skill: press Tab"],
+	["hunt", "Hunt a kangaroo or emu and grill a steak"],
 	["cellar", "Build something down in the ground"],
 	["furnace", "Build a furnace from stone and clay"],
 	["smelt", "Smelt iron: ore is deep down, or in the quarry"],
@@ -312,8 +315,9 @@ func _marks() -> Array:
 	var out := []
 	for id in world.drops:
 		out.append([world.drops[id].node.land, Color("ff9a35"), "Drop"])
-	if world.ute.fixed and world.me.seat < 0:
-		out.append([world.ute.global_position, Color("9fc6e0"), "Ute"])
+	for v in world.rides:
+		if v.fixed and v.driver() == 0 and (v.num == 0 or v.global_position.distance_to(world.me.global_position) < 260.0 or v.global_position.distance_to(v.home) > 3.0):
+			out.append([v.global_position, Color("9fc6e0"), String(v.spec.name).trim_prefix("The ").capitalize()])
 	if world.pieces.has(world.me.bed):
 		out.append([world.pieces[world.me.bed].global_position, Color("9fd68a"), "Bed"])
 	for id in world.players:
@@ -354,9 +358,98 @@ func _draw_compass() -> void:
 		compass.draw_string(font, Vector2(x - 60, 56 + row * 17), "%s %dm" % [m[2], int(Vector2(to.x, to.z).length())], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, m[1])
 
 const MAP_SIZE := 390.0        # half the sheet, pixels
+const RELIEF := 136            # the country map's hills, dots across
+var map_far := false           # the sheet with the whole country on it, not only Pinebrook
+var _hills: ImageTexture
+var _hills_job := -1
+var _hills_data := PackedByteArray()
 
 func _on_map(p: Vector3) -> Vector2:
-	return Vector2(p.x, p.z) * (MAP_SIZE - 14.0) / Data.MAP_HALF
+	return Vector2(p.x, p.z) * (MAP_SIZE - 14.0) / (Land.HALF if map_far else Data.MAP_HALF)
+
+## M: the map that makes sense where you stand, then the other one, then away.
+func _turn_map() -> void:
+	var here: Vector3 = world.me.global_position
+	var natural := not Land.in_core(here.x, here.z)
+	if not map.visible:
+		map_far = natural
+		map.visible = true
+	elif map_far == natural:
+		map_far = not natural
+	else:
+		map.visible = false
+
+## The hills are worked out once, off to the side, and then it is a picture.
+func _ready_hills() -> bool:
+	if _hills:
+		return true
+	if _hills_job < 0:
+		_hills_data.resize(RELIEF * RELIEF * 4)
+		_hills_job = WorkerThreadPool.add_task(_work_hills)
+	elif WorkerThreadPool.is_task_completed(_hills_job):
+		WorkerThreadPool.wait_for_task_completion(_hills_job)
+		_hills = ImageTexture.create_from_image(Image.create_from_data(RELIEF, RELIEF, false, Image.FORMAT_RGBA8, _hills_data))
+	return _hills != null
+
+func _exit_tree() -> void:
+	if _hills_job >= 0 and _hills == null:
+		WorkerThreadPool.wait_for_task_completion(_hills_job)
+
+func _work_hills() -> void:
+	var step := Land.HALF * 2.0 / RELIEF
+	var h := PackedFloat32Array()
+	h.resize(RELIEF * RELIEF)
+	for i in h.size():
+		h[i] = Land.height((i % RELIEF + 0.5) * step - Land.HALF, (i / RELIEF + 0.5) * step - Land.HALF)
+	for i in h.size():
+		var x := i % RELIEF
+		var left := h[i - 1] if x > 0 else h[i]
+		var over := h[i - RELIEF] if i >= RELIEF else h[i]
+		var lit := clampf((h[i] - left + h[i] - over) * 0.035, -0.4, 0.4)       # light from the top left
+		var c := Color("d9c9a0").lerp(Color("b98352"), clampf(h[i] / 42.0, 0.0, 0.85))
+		c = c.lightened(lit) if lit > 0.0 else c.darkened(-lit)
+		_hills_data[i * 4] = int(c.r * 255)
+		_hills_data[i * 4 + 1] = int(c.g * 255)
+		_hills_data[i * 4 + 2] = int(c.b * 255)
+		_hills_data[i * 4 + 3] = 255
+
+func _draw_country() -> void:
+	var font := ThemeDB.fallback_font
+	var ink := Color("3d3226")
+	var k := (MAP_SIZE - 14.0) / Land.HALF
+	var edge := MAP_SIZE - 14.0
+	if _ready_hills():
+		map.draw_texture_rect(_hills, Rect2(-edge, -edge, edge * 2, edge * 2), false)
+	for w in Land.ponds:
+		map.draw_circle(w[0] * k, w[1] * k + 1.5, Color("6f99a3"))
+		map.draw_arc(w[0] * k, w[1] * k + 1.5, 0, TAU, 20, ink, 1.0, true)
+	for over in 2:
+		for r in Land.roads:
+			var line := PackedVector2Array()
+			for q in r.pts:
+				line.append((q as Vector2).clamp(Vector2.ONE * -Land.HALF, Vector2.ONE * Land.HALF) * k)
+			if line.size() > 1:
+				map.draw_polyline(line, [ink, Color("f3e9c9") if r.sealed else Color("c08a58")][over], ([5.0, 3.0] if r.sealed else [3.5, 2.0])[over], true)
+	var c0 := Data.MAP_HALF * k
+	map.draw_rect(Rect2(-c0, -c0, c0 * 2, c0 * 2), Color("e9d9a8"))
+	map.draw_rect(Rect2(-c0, -c0, c0 * 2, c0 * 2), ink, false, 2.0)
+	_map_word(font, Vector2(0, c0 + 17), "Pinebrook", 17, ink)
+	for t in Land.towns:
+		var at: Vector2 = t.at * k
+		if t.kind == "town":
+			var half: Vector2 = t.half * k
+			map.draw_rect(Rect2(at - half, half * 2), Color("7a4a35"))
+			map.draw_rect(Rect2(at - half, half * 2), ink, false, 1.5)
+			_map_word(font, at + Vector2(0, half.y + 16), t.name, 15, ink)
+		else:
+			map.draw_circle(at, 5.0, ink)
+			map.draw_circle(at, 3.5, {"station": Color("b7a24a"), "roadhouse": Color("c8553a"), "camp": Color("5c6243")}[t.kind])
+			_map_word(font, at + Vector2(0, 17), t.name, 12, ink)
+
+func _map_word(font: Font, at: Vector2, text: String, size: int, ink: Color) -> void:
+	at.x = clampf(at.x, -MAP_SIZE + 90, MAP_SIZE - 90)
+	map.draw_string_outline(font, at - Vector2(90, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 180, size, 5, Color(0.87, 0.8, 0.64, 0.9))
+	map.draw_string(font, at - Vector2(90, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 180, size, ink)
 
 func _draw_map() -> void:
 	var font := ThemeDB.fallback_font
@@ -372,6 +465,38 @@ func _draw_map() -> void:
 		map.draw_line(Vector2(i * MAP_SIZE / 3, -MAP_SIZE), Vector2(i * MAP_SIZE / 3, MAP_SIZE), Color(0.35, 0.25, 0.12, 0.25), 2.0)
 	map.draw_line(Vector2(-MAP_SIZE, 0), Vector2(MAP_SIZE, 0), Color(0.35, 0.25, 0.12, 0.25), 2.0)
 	map.draw_rect(Rect2(-MAP_SIZE + 14, -MAP_SIZE + 14, MAP_SIZE * 2 - 28, MAP_SIZE * 2 - 28), ink, false, 2.0)
+	if map_far:
+		_draw_country()
+	else:
+		_draw_pinebrook(font, ink, k)
+	for i in 4:                                    # compass rose
+		var d: Vector2 = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][i]
+		var c := Vector2(110, -MAP_SIZE + 66)
+		map.draw_colored_polygon([c + d * 24, c + d.orthogonal() * 5, c - d.orthogonal() * 5], ink if i == 0 else Color("8a7a5c"))
+	map.draw_string(font, Vector2(90, -MAP_SIZE + 38), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, ink)
+	var edge := MAP_SIZE - 10.0
+	for m in _marks():
+		var c := _on_map(m[0])
+		if c != c.clamp(Vector2.ONE * -edge, Vector2.ONE * edge):
+			continue                               # off this sheet
+		map.draw_circle(c, 7.0, ink)
+		map.draw_circle(c, 5.0, m[1])
+		map.draw_string_outline(font, c + Vector2(-60, -10), m[2], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, 4, Color(0.87, 0.8, 0.64, 0.8))
+		map.draw_string(font, c + Vector2(-60, -10), m[2], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color("8c2f1c"))
+	var me := _on_map(world.me.global_position).clamp(Vector2.ONE * -edge, Vector2.ONE * edge)
+	var f := Vector2(-sin(world.me.look.x), -cos(world.me.look.x))
+	map.draw_colored_polygon([me + f * 13, me - f * 8 + f.orthogonal() * 8, me - f * 4, me - f * 8 - f.orthogonal() * 8], Color("b8321f"))
+	var here: Vector3 = world.me.global_position
+	var more: bool = map_far != Land.in_core(here.x, here.z)
+	var say := ("M for the whole country" if not map_far else "M for the Pinebrook map") if more else "M puts the map away"
+	_map_word(font, Vector2(-MAP_SIZE + 125, MAP_SIZE - 26), say, 14, Color("6b5a42"))
+	if map_far:
+		var long := 500.0 * (MAP_SIZE - 14.0) / Land.HALF
+		var a := Vector2(MAP_SIZE - 40 - long, MAP_SIZE - 28)
+		map.draw_line(a, a + Vector2(long, 0), ink, 3.0)
+		_map_word(font, a + Vector2(long / 2, -8), "500 m", 13, ink)
+
+func _draw_pinebrook(font: Font, ink: Color, k: float) -> void:
 	# land: corn, oval, dam, then roads and buildings
 	map.draw_rect(Rect2(Outskirts.CORN.position * k, Outskirts.CORN.size * k), Color("b7a24a"))
 	for i in 10:
@@ -412,20 +537,6 @@ func _draw_map() -> void:
 	for pl in Outskirts.PLACES + Frontier.PLACES:
 		map.draw_string_outline(font, Vector2(pl[1], pl[2]) * k + Vector2(-80, 5), pl[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 14, 5, Color("d9c9a0"))
 		map.draw_string(font, Vector2(pl[1], pl[2]) * k + Vector2(-80, 5), pl[0], HORIZONTAL_ALIGNMENT_CENTER, 160, 14, ink)
-	for i in 4:                                    # compass rose
-		var d: Vector2 = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][i]
-		var c := Vector2(110, -MAP_SIZE + 66)
-		map.draw_colored_polygon([c + d * 24, c + d.orthogonal() * 5, c - d.orthogonal() * 5], ink if i == 0 else Color("8a7a5c"))
-	map.draw_string(font, Vector2(90, -MAP_SIZE + 38), "N", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, ink)
-	for m in _marks():
-		var c := _on_map(m[0])
-		map.draw_circle(c, 7.0, ink)
-		map.draw_circle(c, 5.0, m[1])
-		map.draw_string(font, c + Vector2(-60, -10), m[2], HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color("8c2f1c"))
-	var me := _on_map(world.me.global_position)
-	var f := Vector2(-sin(world.me.look.x), -cos(world.me.look.x))
-	map.draw_colored_polygon([me + f * 13, me - f * 8 + f.orthogonal() * 8, me - f * 4, me - f * 8 - f.orthogonal() * 8], Color("b8321f"))
-	map.draw_string(font, Vector2(-MAP_SIZE + 28, MAP_SIZE - 26), "M puts the map away", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("6b5a42"))
 
 func hit_marker(head: bool) -> void:
 	_marker = 0.25
@@ -444,6 +555,24 @@ func toast(text: String, secs := 2.6) -> void:
 	t.tween_interval(secs)
 	t.tween_property(l, "modulate:a", 0.0, 0.5)
 	t.tween_callback(l.queue_free)
+
+var _in_town := -2
+
+## A town says its name the first time you come in.
+func _arrive() -> void:
+	var t := Land.town_at(world.me.global_position, 6.0)
+	var i: int = t.i if t else -1
+	if i == _in_town:
+		return
+	_in_town = i
+	if i < 0 or world.done_goals.has("town%d" % i):
+		return
+	world.done_goals["town%d" % i] = true
+	var far: float = (t.at as Vector2).length() / 1000.0
+	banner(t.name, {"town": "%.1f km from Pinebrook. Houses and shops nobody has searched yet", "station": "%.1f km from Pinebrook. A farm on its own", "roadhouse": "%.1f km from Pinebrook. Fuel, if you're lucky", "camp": "%.1f km from Pinebrook. Somebody was here not long ago"}[t.kind] % far)
+	world.me.gain(25)
+	if t.kind == "town":
+		world.progress("travel")
 
 func banner(title: String, sub: String) -> void:
 	banner_t.text = title
@@ -772,7 +901,7 @@ func _input(e: InputEvent) -> void:
 		close_panels()
 		get_viewport().set_input_as_handled()
 	elif e.is_action("map") and not panel_open():
-		map.visible = not map.visible
+		_turn_map()
 		Game.play("cloth", -10.0)
 		get_viewport().set_input_as_handled()
 	elif e.is_action("craft") and not pause_panel.visible and not (gfx_panel and gfx_panel.visible) and world.me.alive():
@@ -828,6 +957,9 @@ func _process(delta: float) -> void:
 	if _t > 0.0:
 		return
 	_t = 0.1
+	_arrive()
+	if p.seat == 0:
+		world.progress("ride")
 	var mins := int(world.clock * 60)
 	clock_l.text = "Day %d   %02d:%02d" % [world.day, mins / 60, mins % 60]
 	var night := Data.is_night(world.clock)
@@ -858,10 +990,11 @@ func _process(delta: float) -> void:
 	if w.has("dig"):
 		quick_l.text = "Dirt %d   Clay %d   Stone %d\nCoal %d   Iron ore %d   Gold %d" % [p.count("dirt"), p.count("clay"), p.count("stone"), p.count("coal"), p.count("iron_ore"), p.count("gold")]
 	if p.seat == 0:
-		gun_l.text = "The ute"
-		ammo_l.text = "%d km/h" % int(absf(world.ute.speed) * 3.6)
+		var v := p.vehicle()
+		gun_l.text = v.spec.name
+		ammo_l.text = "%d km/h" % int(absf(v.speed) * 3.6)
 		ammo_l.visible = true
-		quick_l.text = "Fuel %d%%%s" % [ceili(world.ute.fuel), "   Out of fuel! Pour a can in at the back" if world.ute.fuel <= 0.0 else ""]
+		quick_l.text = "Hold Shift to pedal hard   Click to ring the bell" if v.kind == "pushbike" else "Fuel %d%%%s" % [ceili(v.fuel), "   Out of fuel! Hop out and pour a can in" if v.fuel <= 0.0 else ""]
 	build_bar.visible = p.build_mode
 	if p.build_mode:
 		var k: String = Data.PIECE_ORDER[p.build_i]

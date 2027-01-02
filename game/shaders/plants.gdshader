@@ -9,6 +9,8 @@ global uniform vec3 gfx_player;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform float sway = 1.0;
 uniform float reach = 70.0;
+uniform bool far_only = false;
+global uniform vec4 gfx_hole;
 uniform sampler2D dug_tex : repeat_disable, filter_nearest;      // white where somebody has dug
 const float MAP = 456.0;
 
@@ -28,7 +30,12 @@ void vertex() {
 	float k = h * h / (h + 0.25);
 	vec3 push = vec3(bend.x, -0.35 * dot(bend, bend), bend.y) * k * 1.6;
 	float shrink = smoothstep(reach, reach * 0.72, distance(root, CAMERA_POSITION_WORLD));
-	shrink *= step(textureLod(dug_tex, root.xz / MAP + 0.5, 0.0).r, 0.5);
+	if (max(abs(root.x), abs(root.z)) < MAP * 0.5) {      // further out the plants are simply taken away
+		shrink *= step(textureLod(dug_tex, root.xz / MAP + 0.5, 0.0).r, 0.5);
+	}
+	if (far_only && root.x > gfx_hole.x && root.z > gfx_hole.y && root.x < gfx_hole.z && root.z < gfx_hole.w) {
+		shrink = 0.0;
+	}
 	VERTEX *= shrink;
 	VERTEX += (transpose(mat3(MODEL_MATRIX)) * push) / max(dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz), 0.01) * shrink;
 }

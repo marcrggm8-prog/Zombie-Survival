@@ -30,6 +30,20 @@ func look(pos: Vector3, at: Vector3) -> void:
 	var d := at - (pos + Vector3.UP * 1.62)
 	w.me.look = Vector2(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 
+## Go somewhere far off and wait until the land and any town there are up.
+func out_to(pos: Vector3, at: Vector3, hour: float) -> void:
+	w.clock = hour
+	if pos.y < 50.0:
+		pos.y = Land.height(pos.x, pos.z) + 0.1
+		at.y += Land.height(at.x, at.z)
+	else:
+		w.me.set_physics_process(false)
+	look(pos, at)
+	# a frame takes seconds here even undrawn, so don't wait for it to come bit by bit
+	w.outback.hurry()
+	clear()
+	await frames(4, 2)
+
 func pose(type: String, pos: Vector3, id: int, state := 2) -> Zombie:
 	w.z_spawn(900 + id, type, pos, false)
 	var z: Zombie = w.zombies[900 + id]
@@ -72,6 +86,7 @@ func _ready() -> void:
 		await snap("menu_graphics")
 	Game.options = {"death": "respawn", "needs": "light"}
 	Game.start_solo()
+	Game.land_seed = 1                  # the same outback in every picture
 	print("menu ready ", Time.get_ticks_msec())
 	RenderingServer.render_loop_enabled = false
 	main._start_world()
@@ -79,6 +94,7 @@ func _ready() -> void:
 	w = main.world
 	w.set_meta("testing", true)
 	w._spawn_t = 9999.0
+	w.wild.off = true
 	clear()
 	w.me.invulnerable = 9999.0
 	w.hud.get_child(0)
@@ -87,6 +103,68 @@ func _ready() -> void:
 	if want("start"):
 		await frames(6)
 		await snap("start")
+	# out of town: [where to stand, where to look, hour]
+	var d: Dictionary = Land.towns[3]
+	var away := {
+		"o_edge": [Vector3(70, 0, 1.5), Vector3(200, 4, 0), 10.0],
+		"o_back": [Vector3(190, 0, -40), Vector3(0, 6, 0), 16.5],
+		"o_bush": [Vector3(330, 0, 240), Vector3(420, 8, 160), 9.0],
+		"o_hill": [Vector3(300, 0, 420), Vector3(600, 0, 200), 17.2],
+		"o_town": [Vector3(d.at.x, 0, d.at.y) + Vector3(-60, 0, 2), Vector3(d.at.x, 2, d.at.y), 10.0],
+		"o_shops": [Vector3(d.at.x, 0, d.at.y) + Vector3(-14, 0, 1), Vector3(d.at.x + 12, 3, d.at.y - 9), 14.0],
+		"o_far": [Vector3(d.at.x, 0, d.at.y) + Vector3(-190, 0, -60), Vector3(d.at.x, 2, d.at.y), 15.0],
+		"o_station": [Vector3(Land.towns[8].at.x + 34, 0, Land.towns[8].at.y + 20), Vector3(Land.towns[8].at.x, 2, Land.towns[8].at.y), 8.0],
+		"o_servo": [Vector3(Land.towns[9].at.x - 24, 0, Land.towns[9].at.y + 2), Vector3(Land.towns[9].at.x, 2, Land.towns[9].at.y - 6), 18.0],
+		"o_camp": [Vector3(Land.towns[7].at.x - 20, 0, Land.towns[7].at.y + 12), Vector3(Land.towns[7].at.x, 1, Land.towns[7].at.y), 11.0],
+		"o_sky": [Vector3(0, 900, 300), Vector3(0, 0, 0), 11.0],
+	}
+	for k in away:
+		if want(k):
+			await out_to(away[k][0], away[k][1], away[k][2])
+			await snap(k)
+	# the locals, held still for the picture: [kind, from the camera: across, ahead, turned]
+	var pond: Array = Land.ponds[3]
+	var bank := Vector3(pond[0].x, 0, pond[0].y + pond[1] + 0.5)
+	var open := Vector3(330, 0, 240)
+	var wild := {
+		"w_roos": [Vector3(-30, 0, 330), Vector3(-90, 4, 360), 8.0, [["roo", -2.5, 9, 0.6], ["roo", 0.3, 12, -0.5], ["roo", 2.9, 10, 1.9], ["roo", 5.5, 16, 0.2], ["boomer", -5.0, 13, 2.4]]],
+		"w_emus": [open + Vector3(-12, 0, 20), open + Vector3(50, 2, 70), 16.5, [["emu", -1.8, 7, 0.9], ["emu", 1.6, 9, -0.6], ["emu", 4.6, 14, 1.2], ["cassowary", -5.0, 9, 2.6]]],
+		"w_dingoes": [open, open + Vector3(90, 2, -80), 21.5, [["dingo", -1.6, 5.5, 3.0], ["dingo", 1.2, 6.5, 3.3], ["dingo", 3.6, 8, 3.6]]],
+		"w_croc": [bank, Vector3(pond[0].x, -0.4, pond[0].y + 3), 17.4, [["croc", 0.8, 7.5, 2.7]]],
+		"w_snake": [open + Vector3(6, 0, 6), open + Vector3(12, -7, 1), 10.0, [["snake", -0.3, 2.3, 3.0]]],
+		"w_bear": [open, open + Vector3(90, 2, -80), 20.3, [["dropbear", 0.2, 2.6, 3.1]]],
+	}
+	for k in wild:
+		if want(k):
+			await out_to(wild[k][0], wild[k][1], wild[k][2])
+			if k == "w_dingoes" or k == "w_bear":
+				w.me.torch.visible = true
+			var ahead: Vector3 = ((wild[k][1] - wild[k][0]) * Vector3(1, 0, 1)).normalized()
+			for q in wild[k][3]:
+				var at: Vector3 = wild[k][0] + ahead * q[2] + ahead.cross(Vector3.UP) * q[1]
+				at.y = Land.height(at.x, at.z) if q[0] != "croc" else Nature.WATER_Y - 0.34
+				var b: Beast = w.wild.add(q[0], at)
+				b.set_physics_process(false)
+				b.rotation.y = atan2(-ahead.x, -ahead.z) + q[3]
+				b.state = Beast.CROSS if q[0] in ["snake", "dingo", "dropbear", "boomer"] else Beast.IDLE
+				b.body.sunk = float(q[0] == "croc")
+			await frames(14)
+			await snap(k)
+			for id in w.wild.beasts.keys():
+				w.wild.b_gone(id)
+	if want("w_bike") or want("w_drive"):
+		for k in ["w_bike", "w_drive"]:
+			if not want(k):
+				continue
+			var v: Ute = w.rides.filter(func(q): return q.kind == ("dirtbike" if k == "w_bike" else "fourby"))[0]
+			await out_to(Vector3(0, 0, 330), Vector3(0, 2, 400), 16.8)
+			v.place(Vector3(0, 0.3, 334), PI)
+			if k == "w_bike":
+				look(Vector3(3.0, 0.1, 331.6), Vector3(-0.3, 0.9, 334.6))
+			else:
+				look(Vector3(4.9, 0.1, 330), Vector3(-0.3, 1.1, 335))
+			await frames(30)
+			await snap(k)
 	if want("street"):
 		look(Vector3(5, 0.1, 5.5), Vector3(-30, 2, -8))
 		for i in 4:
@@ -287,6 +365,12 @@ func _ready() -> void:
 		w.hud.map.visible = true
 		await frames(5)
 		await snap("map")
+		w.hud.map_far = true
+		while not w.hud._ready_hills():
+			await frames(1)
+		await frames(3)
+		await snap("map2")
+		w.hud.map_far = false
 		w.hud.map.visible = false
 	if want("scope"):
 		clear()

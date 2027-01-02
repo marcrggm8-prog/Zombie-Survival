@@ -23,12 +23,14 @@ func _ready() -> void:
 	await get_tree().process_frame
 	Game.options = {"death": "respawn", "needs": "normal"}
 	Game.start_solo()
+	Game.land_seed = 1
 	main._start_world()
 	await wait(0.6)
 	w = main.world
 	var p := w.me
 	clear_zombies()
 	w._spawn_t = 9999.0
+	w.wild.off = true
 	w._haunt_t = 9999.0
 	p.invulnerable = 9999.0
 	var spawn := w.town.spawn_point
